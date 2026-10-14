@@ -30,6 +30,7 @@ __all__ = [
 import calendar
 import datetime
 import io
+import math
 import re
 
 import warnings
@@ -42,8 +43,7 @@ from typing import Literal
 
 import polars as pl
 
-from pymovements.gaze._utils.parsing import compile_patterns, get_pattern_keys, \
-    check_nan
+from pymovements.gaze._utils.parsing import compile_patterns, get_pattern_keys
 
 
 # Define separate regex patterns for monocular and binocular cases
@@ -577,6 +577,79 @@ def _migrate_samples_to_binocular(
         samples[channel] = values
 
 
+def _extract_sample_columns(
+        lines: list[str],
+        layout: _EyeLayout | None,
+        promoted: bool,
+) -> tuple[dict[str, list[Any]], list[bool]]:
+    """Extract sample columns from raw sample lines in a single vectorized pass.
+
+    The sample pattern is chosen from the layout of the current SAMPLES block: a monocular
+    block (including samples before any SAMPLES config) is parsed with the monocular pattern
+    and a binocular block with the binocular pattern.
+
+    If the file has been promoted to a binocular layout, monocular blocks are routed to the
+    columns of their tracked eye and the other eye is null-filled. ``layout=None`` means the
+    block precedes the first SAMPLES config and is treated as left for routing.
+
+    Returns a mapping of output column name to values (``time`` plus the eye coordinate/pupil
+    columns) and a boolean mask marking which input lines were valid samples. Lines that do not
+    match the sample pattern are dropped from the columns; the mask keeps the remaining entries
+    aligned to the input lines.
+    """
+    block_binocular = layout == 'both'
+
+    if block_binocular:
+        group_names = [
+            'x_pix_left', 'y_pix_left', 'pupil_left',
+            'x_pix_right', 'y_pix_right', 'pupil_right',
+        ]
+        pattern = EYE_TRACKING_SAMPLE_BINOCULAR
+    else:
+        group_names = ['x_pix', 'y_pix', 'pupil']
+        pattern = EYE_TRACKING_SAMPLE_MONOCULAR
+
+    extracted = (
+        pl.DataFrame({'__line': lines})
+        .select(pl.col('__line').str.extract_groups('^' + pattern))
+        .unnest('__line')
+        .with_columns(pl.col('time').cast(pl.Float64, strict=False))
+    )
+    mask = extracted['time'].is_not_null().to_list()
+    extracted = extracted.filter(pl.col('time').is_not_null())
+
+    time_values = extracted['time'].to_list()
+    values = {
+        group_name: (
+            extracted[group_name].cast(pl.Float64, strict=False).fill_null(math.nan).to_list()
+        )
+        for group_name in group_names
+    }
+
+    columns: dict[str, list[Any]] = {'time': time_values}
+    if block_binocular:
+        # Both eyes are present in the sample line.
+        for group_name, output_name in zip(
+            group_names, _LEFT_CHANNELS + _RIGHT_CHANNELS,
+        ):
+            columns[output_name] = values[group_name]
+    elif promoted:
+        # Monocular block within a promoted binocular file: route the sample to its tracked
+        # eye and fill the other eye with null.
+        own_channels, other_channels = _eye_channels(
+            'right' if layout == 'right' else 'left',
+        )
+        for channel in other_channels:
+            columns[channel] = [None] * len(time_values)
+        for channel, group_name in zip(own_channels, group_names):
+            columns[channel] = values[group_name]
+    else:
+        # Monocular file: a single tracked eye throughout, three channels.
+        for group_name in group_names:
+            columns[group_name] = values[group_name]
+    return columns, mask
+
+
 def parse_eyelink(
         file: Path | str | IO[str] | IO[bytes],
         patterns: list[dict[str, Any] | str] | None = None,
@@ -747,73 +820,43 @@ def parse_eyelink(
     current_layout: _EyeLayout | None = None
     mono_eye_seen: _MonocularEye | None = None
 
+    # Raw sample lines are buffered and parsed in vectorized batches. Each batch remembers the
+    # SAMPLES layout it belongs to, so a layout change flushes the previous batch before the
+    # new block starts.
+    sample_lines: list[str] = []
+    sample_lines_layout: _EyeLayout | None = None
+    sample_lines_context: list[dict[str, Any]] = []
+
+    def _flush_samples() -> None:
+        """Vectorize and append the buffered sample lines to the samples dictionary."""
+        if not sample_lines:
+            return
+        columns, mask = _extract_sample_columns(
+            sample_lines, sample_lines_layout, is_binocular,
+        )
+        for column, values in columns.items():
+            samples.setdefault(column, []).extend(values)
+        if additional_columns:
+            for column in additional_columns:
+                samples[column].extend(
+                    context[column]
+                    for context, matched in zip(sample_lines_context, mask)
+                    if matched
+                )
+        sample_lines.clear()
+        sample_lines_context.clear()
+
     # Single pass: collect events, patterns, samples, samples config, and metadata
     for line in lines:
         # Gaze sample lines start with a digit (their timestamp); every other line is an event,
         # config or metadata line. Dispatch on the first character so the many non-sample regexes
         # are not evaluated for every sample line.
         if line[:1].isdigit():
-            # Parse the current block with the binocular regex only if the current SAMPLES
-            # config is itself binocular. A monocular block within a promoted binocular file is
-            # still parsed with the monocular regex and routed to its tracked eye.
-            current_block_binocular = current_layout == 'both'
-            eye_tracking_sample_match = (
-                _match_regex(EYE_TRACKING_SAMPLE_BINOCULAR, line)
-                if current_block_binocular else
-                _match_regex(EYE_TRACKING_SAMPLE_MONOCULAR, line)
-            )
-
-            if eye_tracking_sample_match:
-                timestamp_s = eye_tracking_sample_match.group('time')
-
-                for additional_column in additional_columns:
-                    samples[additional_column].append(current_additional[additional_column])
-
-                if current_block_binocular:
-                    # Binocular block: both eyes present in the sample line.
-                    x_left_pix = check_nan(eye_tracking_sample_match.group('x_pix_left'))
-                    y_left_pix = check_nan(eye_tracking_sample_match.group('y_pix_left'))
-                    pupil_left = check_nan(eye_tracking_sample_match.group('pupil_left'))
-                    x_right_pix = check_nan(eye_tracking_sample_match.group('x_pix_right'))
-                    y_right_pix = check_nan(eye_tracking_sample_match.group('y_pix_right'))
-                    pupil_right = check_nan(eye_tracking_sample_match.group('pupil_right'))
-
-                    samples['x_left_pix'].append(x_left_pix)
-                    samples['y_left_pix'].append(y_left_pix)
-                    samples['pupil_left'].append(pupil_left)
-                    samples['x_right_pix'].append(x_right_pix)
-                    samples['y_right_pix'].append(y_right_pix)
-                    samples['pupil_right'].append(pupil_right)
-                else:
-                    # Monocular sample line: one tracked eye in this block.
-                    x_pix = check_nan(eye_tracking_sample_match.group('x_pix'))
-                    y_pix = check_nan(eye_tracking_sample_match.group('y_pix'))
-                    pupil = check_nan(eye_tracking_sample_match.group('pupil'))
-
-                    if not is_binocular:
-                        # Monocular file: a single tracked eye throughout, three channels.
-                        samples['x_pix'].append(x_pix)
-                        samples['y_pix'].append(y_pix)
-                        samples['pupil'].append(pupil)
-                    else:
-                        # Monocular block within a promoted binocular file: route the sample to
-                        # its tracked eye and fill the other eye with null.
-                        own_channels, other_channels = _eye_channels(
-                            'right' if current_layout == 'right' else 'left',
-                        )
-                        for channel, value in zip(own_channels, (x_pix, y_pix, pupil)):
-                            samples[channel].append(value)
-                        for channel in other_channels:
-                            samples[channel].append(None)
-
-                timestamp = float(timestamp_s)
-                samples['time'].append(timestamp)
-
-            # A sample line directly after !CAL ends the calibration entry with its timestamp only.
-            if cal_timestamp is not None:
-                calibrations.append({'timestamp': cal_timestamp})
-                cal_timestamp = None
-
+            sample_lines.append(line)
+            if additional_columns:
+                sample_lines_context.append(
+                    {column: current_additional[column] for column in additional_columns},
+                )
             continue
 
         # Collect event starts/ends for deterministic matching
@@ -849,6 +892,11 @@ def parse_eyelink(
             samples_config.append(samples_match.groupdict())
             tracked = samples_match.group('tracked_eye').upper().strip()
             layout = _parse_tracked_eye_layout(tracked)
+            # Flush the buffered lines with the layout they were recorded under before the
+            # current layout changes. This also covers monocular-to-binocular promotion and
+            # binocular-to-monocular blocks within a promoted file.
+            if layout != current_layout:
+                _flush_samples()
             if not is_binocular:
                 if layout == 'both':
                     _migrate_samples_to_binocular(samples, mono_eye_seen)
@@ -859,6 +907,7 @@ def parse_eyelink(
                     _migrate_samples_to_binocular(samples, mono_eye_seen)
                     is_binocular = True
             current_layout = layout
+            sample_lines_layout = layout
 
         if cal_timestamp is not None:
             # if a calibration timestamp has been found, the next line will be a
@@ -986,6 +1035,8 @@ def parse_eyelink(
 
                     # each metadata pattern should only match once
                     compiled_metadata_patterns.remove(pattern_dict)
+
+    _flush_samples()
 
     if not metadata:
         warnings.warn('No metadata found. Please check the file for errors.')
