@@ -94,7 +94,16 @@ If you want to keep your environment small, install only the extra you need:
       - pandas DataFrames, as read by :py:func:`~pymovements.gaze.from_pandas`.
     * - ``all``
       - all of the above
-      - Every optional feature.
+      - Every optional feature except the GAN sample generator.
+    * - ``tensorflow``
+      - ``tensorflow``
+      - The GAN sample generator. Not available on Python 3.14 or newer yet.
+
+``all`` leaves out ``tensorflow``, since it is large and only the GAN sample generator needs it.
+TensorFlow comes in several builds, such as ``tensorflow-cpu`` and ``tensorflow[and-cuda]``,
+all of which pymovements accepts.
+If one is installed already, skip the extra, since pip would install plain ``tensorflow`` on top
+of it.
 
 If a feature needs a package that is not installed, pymovements raises an ``ImportError`` that
 names the extra to install.
