@@ -118,6 +118,35 @@ def _fixations(durations, locations):
     )
 
 
+def _steady_saccade_variables():
+    """Return checkpoint values whose saccade network outputs 0.125 deg per sample along x.
+
+    The last batch normalisation outputs 1 everywhere, and the first tap of the last kernel, the
+    one that reaches every sample, weighs each of the four channels by 1/32.
+    """
+    values = _variables(30, None)
+    values[_variable_key(5, 'gamma')] = np.zeros(4, dtype=np.float32)
+    values[_variable_key(5, 'beta')] = np.ones(4, dtype=np.float32)
+    kernel = np.zeros((2, 2, 4), dtype=np.float32)
+    kernel[0, 0, :] = 1 / 32
+    values[_variable_key(6, 'kernel')] = kernel
+    return values
+
+
+def _events(*rows):
+    """Return events from rows of name, onset and duration in ms, and location."""
+    names, onsets, durations, locations = zip(*rows)
+    return pm.Events(
+        pl.DataFrame({
+            'name': names,
+            'onset': [float(onset) for onset in onsets],
+            'duration': [float(duration) for duration in durations],
+            'location': locations,
+        }),
+        time_unit='ms',
+    )
+
+
 def _positions(gaze):
     return np.array(gaze.samples['position'].to_list(), dtype=float)
 
@@ -144,6 +173,16 @@ def fixture_still_weights(tensorflow, tmp_path):
     """Return a directory with checkpoints whose networks output zero velocity."""
     values = {name: _variables(window, None) for name, window in CHECKPOINTS.items()}
     return _write_checkpoints(tensorflow, tmp_path / 'still', values)
+
+
+@pytest.fixture(name='steady_weights')
+def fixture_steady_weights(tensorflow, tmp_path):
+    """Return a directory with still fixations and saccades of 0.125 deg per sample along x."""
+    values = {
+        'fixation_model_text': _variables(100, None),
+        'saccade_model_text': _steady_saccade_variables(),
+    }
+    return _write_checkpoints(tensorflow, tmp_path / 'steady', values)
 
 
 @pytest.fixture(name='home')
@@ -186,23 +225,33 @@ def test_generate_without_tensorflow_names_the_extra(monkeypatch, tmp_path):
 @pytest.mark.parametrize(
     ('hyperparameters', 'expected'),
     [
-        pytest.param({}, {'sampling_rate': 1000.0, 'weights': None}, id='defaults'),
+        pytest.param({}, {}, id='defaults'),
         pytest.param(
             {'sampling_rate': 1000, 'weights': 'checkpoints'},
-            {'sampling_rate': 1000.0, 'weights': 'checkpoints'},
+            {'weights': 'checkpoints'},
             id='int_sampling_rate_and_str_weights',
         ),
         pytest.param(
             {'weights': pathlib.Path('checkpoints')},
-            {'sampling_rate': 1000.0, 'weights': 'checkpoints'},
+            {'weights': 'checkpoints'},
             id='path_weights_are_kept_as_str',
+        ),
+        pytest.param(
+            {'saccade_candidates': np.int64(50), 'amplitude_tolerance': 1, 'max_attempts': 3},
+            {'saccade_candidates': 50, 'amplitude_tolerance': 1.0, 'max_attempts': 3},
+            id='numpy_and_int_search_hyperparameters',
         ),
     ],
 )
 def test_gan_sample_generator_returns(hyperparameters, expected):
     generator = GANSampleGenerator(**hyperparameters)
 
-    assert generator.to_dict() == expected
+    defaults = {
+        'sampling_rate': 1000.0, 'weights': None,
+        'saccade_candidates': 1000, 'amplitude_tolerance': 0.1, 'max_attempts': 10,
+    }
+    assert generator.to_dict() == {**defaults, **expected}
+    assert not any(isinstance(value, np.generic) for value in generator.to_dict().values())
     assert type(generator)(**generator.to_dict()) == generator
 
 
@@ -220,6 +269,30 @@ def test_gan_sample_generator_returns(hyperparameters, expected):
         pytest.param(
             {'weights': 5}, TypeError, ('weights', 'path', 'int'),
             id='int_weights_raise_type_error',
+        ),
+        pytest.param(
+            {'saccade_candidates': 0}, ValueError, ('saccade_candidates', 'at least 1', '0'),
+            id='no_saccade_candidates_raise_value_error',
+        ),
+        pytest.param(
+            {'saccade_candidates': 10.0}, TypeError, ('saccade_candidates', 'integer', 'float'),
+            id='float_saccade_candidates_raise_type_error',
+        ),
+        pytest.param(
+            {'max_attempts': True}, TypeError, ('max_attempts', 'integer', 'bool'),
+            id='bool_max_attempts_raise_type_error',
+        ),
+        pytest.param(
+            {'max_attempts': -1}, ValueError, ('max_attempts', 'at least 1', '-1'),
+            id='negative_max_attempts_raise_value_error',
+        ),
+        pytest.param(
+            {'amplitude_tolerance': 0.0}, ValueError, ('amplitude_tolerance', 'greater than zero'),
+            id='zero_amplitude_tolerance_raises_value_error',
+        ),
+        pytest.param(
+            {'amplitude_tolerance': '0.1'}, TypeError, ('amplitude_tolerance', 'number', 'str'),
+            id='string_amplitude_tolerance_raises_type_error',
         ),
     ],
 )
@@ -325,6 +398,85 @@ def test_trials_are_generated_one_by_one(still_weights):
     )
 
 
+@pytest.mark.parametrize(
+    ('target', 'direction', 'end'),
+    [
+        pytest.param((2.5, 0.0), (1.0, 0.0), (2.5, 0.0), id='along_its_own_direction'),
+        pytest.param((0.0, 2.5), (0.0, 1.0), (0.0, 2.5), id='turned_by_a_positive_angle'),
+        pytest.param((0.0, -2.5), (0.0, -1.0), (0.0, -2.5), id='turned_by_a_negative_angle'),
+        pytest.param((-2.5, 0.0), (-1.0, 0.0), (-2.5, 0.0), id='turned_around'),
+        pytest.param((0.0, 5.0), (0.0, 1.0), (0.0, 2.5), id='too_far_ends_as_near_as_it_can'),
+        pytest.param((0.0, 0.0), (1.0, 0.0), (2.5, 0.0), id='no_direction_is_not_turned'),
+    ],
+)
+def test_saccade_is_turned_towards_the_next_location(steady_weights, target, direction, end):
+    """Every 20 ms saccade covers 2.5 deg, 0.125 deg per sample, and the fixations stand still.
+
+    The saccade is turned by the angle between its end and the next location, with the sign that
+    ends nearer, and the next fixation starts where the saccade ended.
+    """
+    events = _events(
+        ('fixation', 0, 100, [0.0, 0.0]),
+        ('fixation', 120, 100, list(target)),
+    )
+
+    positions = _positions(
+        GANSampleGenerator(
+            weights=steady_weights,
+        ).generate(
+            events=events,
+            seed=1,
+        ),
+    )
+
+    assert positions.shape == (220, 2)
+    np.testing.assert_array_equal(positions[:100], np.zeros((100, 2)))
+    np.testing.assert_allclose(
+        positions[100:120], np.outer(np.arange(1, 21) * 0.125, direction), atol=1e-12,
+    )
+    np.testing.assert_allclose(positions[120:], np.tile(end, (100, 1)), atol=1e-12)
+
+
+def test_saccade_spans_the_time_between_two_fixations(steady_weights):
+    """A 45 ms saccade concatenates two windows and ends 45 samples of 0.125 deg later."""
+    events = _events(
+        ('fixation', 0, 50, [0.0, 0.0]),
+        ('fixation', 95, 50, [5.625, 0.0]),
+    )
+
+    positions = _positions(
+        GANSampleGenerator(
+            weights=steady_weights,
+        ).generate(
+            events=events,
+            seed=1,
+        ),
+    )
+
+    assert positions.shape == (145, 2)
+    np.testing.assert_allclose(positions[94], [5.625, 0.0], atol=1e-12)
+    np.testing.assert_allclose(positions[95:], np.tile([5.625, 0.0], (50, 1)), atol=1e-12)
+
+
+def test_saccade_events_give_the_samples_of_a_gap(weights):
+    """A saccade between two fixations is generated like the gap it fills."""
+    fixations = _events(
+        ('fixation', 0, 150, [0.0, 0.0]),
+        ('fixation', 180, 150, [3.0, 1.0]),
+        ('fixation', 400, 120, [-2.0, 4.0]),
+    )
+    generator = GANSampleGenerator(weights=weights)
+
+    from_gaps = generator.generate(events=fixations, seed=2)
+    from_saccades = generator.generate(events=pm.synthetic.bridge_gaps(fixations), seed=2)
+
+    assert from_gaps.samples.height == 520
+    assert from_saccades.samples.equals(from_gaps.samples)
+    assert from_saccades.events.frame['name'].to_list() == [
+        'fixation', 'saccade',
+    ] * 2 + ['fixation']
+
+
 def test_same_seed_gives_the_same_samples(weights):
     generator = GANSampleGenerator(weights=weights)
     events = _fixations([250], [[0.0, 0.0]])
@@ -368,7 +520,10 @@ def test_provenance_records_the_weights_as_plain_values(weights, tmp_path):
     )
 
     record = gaze.metadata['synthetic']
-    assert record['hyperparameters'] == {'sampling_rate': 1000.0, 'weights': str(weights)}
+    assert record['hyperparameters'] == {
+        'sampling_rate': 1000.0, 'weights': str(weights),
+        'saccade_candidates': 1000, 'amplitude_tolerance': 0.1, 'max_attempts': 10,
+    }
     assert json.loads(json.dumps(gaze.metadata)) == gaze.metadata
     gaze.save(tmp_path / 'saved', verbose=0)
 
@@ -390,19 +545,43 @@ def test_generate_samples_equals_the_constructor(weights):
             id='events_of_another_type_raise_type_error',
         ),
         pytest.param(
-            pm.Events(
-                pl.DataFrame({
-                    'name': ['saccade'], 'onset': [0], 'duration': [30], 'location': [[0.0, 0.0]],
-                }),
-                time_unit='ms',
-            ),
-            ValueError, ("generator 'gan'", "'saccade'", "'fixation'"),
-            id='saccade_raises_value_error',
+            _events(('fixation', 0, 100, [0.0, 0.0]), ('blink', 100, 50, None)),
+            ValueError, ("generator 'gan'", "['blink']", "['fixation', 'saccade']"),
+            id='blink_raises_value_error',
+        ),
+        pytest.param(
+            _events(('saccade', 0, 30, None), ('fixation', 30, 100, [0.0, 0.0])),
+            ValueError, ("generator 'gan'", 'starts at 0.0 ms with a saccade', 'start from'),
+            id='leading_saccade_raises_value_error',
+        ),
+        pytest.param(
+            _events(('fixation', 0, 100, [0.0, 0.0]), ('saccade', 100, 30, None)),
+            ValueError, ("generator 'gan'", 'ends at 130.0 ms with a saccade', 'aim at'),
+            id='trailing_saccade_raises_value_error',
+        ),
+        pytest.param(
+            _events(('saccade', 0, 30, None)),
+            ValueError, ("generator 'gan'", 'starts at 0.0 ms with a saccade'),
+            id='saccade_without_fixations_raises_value_error',
         ),
         pytest.param(
             _fixations([100, 100], [[0.0, 0.0], [5.0, 0.0]]),
-            ValueError, ("generator 'gan'", 'one fixation per trial', 'at 100.0 ms'),
-            id='second_fixation_in_a_trial_raises_value_error',
+            ValueError, ("generator 'gan'", 'ending at 100.0 ms', 'at 100.0 ms', 'saccade'),
+            id='adjacent_fixations_raise_value_error',
+        ),
+        pytest.param(
+            _events(('fixation', 0, 100.2, [0.0, 0.0]), ('fixation', 100.6, 100, [5.0, 0.0])),
+            ValueError, ("generator 'gan'", 'ending at 100.2 ms', 'at 100.6 ms', 'saccade'),
+            id='fixations_without_a_sample_between_them_raise_value_error',
+        ),
+        pytest.param(
+            _events(
+                ('fixation', 0, 100, [0.0, 0.0]),
+                ('fixation', 120.2, 0.5, [1.0, 0.0]),
+                ('fixation', 140, 100, [2.0, 0.0]),
+            ),
+            ValueError, ("generator 'gan'", 'no sample falls inside the fixation at 120.2 ms'),
+            id='fixation_without_a_sample_raises_value_error',
         ),
         pytest.param(
             pm.Events(
@@ -458,6 +637,19 @@ def test_gan_sample_generator_raises_error_on_generate(
 
     msg, = excinfo.value.args
     for msg_substring in msg_substrings:
+        assert msg_substring in msg
+
+
+def test_saccade_with_more_windows_than_candidates_raises_error(steady_weights):
+    events = _events(('fixation', 0, 50, [0.0, 0.0]), ('fixation', 95, 50, [5.625, 0.0]))
+
+    with pytest.raises(ValueError) as excinfo:
+        GANSampleGenerator(weights=steady_weights, saccade_candidates=1).generate(
+            events=events, seed=1,
+        )
+
+    msg, = excinfo.value.args
+    for msg_substring in ("generator 'gan'", '45 samples', '2 windows', 'saccade_candidates is 1'):
         assert msg_substring in msg
 
 
@@ -547,3 +739,18 @@ def test_published_weights_are_downloaded_once_and_move_like_a_fixation(home, mo
 
     speed = np.linalg.norm(np.diff(_positions(gaze), axis=0), axis=1) * 1000.0
     assert 3.0 < np.median(speed) < 7.0
+
+
+@pytest.mark.network
+@pytest.mark.usefixtures('tensorflow', 'home')
+def test_published_saccade_ends_within_the_tolerance_of_the_next_location():
+    events = _events(
+        ('fixation', 0, 200, [0.0, 0.0]),
+        ('fixation', 240, 200, [5.0, 3.0]),
+        ('fixation', 470, 200, [-1.0, 2.0]),
+    )
+
+    positions = _positions(GANSampleGenerator().generate(events=events, seed=1))
+
+    assert np.linalg.norm(positions[239] - [5.0, 3.0]) < 0.1
+    assert np.linalg.norm(positions[469] - [-1.0, 2.0]) < 0.1
