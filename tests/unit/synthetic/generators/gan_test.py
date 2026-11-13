@@ -296,6 +296,10 @@ def test_gan_sample_generator_returns(hyperparameters, expected):
             {'amplitude_tolerance': '0.1'}, TypeError, ('amplitude_tolerance', 'number', 'str'),
             id='string_amplitude_tolerance_raises_type_error',
         ),
+        pytest.param(
+            {'saccade_candiates': 5}, TypeError, ('GANSampleGenerator', "'saccade_candiates'"),
+            id='misspelled_hyperparameter_raises_type_error',
+        ),
     ],
 )
 def test_gan_sample_generator_raises_error(hyperparameters, exception, msg_substrings):
@@ -304,6 +308,17 @@ def test_gan_sample_generator_raises_error(hyperparameters, exception, msg_subst
 
     msg, = excinfo.value.args
     for msg_substring in msg_substrings:
+        assert msg_substring in msg
+
+
+def test_misspelled_run_parameter_raises_type_error(tmp_path):
+    generator = GANSampleGenerator(weights=tmp_path)
+
+    with pytest.raises(TypeError) as excinfo:
+        generator.generate(evnets=_fixations([100], [[0.0, 0.0]]), seed=1)
+
+    msg, = excinfo.value.args
+    for msg_substring in ('GANSampleGenerator.generate()', "'evnets'", "'events'"):
         assert msg_substring in msg
 
 
