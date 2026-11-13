@@ -494,6 +494,48 @@ def test_saccade_events_give_the_samples_of_a_gap(weights):
     ] * 2 + ['fixation']
 
 
+def test_fixation_of_zero_duration_gets_no_samples(steady_weights):
+    """The saccade aims past the fixation of zero duration, which stays in the attached events."""
+    events = _events(
+        ('fixation', 0, 100, [0.0, 0.0]),
+        ('fixation', 110, 0, [9.0, 9.0]),
+        ('fixation', 120, 100, [2.5, 0.0]),
+    )
+
+    gaze = GANSampleGenerator(weights=steady_weights).generate(events=events, seed=1)
+    positions = _positions(gaze)
+
+    assert positions.shape == (220, 2)
+    np.testing.assert_allclose(
+        positions[100:120], np.outer(np.arange(1, 21) * 0.125, [1.0, 0.0]), atol=1e-12,
+    )
+    np.testing.assert_allclose(positions[120:], np.tile([2.5, 0.0], (100, 1)), atol=1e-12)
+    assert gaze.events.frame.height == 3
+
+
+@pytest.mark.parametrize(
+    ('amplitude_tolerance', 'same_as_one_attempt'),
+    [
+        pytest.param(1000.0, True, id='first_candidate_within_the_tolerance_ends_the_search'),
+        pytest.param(1e-9, False, id='no_candidate_within_the_tolerance_tries_again'),
+    ],
+)
+def test_search_stops_at_a_candidate_within_the_tolerance(
+        weights, amplitude_tolerance, same_as_one_attempt,
+):
+    events = _events(('fixation', 0, 100, [0.0, 0.0]), ('fixation', 130, 100, [3.0, 1.0]))
+
+    one, ten = (
+        GANSampleGenerator(
+            weights=weights, saccade_candidates=20,
+            amplitude_tolerance=amplitude_tolerance, max_attempts=max_attempts,
+        ).generate(events=events, seed=3)
+        for max_attempts in (1, 10)
+    )
+
+    assert one.samples.equals(ten.samples) is same_as_one_attempt
+
+
 def test_same_seed_gives_the_same_samples(weights):
     generator = GANSampleGenerator(weights=weights)
     events = _fixations([250], [[0.0, 0.0]])
@@ -663,6 +705,24 @@ def test_generate_samples_equals_the_constructor(weights):
             _fixations([0], [[0.0, 0.0]]),
             ValueError, ("generator 'gan'", 'duration of zero'),
             id='only_zero_durations_raise_value_error',
+        ),
+        pytest.param(
+            pm.Events(
+                pl.DataFrame(
+                    schema={
+                        'name': pl.String, 'onset': pl.Int64, 'duration': pl.Int64,
+                        'location': pl.List(pl.Float64),
+                    },
+                ),
+                time_unit='ms',
+            ),
+            ValueError, ("generator 'gan'", 'events are empty'),
+            id='empty_events_raise_value_error',
+        ),
+        pytest.param(
+            _events(('fixation', 0, 100, [0.0, 0.0]), ('fixation', 50, 100, [1.0, 0.0])),
+            ValueError, ("generator 'gan'", 'overlap', 'at 50.0 ms', 'ends at 100.0 ms'),
+            id='overlapping_fixations_raise_value_error',
         ),
     ],
 )
