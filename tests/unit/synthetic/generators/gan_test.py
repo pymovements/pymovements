@@ -153,31 +153,31 @@ def _positions(gaze):
     return np.array(gaze.samples['position'].to_list(), dtype=float)
 
 
-@pytest.fixture(name='tensorflow')
+@pytest.fixture(name='tensorflow', scope='session')
 def fixture_tensorflow():
     return pytest.importorskip('tensorflow')
 
 
-@pytest.fixture(name='checkpoint_values')
+@pytest.fixture(name='checkpoint_values', scope='function')
 def fixture_checkpoint_values():
     rng = np.random.default_rng(7)
     return {name: _variables(window, rng) for name, window in CHECKPOINTS.items()}
 
 
-@pytest.fixture(name='weights')
+@pytest.fixture(name='weights', scope='function')
 def fixture_weights(tensorflow, checkpoint_values, tmp_path):
     """Return a directory with random checkpoints."""
     return _write_checkpoints(tensorflow, tmp_path / 'random', checkpoint_values)
 
 
-@pytest.fixture(name='still_weights')
+@pytest.fixture(name='still_weights', scope='function')
 def fixture_still_weights(tensorflow, tmp_path):
     """Return a directory with checkpoints whose networks output zero velocity."""
     values = {name: _variables(window, None) for name, window in CHECKPOINTS.items()}
     return _write_checkpoints(tensorflow, tmp_path / 'still', values)
 
 
-@pytest.fixture(name='steady_weights')
+@pytest.fixture(name='steady_weights', scope='function')
 def fixture_steady_weights(tensorflow, tmp_path):
     """Return a directory with still fixations and saccades of 0.125 deg per sample along x."""
     values = {
@@ -187,7 +187,7 @@ def fixture_steady_weights(tensorflow, tmp_path):
     return _write_checkpoints(tensorflow, tmp_path / 'steady', values)
 
 
-@pytest.fixture(name='home')
+@pytest.fixture(name='home', scope='function')
 def fixture_home(monkeypatch, tmp_path):
     """Point the user's home, and so the cache of downloaded weights, to a temporary directory."""
     home = tmp_path / 'home'
