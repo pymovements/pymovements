@@ -24,6 +24,7 @@ are written by a fixture with the variable names and shapes of the published SP-
 only the test marked ``network`` downloads the real ones.
 """
 import inspect
+import io
 import json
 import math
 import pathlib
@@ -804,10 +805,12 @@ def test_unfitting_checkpoint_raises_error(
 
 @pytest.mark.usefixtures('tensorflow', 'home')
 def test_failed_checksum_of_a_download_raises_error(monkeypatch):
-    def download_junk(url, destination, verbose=True):  # pylint: disable=unused-argument
-        destination.write_bytes(b'not a checkpoint')
+    def respond_with_junk(request):  # pylint: disable=unused-argument
+        response = io.BytesIO(b'not a checkpoint')
+        response.headers = {}
+        return response
 
-    monkeypatch.setattr('pymovements.dataset.websource._download_url', download_junk)
+    monkeypatch.setattr('urllib.request.urlopen', respond_with_junk)
 
     with pytest.raises(RuntimeError) as excinfo:
         GANSampleGenerator().generate(events=_fixations([100], [[0.0, 0.0]]), seed=1)
@@ -823,10 +826,10 @@ def test_published_weights_are_downloaded_once_and_move_like_a_fixation(home, mo
     events = _fixations([20_000], [[0.0, 0.0]])
     gaze = GANSampleGenerator().generate(events=events, seed=1)
 
-    def no_download(url, destination, verbose=True):
-        raise AssertionError(f'downloaded {url} to {destination} again')
+    def no_request(request):
+        raise AssertionError(f'requested {request.full_url} again')
 
-    monkeypatch.setattr('pymovements.dataset.websource._download_url', no_download)
+    monkeypatch.setattr('urllib.request.urlopen', no_request)
     again = GANSampleGenerator().generate(events=events, seed=1)
 
     cache = home / '.cache' / 'pymovements' / 'synthetic' / 'sp-eyegan'
