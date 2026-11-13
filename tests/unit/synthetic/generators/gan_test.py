@@ -33,8 +33,10 @@ import sys
 import numpy as np
 import polars as pl
 import pytest
+import yaml
 
 import pymovements as pm
+from pymovements import __version__
 from pymovements.synthetic import GANSampleGenerator
 from pymovements.synthetic import SampleGeneratorRegistry
 
@@ -519,13 +521,35 @@ def test_provenance_records_the_weights_as_plain_values(weights, tmp_path):
         events=_fixations([100], [[0.0, 0.0]]), seed=1,
     )
 
-    record = gaze.metadata['synthetic']
-    assert record['hyperparameters'] == {
-        'sampling_rate': 1000.0, 'weights': str(weights),
-        'saccade_candidates': 1000, 'amplitude_tolerance': 0.1, 'max_attempts': 10,
+    assert gaze.metadata['synthetic'] == {
+        'generator': 'gan',
+        'level': 'samples',
+        'hyperparameters': {
+            'sampling_rate': 1000.0, 'weights': str(weights),
+            'saccade_candidates': 1000, 'amplitude_tolerance': 0.1, 'max_attempts': 10,
+        },
+        'run': {'n_events': 1},
+        'seed': 1,
+        'pymovements_version': __version__,
     }
     assert json.loads(json.dumps(gaze.metadata)) == gaze.metadata
-    gaze.save(tmp_path / 'saved', verbose=0)
+
+    gaze.save(tmp_path, verbose=0)
+
+    with open(tmp_path / 'metadata.yaml', encoding='utf-8') as file:
+        assert yaml.safe_load(file) == gaze.metadata
+
+
+def test_run_is_replayed_from_its_record(weights):
+    events = _events(('fixation', 0, 100, [0.0, 0.0]), ('fixation', 130, 100, [3.0, 1.0]))
+    gaze = GANSampleGenerator(weights=weights).generate(events=events, seed=7)
+    record = gaze.metadata['synthetic']
+
+    replayed = pm.synthetic.generate_samples(
+        record['generator'], events=events, seed=record['seed'], **record['hyperparameters'],
+    )
+
+    assert replayed.samples.equals(gaze.samples)
 
 
 def test_generate_samples_equals_the_constructor(weights):
