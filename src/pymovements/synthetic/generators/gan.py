@@ -30,10 +30,10 @@ downloaded at a pinned commit.
 from __future__ import annotations
 
 import dataclasses
-import importlib
 import math
 import numbers
 import os
+import sys
 from pathlib import Path
 from typing import Any
 from typing import ClassVar
@@ -41,6 +41,7 @@ from typing import ClassVar
 import numpy as np
 import polars as pl
 
+from pymovements._utils.optional import import_optional_dependency
 from pymovements.dataset.websource import WebSource
 from pymovements.events.events import Events
 from pymovements.gaze.gaze import Gaze
@@ -455,15 +456,20 @@ def _turned(path: np.ndarray, target: np.ndarray) -> np.ndarray:
 
 
 def _import_tensorflow(generator: str) -> Any:
-    """Import TensorFlow, which any of its builds provides, naming the extra if it is missing."""
-    try:
-        return importlib.import_module('tensorflow')
-    except ImportError as error:
+    """Import TensorFlow from the ``tensorflow`` extra, naming the generator in the error.
+
+    The extra installs nothing on Python 3.14 or newer, so naming it there would not help.
+    """
+    if sys.version_info >= (3, 14):
         raise ImportError(
-            f'{_prefix(generator)}TensorFlow is needed. Install it with '
-            "pip install 'pymovements[tensorflow]', or install another TensorFlow build, such as "
-            'tensorflow-cpu, instead of the extra',
-        ) from error
+            f'{_prefix(generator)}the tensorflow extra does not install TensorFlow on Python 3.14 '
+            'or newer yet, so the generator needs Python 3.13 or older',
+        )
+
+    try:
+        return import_optional_dependency('tensorflow', 'tensorflow')
+    except ImportError as error:
+        raise ImportError(f'{_prefix(generator)}{error}') from error
 
 
 def _build_network(tensorflow: Any, window: int) -> Any:

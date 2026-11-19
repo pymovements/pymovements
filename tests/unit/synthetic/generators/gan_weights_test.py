@@ -21,6 +21,7 @@
 
 Only the tests marked ``network`` download the published weights.
 """
+import importlib.metadata
 import io
 import sys
 
@@ -59,7 +60,47 @@ def test_generate_without_tensorflow_names_the_extra(make_fixations, monkeypatch
 
     msg, = excinfo.value.args
     assert msg.startswith("generator 'gan': ")
-    for msg_substring in ("pip install 'pymovements[tensorflow]'", 'tensorflow-cpu'):
+    for msg_substring in (
+            "Missing optional dependency 'tensorflow'", "pip install 'pymovements[tensorflow]'",
+    ):
+        assert msg_substring in msg
+
+
+def test_generate_with_an_outdated_tensorflow_names_the_extra(
+        make_fixations, monkeypatch, tmp_path,
+):
+    version = importlib.metadata.version
+    monkeypatch.setattr(
+        importlib.metadata, 'version',
+        lambda name: '2.20.0' if name == 'tensorflow' else version(name),
+    )
+    generator = GANSampleGenerator(weights=tmp_path)
+
+    with pytest.raises(ImportError) as excinfo:
+        generator.generate(events=make_fixations([100], [[0.0, 0.0]]), seed=1)
+
+    msg, = excinfo.value.args
+    assert msg.startswith("generator 'gan': ")
+    for msg_substring in (
+            "'tensorflow>=2.21'", "'2.20.0' is installed",
+            "pip install --upgrade 'pymovements[tensorflow]'",
+    ):
+        assert msg_substring in msg
+
+
+def test_generate_on_python_3_14_names_the_python_version(
+        make_fixations, monkeypatch, tmp_path,
+):
+    """The extra does not install TensorFlow there, so the extra is not named as the fix."""
+    monkeypatch.setattr(sys, 'version_info', (3, 14, 0))
+    generator = GANSampleGenerator(weights=tmp_path)
+
+    with pytest.raises(ImportError) as excinfo:
+        generator.generate(events=make_fixations([100], [[0.0, 0.0]]), seed=1)
+
+    msg, = excinfo.value.args
+    assert msg.startswith("generator 'gan': ")
+    for msg_substring in ('Python 3.14 or newer', 'Python 3.13 or older'):
         assert msg_substring in msg
 
 
