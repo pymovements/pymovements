@@ -94,7 +94,7 @@ def test_gan_sample_generator_returns(hyperparameters, expected):
             id='other_sampling_rate_raises_value_error',
         ),
         pytest.param(
-            {'sampling_rate': math.nan}, ValueError, ('sampling_rate', '1000', 'nan'),
+            {'sampling_rate': math.nan}, ValueError, ('sampling_rate', 'finite', 'nan'),
             id='nan_sampling_rate_raises_value_error',
         ),
         pytest.param(

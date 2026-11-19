@@ -397,6 +397,7 @@ def test_gan_sample_generator_raises_error_on_generate(
         generator.generate(events=make_located_events(*rows), seed=1)
 
     msg, = excinfo.value.args
+    assert msg.startswith("generator 'gan': ")
     for msg_substring in msg_substrings:
         assert msg_substring in msg
 
@@ -443,6 +444,29 @@ def test_gan_sample_generator_raises_error_on_generate(
             ValueError, ("generator 'gan'", 'events are empty'),
             id='empty_events_raise_value_error',
         ),
+        pytest.param(
+            pm.Events(
+                pl.DataFrame({
+                    'trial': [1, 2], 'name': ['fixation', 'fixation'], 'onset': [0, 0],
+                    'duration': [100, 0], 'location': [[0.0, 0.0], [1.0, 0.0]],
+                }),
+                trial_columns='trial', time_unit='ms',
+            ),
+            ValueError, ("{'trial': 2}", 'duration of zero', 'drop the trial'),
+            id='trial_of_only_events_of_zero_duration_raises_value_error',
+        ),
+        pytest.param(
+            pm.Events(
+                pl.DataFrame({
+                    'trial': [1, 2, 2], 'name': ['fixation', 'saccade', 'fixation'],
+                    'onset': [0, 0, 30], 'duration': [100, 30, 100],
+                    'location': [[0.0, 0.0], None, [1.0, 0.0]],
+                }),
+                trial_columns='trial', time_unit='ms',
+            ),
+            ValueError, ("the trial {'trial': 2} starts at 0.0 ms with a saccade",),
+            id='trial_starting_with_a_saccade_is_named_by_its_columns',
+        ),
     ],
 )
 def test_unusable_events_raise_error_on_generate(still_weights, events, exception, msg_substrings):
@@ -452,6 +476,7 @@ def test_unusable_events_raise_error_on_generate(still_weights, events, exceptio
         generator.generate(events=events, seed=1)
 
     msg, = excinfo.value.args
+    assert msg.startswith("generator 'gan': ")
     for msg_substring in msg_substrings:
         assert msg_substring in msg
 
@@ -470,5 +495,6 @@ def test_saccade_with_more_windows_than_candidates_raises_error(
         )
 
     msg, = excinfo.value.args
-    for msg_substring in ("generator 'gan'", '45 samples', '2 windows', 'saccade_candidates is 1'):
+    assert msg.startswith("generator 'gan': ")
+    for msg_substring in ('45 samples', '2 windows', 'saccade_candidates is 1'):
         assert msg_substring in msg

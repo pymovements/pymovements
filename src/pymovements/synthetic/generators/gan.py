@@ -44,7 +44,10 @@ import polars as pl
 from pymovements.dataset.websource import WebSource
 from pymovements.events.events import Events
 from pymovements.gaze.gaze import Gaze
+from pymovements.synthetic._utils import _prefix
+from pymovements.synthetic._utils import check_durations
 from pymovements.synthetic._utils import check_positive
+from pymovements.synthetic._utils import drop_zero_durations
 from pymovements.synthetic._utils import per_trial
 from pymovements.synthetic._utils import sample_times
 from pymovements.synthetic.generator import SampleGenerator
@@ -80,9 +83,10 @@ class GANSampleGenerator(SampleGenerator):
 
     A trial must start and end with a fixation, and two fixations need a sample between them. A
     saccade's own location is not used, an event of zero duration gets no samples, and events with
-    trial columns are generated trial by trial. The networks were trained at 1000 Hz on the left
-    eye, so that is the only rate, and they need the ``tensorflow`` extra. Without ``weights``, the
-    published weights are downloaded on the first run to
+    trial columns are generated trial by trial. A trial whose events all have a duration of zero is
+    rejected, as it would go missing from the output. The networks were trained at 1000 Hz on the
+    left eye, so that is the only rate, and they need the ``tensorflow`` extra. Without
+    ``weights``, the published weights are downloaded on the first run to
     ``~/.cache/pymovements/synthetic/sp-eyegan/<commit>`` and verified. A run is reproduced exactly
     only on the same TensorFlow build and hardware.
 
@@ -192,11 +196,12 @@ class GANSampleGenerator(SampleGenerator):
         RuntimeError
             If downloading the published weights fails.
         ValueError
-            If the events are empty, overlap, all have a duration of zero, contain an event type
-            other than fixations and saccades, a null or negative duration or a fixation without a
-            usable location, if a trial does not start and end with a fixation, if no sample falls
-            inside a fixation or between two, if a saccade needs more windows than there are
-            candidates, or if a checkpoint does not fit its network.
+            If the events are empty, overlap, all have a duration of zero, contain a trial whose
+            events all have a duration of zero, an event type other than fixations and saccades, a
+            null or negative duration or a fixation without a usable location, if a trial does not
+            start and end with a fixation, if no sample falls inside a fixation or between two, if
+            a saccade needs more windows than there are candidates, or if a checkpoint does not fit
+            its network.
         """
         rendered = self._check_events(events)
 
@@ -204,7 +209,7 @@ class GANSampleGenerator(SampleGenerator):
             self.networks = self._load_networks()
 
         def synthesize(trial: pl.DataFrame) -> pl.DataFrame:
-            return self._synthesize_trial(trial, rng)
+            return self._synthesize_trial(trial, events.trial_columns or [], rng)
 
         return Gaze(
             samples=per_trial(rendered, synthesize, generator=self.name),
@@ -217,46 +222,19 @@ class GANSampleGenerator(SampleGenerator):
         """Return the events to render, without those of zero duration, rejecting the others."""
         if not isinstance(events, Events):
             raise TypeError(
-                f"generator '{self.name}' needs events of type Events to condition on, but got "
-                f'{type(events).__name__}',
+                f'{_prefix(self.name)}the events to condition on must be of type Events, but '
+                f'got {type(events).__name__}',
             )
 
         unknown = sorted(set(events.frame['name'].to_list()) - {'fixation', 'saccade'}, key=str)
         if unknown:
             raise ValueError(
-                f"generator '{self.name}' cannot render the event types {unknown}. "
+                f'{_prefix(self.name)}the event types {unknown} cannot be rendered. '
                 "Supported event types are: ['fixation', 'saccade']",
             )
 
-        unknown_end = events.frame.filter(pl.col('duration').is_null())
-        if unknown_end.height:
-            first = unknown_end.with_columns(
-                pl.col('onset').dt.total_milliseconds(fractional=True),
-            ).row(0, named=True)
-            raise ValueError(
-                f"generator '{self.name}': a {first['name']} at {first['onset']} ms has no known "
-                'duration, so the time after it cannot be generated; set its duration or drop it',
-            )
-
-        negative = events.frame.filter(pl.col('duration') < pl.duration(microseconds=0))
-        if negative.height:
-            first = negative.with_columns(
-                pl.col('onset', 'duration').dt.total_milliseconds(fractional=True),
-            ).row(0, named=True)
-            raise ValueError(
-                f"generator '{self.name}': a {first['name']} at {first['onset']} ms has a "
-                f"negative duration of {first['duration']} ms; correct its duration or drop it",
-            )
-
-        # An event of zero duration selects no samples. A separate copy is rendered, since a copy
-        # of the events with all of them is attached to the output.
-        rendered = events.clone()
-        rendered.frame = rendered.frame.filter(pl.col('duration') > pl.duration(microseconds=0))
-        if rendered.frame.is_empty() and not events.frame.is_empty():
-            raise ValueError(
-                f"generator '{self.name}': all events have a duration of zero, so there is "
-                'nothing to generate samples for',
-            )
+        check_durations(events, generator=self.name)
+        rendered = drop_zero_durations(events, generator=self.name)
 
         self._check_locations(rendered.frame.filter(pl.col('name') == 'fixation'))
         return rendered
@@ -265,16 +243,16 @@ class GANSampleGenerator(SampleGenerator):
         """Reject a fixation whose location is not two finite numbers."""
         if 'location' not in fixations.columns:
             raise ValueError(
-                f"generator '{self.name}' needs a 'location' column holding the position of each "
-                'fixation, for example from the location event property, but the columns are: '
-                f'{fixations.columns}',
+                f"{_prefix(self.name)}the events need a 'location' column holding the position of "
+                'each fixation, for example from the location event property, but the columns '
+                f'are: {fixations.columns}',
             )
 
         for location in fixations['location'].to_list():
             if not isinstance(location, list) or len(location) != 2:
                 raise ValueError(
-                    f"generator '{self.name}' needs a 'location' of two components for every "
-                    f'fixation, but one has: {location}',
+                    f"{_prefix(self.name)}every fixation needs a 'location' of two components, "
+                    f'but one has: {location}',
                 )
             if not all(
                 isinstance(value, numbers.Real) and not isinstance(value, bool)
@@ -282,8 +260,8 @@ class GANSampleGenerator(SampleGenerator):
                 for value in location
             ):
                 raise ValueError(
-                    f"generator '{self.name}' needs a finite number for both components of a "
-                    f"'location', but one fixation has: {location}",
+                    f"{_prefix(self.name)}both components of a 'location' must be a finite "
+                    f'number, but one fixation has: {location}',
                 )
 
     def _load_networks(self) -> dict[str, Any]:
@@ -326,14 +304,23 @@ class GANSampleGenerator(SampleGenerator):
             for suffix in ('.index', '.data-00000-of-00001'):
                 if not (dirpath / f'{checkpoint}{suffix}').is_file():
                     raise FileNotFoundError(
-                        f"generator '{self.name}' found no {checkpoint}{suffix} in the weights "
+                        f'{_prefix(self.name)}there is no {checkpoint}{suffix} in the weights '
                         f'directory {dirpath}; pass a directory with the checkpoints, or '
                         'weights=None to download the published ones',
                     )
         return dirpath
 
-    def _synthesize_trial(self, trial: pl.DataFrame, rng: np.random.Generator) -> pl.DataFrame:
-        """Return the samples of one trial's ordered events, from fixation to fixation."""
+    def _synthesize_trial(
+            self,
+            trial: pl.DataFrame,
+            trial_columns: list[str],
+            rng: np.random.Generator,
+    ) -> pl.DataFrame:
+        """Return the samples of one trial's ordered events, from fixation to fixation.
+
+        A trial is named by its trial columns in an error, since several trials can start at the
+        same time.
+        """
         # Events are stored in microseconds, so rounding to them only removes float artifacts.
         onsets = trial['onset'].dt.total_milliseconds(fractional=True).to_numpy()
         durations = trial['duration'].dt.total_milliseconds(fractional=True).to_numpy()
@@ -341,14 +328,18 @@ class GANSampleGenerator(SampleGenerator):
         onsets = np.round(onsets, 3)
         names = trial['name'].to_list()
 
+        if trial_columns:
+            sequence = f'the trial {trial.select(trial_columns).row(0, named=True)}'
+        else:
+            sequence = 'the sequence'
         if names[0] != 'fixation':
             raise ValueError(
-                f"generator '{self.name}': a trial starts at {onsets[0]} ms with a {names[0]}, so "
+                f'{_prefix(self.name)}{sequence} starts at {onsets[0]} ms with a {names[0]}, so '
                 'there is no location to start from; start it with a fixation',
             )
         if names[-1] != 'fixation':
             raise ValueError(
-                f"generator '{self.name}': a trial ends at {ends[-1]} ms with a {names[-1]}, so "
+                f'{_prefix(self.name)}{sequence} ends at {ends[-1]} ms with a {names[-1]}, so '
                 'there is no location to aim at; end it with a fixation',
             )
 
@@ -369,13 +360,13 @@ class GANSampleGenerator(SampleGenerator):
         if not fixation_samples.all():
             onset = fixation_onsets[np.argmin(fixation_samples)]
             raise ValueError(
-                f"generator '{self.name}': no sample falls inside the fixation at {onset} ms at "
+                f'{_prefix(self.name)}no sample falls inside the fixation at {onset} ms at '
                 f'{self.sampling_rate} Hz, so its location would be lost; drop the fixation',
             )
         if not saccade_samples.all():
             first = np.argmin(saccade_samples)
             raise ValueError(
-                f"generator '{self.name}': no sample falls between the fixation ending at "
+                f'{_prefix(self.name)}no sample falls between the fixation ending at '
                 f'{fixation_ends[first]} ms and the one at {fixation_onsets[first + 1]} ms, so '
                 'there is no time for a saccade; leave time between them or merge them',
             )
@@ -413,7 +404,7 @@ class GANSampleGenerator(SampleGenerator):
         n_windows = math.ceil(n_samples / NETWORKS['saccade'][0])
         if n_windows > self.saccade_candidates:
             raise ValueError(
-                f"generator '{self.name}': a saccade of {n_samples} samples needs {n_windows} "
+                f'{_prefix(self.name)}a saccade of {n_samples} samples needs {n_windows} '
                 f'windows, but saccade_candidates is {self.saccade_candidates}; raise it',
             )
 
@@ -469,7 +460,7 @@ def _import_tensorflow(generator: str) -> Any:
         return importlib.import_module('tensorflow')
     except ImportError as error:
         raise ImportError(
-            f"generator '{generator}' needs TensorFlow. Install it with "
+            f'{_prefix(generator)}TensorFlow is needed. Install it with '
             "pip install 'pymovements[tensorflow]', or install another TensorFlow build, such as "
             'tensorflow-cpu, instead of the extra',
         ) from error
@@ -504,14 +495,14 @@ def _assign_weights(tensorflow: Any, network: Any, prefix: Path, generator: str)
             key = f'layer_with_weights-{index}/{leaf}/.ATTRIBUTES/VARIABLE_VALUE'
             if not reader.has_tensor(key):
                 raise ValueError(
-                    f"generator '{generator}': the checkpoint {prefix} is missing the variable "
+                    f'{_prefix(generator)}the checkpoint {prefix} is missing the variable '
                     f'{key}, so it does not fit the network',
                 )
 
             value = reader.get_tensor(key)
             if value.shape != tuple(variable.shape):
                 raise ValueError(
-                    f"generator '{generator}': the variable {key} of the checkpoint {prefix} has "
+                    f'{_prefix(generator)}the variable {key} of the checkpoint {prefix} has '
                     f'the shape {value.shape}, but the network needs {tuple(variable.shape)}',
                 )
             values.append((variable, value))

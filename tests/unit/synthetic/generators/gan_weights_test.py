@@ -58,9 +58,8 @@ def test_generate_without_tensorflow_names_the_extra(make_fixations, monkeypatch
         generator.generate(events=make_fixations([100], [[0.0, 0.0]]), seed=1)
 
     msg, = excinfo.value.args
-    for msg_substring in (
-            "generator 'gan'", "pip install 'pymovements[tensorflow]'", 'tensorflow-cpu',
-    ):
+    assert msg.startswith("generator 'gan': ")
+    for msg_substring in ("pip install 'pymovements[tensorflow]'", 'tensorflow-cpu'):
         assert msg_substring in msg
 
 
@@ -103,9 +102,8 @@ def test_missing_checkpoint_file_raises_error(
         )
 
     msg, = excinfo.value.args
-    for msg_substring in (
-            "generator 'gan'", 'saccade_model_text.index', str(weights), 'weights=None',
-    ):
+    assert msg.startswith("generator 'gan': ")
+    for msg_substring in ('saccade_model_text.index', str(weights), 'weights=None'):
         assert msg_substring in msg
 
 
@@ -141,7 +139,8 @@ def test_unfitting_checkpoint_raises_error(
         )
 
     msg, = excinfo.value.args
-    for msg_substring in ("generator 'gan'", *msg_substrings):
+    assert msg.startswith("generator 'gan': ")
+    for msg_substring in msg_substrings:
         assert msg_substring in msg
 
 
