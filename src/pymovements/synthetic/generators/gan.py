@@ -49,6 +49,7 @@ from pymovements.synthetic._utils import _prefix
 from pymovements.synthetic._utils import check_durations
 from pymovements.synthetic._utils import check_positive
 from pymovements.synthetic._utils import drop_zero_durations
+from pymovements.synthetic._utils import fixation_locations
 from pymovements.synthetic._utils import per_trial
 from pymovements.synthetic._utils import sample_times
 from pymovements.synthetic.generator import SampleGenerator
@@ -237,33 +238,9 @@ class GANSampleGenerator(SampleGenerator):
         check_durations(events, generator=self.name)
         rendered = drop_zero_durations(events, generator=self.name)
 
-        self._check_locations(rendered.frame.filter(pl.col('name') == 'fixation'))
+        fixations = rendered.frame.filter(pl.col('name') == 'fixation')
+        fixation_locations(fixations, generator=self.name)
         return rendered
-
-    def _check_locations(self, fixations: pl.DataFrame) -> None:
-        """Reject a fixation whose location is not two finite numbers."""
-        if 'location' not in fixations.columns:
-            raise ValueError(
-                f"{_prefix(self.name)}the events need a 'location' column holding the position of "
-                'each fixation, for example from the location event property, but the columns '
-                f'are: {fixations.columns}',
-            )
-
-        for location in fixations['location'].to_list():
-            if not isinstance(location, list) or len(location) != 2:
-                raise ValueError(
-                    f"{_prefix(self.name)}every fixation needs a 'location' of two components, "
-                    f'but one has: {location}',
-                )
-            if not all(
-                isinstance(value, numbers.Real) and not isinstance(value, bool)
-                and math.isfinite(value)
-                for value in location
-            ):
-                raise ValueError(
-                    f"{_prefix(self.name)}both components of a 'location' must be a finite "
-                    f'number, but one fixation has: {location}',
-                )
 
     def _load_networks(self) -> dict[str, Any]:
         """Return the networks with the weights of their checkpoints."""
