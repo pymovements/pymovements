@@ -19,13 +19,9 @@
 # SOFTWARE.
 """Provides a sample generator that runs the trained networks of SP-EyeGAN.
 
-The networks, their weights and the way fixations are generated from them follow:
-
-    Prasse, P., Reich, D. R., Makowski, S., Scheffer, T., & Jäger, L. A. (2023). SP-EyeGAN:
-    Generating Synthetic Eye Movement Data with Generative Adversarial Networks. ETRA '23.
-
-and its code at https://github.com/aeye-lab/sp-eyegan, MIT license, whose published weights are
-downloaded at a pinned commit.
+The networks, their weights and the way fixations are generated from them follow
+:cite:p:`Prasse2023` and its code at https://github.com/aeye-lab/sp-eyegan, MIT license, whose
+published weights are downloaded at a pinned commit.
 """
 from __future__ import annotations
 
@@ -71,10 +67,10 @@ class GANSampleGenerator(SampleGenerator):
     """Generates gaze positions with the trained networks of SP-EyeGAN.
 
     The gaze moves between fixations with a ``location`` in degrees of visual angle. Two networks
-    trained on recorded reading turn latent vectors from a standard normal distribution into
-    windows of velocities, 100 samples for a fixation and 30 for a saccade. An event concatenates
-    as many windows as it needs, so velocity jumps where two meet. The positions are the summed
-    velocities, added to the first fixation's location.
+    trained on recorded reading :cite:p:`Prasse2023` turn latent vectors from a standard normal
+    distribution into windows of velocities, 100 samples for a fixation and 30 for a saccade. An
+    event concatenates as many windows as it needs, so velocity jumps where two meet. The positions
+    are the summed velocities, added to the first fixation's location.
 
     A saccade fills the time between two fixations, a saccade event or a gap alike. Of the
     candidates, the one whose amplitude is nearest the distance to the next location is kept and
