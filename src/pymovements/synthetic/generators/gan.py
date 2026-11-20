@@ -188,17 +188,18 @@ class GANSampleGenerator(SampleGenerator):
         TypeError
             If ``events`` is not an ``Events`` object.
         ImportError
-            If TensorFlow is not installed.
+            If TensorFlow is not installed or older than 2.21, or on Python 3.14 or newer.
         FileNotFoundError
             If ``weights`` lacks a checkpoint file.
         RuntimeError
-            If downloading the published weights fails.
+            If downloading the published weights fails or a download does not match its checksum.
         ValueError
             If the events are empty, overlap, all have a duration of zero, contain a trial whose
             events all have a duration of zero, an event type other than fixations and saccades, a
-            null or negative duration or a fixation without a usable location, if a trial does not
-            start and end with a fixation, if no sample falls inside a fixation or between two, if
-            a saccade needs more windows than there are candidates, or if a checkpoint does not fit
+            null onset, a null or negative duration or a fixation without a usable location, if a
+            trial does not start and end with a fixation, if no sample falls inside a fixation or
+            between two, if a saccade needs more windows than there are candidates, if a trial
+            column has the name of a generated or ``Gaze`` column, or if a checkpoint does not fit
             its network.
         """
         rendered = self._check_events(events)

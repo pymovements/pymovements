@@ -467,6 +467,39 @@ def test_gan_sample_generator_raises_error_on_generate(
             ValueError, ("the trial {'trial': 2} starts at 0.0 ms with a saccade",),
             id='trial_starting_with_a_saccade_is_named_by_its_columns',
         ),
+        pytest.param(
+            pm.Events(
+                pl.DataFrame({
+                    'name': ['fixation', 'fixation'], 'onset': [None, 300],
+                    'duration': [100, 100], 'location': [[0.0, 0.0], [1.0, 0.0]],
+                }),
+                time_unit='ms',
+            ),
+            ValueError, ("generator 'gan'", 'fixation', 'no known onset', 'drop it'),
+            id='null_onset_raises_value_error',
+        ),
+        pytest.param(
+            pm.Events(
+                pl.DataFrame({
+                    'pixel': [1], 'name': ['fixation'], 'onset': [0], 'duration': [100],
+                    'location': [[0.0, 0.0]],
+                }),
+                trial_columns='pixel', time_unit='ms',
+            ),
+            ValueError, ("['pixel']", 'Gaze', 'rename'),
+            id='trial_column_named_like_a_gaze_column_raises_value_error',
+        ),
+        pytest.param(
+            pm.Events(
+                pl.DataFrame({
+                    'time': [1], 'name': ['fixation'], 'onset': [0], 'duration': [100],
+                    'location': [[0.0, 0.0]],
+                }),
+                trial_columns='time', time_unit='ms',
+            ),
+            ValueError, ("['time']", 'generated columns', 'rename'),
+            id='trial_column_named_like_a_generated_column_raises_value_error',
+        ),
     ],
 )
 def test_unusable_events_raise_error_on_generate(still_weights, events, exception, msg_substrings):
