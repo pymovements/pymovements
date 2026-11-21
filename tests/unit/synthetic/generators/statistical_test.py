@@ -812,6 +812,14 @@ def test_records_its_hyperparameters(contiguous_events):
     assert provenance['hyperparameters']['profile_sampling_rate'] == 10_000.0
 
 
+def test_records_its_output(contiguous_events):
+    gaze = StatisticalSampleGenerator(sampling_rate=1000.0).generate(
+        events=contiguous_events, seed=42,
+    )
+
+    assert gaze.metadata['synthetic']['output'] == 'velocity_norm'
+
+
 def test_output_can_be_saved_and_written_to_json(contiguous_events, tmp_path):
     """The provenance holds the ranges as plain values, so it comes back equal."""
     gaze = StatisticalSampleGenerator(sampling_rate=1000.0).generate(

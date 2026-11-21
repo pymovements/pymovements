@@ -713,6 +713,25 @@ def test_sample_generator_records_provenance(request, noise_sample_generator, ru
         'run': expected_run,
         'seed': 42,
         'pymovements_version': __version__,
+        'output': None,
+    }
+
+
+def test_declared_sample_generator_records_its_output(
+        declared_sample_generator, contiguous_events,
+):
+    gaze = declared_sample_generator(sampling_rate=1000.0).generate(
+        events=contiguous_events, seed=42,
+    )
+
+    assert gaze.metadata['synthetic'] == {
+        'generator': 'test_declared',
+        'level': 'samples',
+        'hyperparameters': {'sampling_rate': 1000.0, 'scale': 1.0},
+        'run': {'n_events': 3},
+        'seed': 42,
+        'pymovements_version': __version__,
+        'output': 'position',
     }
 
 

@@ -392,11 +392,13 @@ class SampleGenerator(_Generator[Gaze]):
     ``_generate`` attached one, which then carries the same rate or none.
 
     A subclass declares what it can render in ``capabilities``. A sampling rate it does not
-    declare is rejected, and so are events it cannot render, before ``_generate`` sees them. A
-    generator built for one sampling rate declares that rate and redefines the field with it as
-    its default, under ``@dataclasses.dataclass(kw_only=True)`` so that the field stays
-    keyword-only. A subclass that defines ``__post_init__`` calls ``super().__post_init__()``
-    first, so the sampling rate is checked.
+    declare is rejected, and so are events it cannot render, before ``_generate`` sees them. The
+    provenance record names the declared representation under ``'output'``, or ``None`` without
+    a declaration, so that a velocity norm is not read as positions. A generator built for one
+    sampling rate declares that rate and redefines the field with it as its default, under
+    ``@dataclasses.dataclass(kw_only=True)`` so that the field stays keyword-only. A subclass
+    that defines ``__post_init__`` calls ``super().__post_init__()`` first, so the sampling rate
+    is checked.
 
     Attributes
     ----------
@@ -455,6 +457,8 @@ class SampleGenerator(_Generator[Gaze]):
     1000.0
     >>> gaze.events.frame.equals(events.frame)
     True
+    >>> print(gaze.metadata['synthetic']['output'])
+    None
     """
 
     sampling_rate: float
@@ -489,6 +493,15 @@ class SampleGenerator(_Generator[Gaze]):
         if isinstance(events, Events):
             generated.events = events
         return generated
+
+    def _provenance(self, run: dict[str, Any], seed: int) -> dict[str, Any]:
+        """Return the provenance record of a run, with the representation the output holds."""
+        record = super()._provenance(run, seed)
+        capabilities = self.capabilities
+        record[PROVENANCE_KEY]['output'] = (
+            capabilities.representation.value if capabilities is not None else None
+        )
+        return record
 
     def _attach_experiment(self, generated: Gaze) -> None:
         """Attach an experiment with the sampling rate, or check the one ``_generate`` attached."""
