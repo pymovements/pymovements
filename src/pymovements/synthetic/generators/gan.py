@@ -52,6 +52,8 @@ from pymovements.synthetic._utils import drop_zero_durations
 from pymovements.synthetic._utils import fixation_locations
 from pymovements.synthetic._utils import per_trial
 from pymovements.synthetic._utils import sample_times
+from pymovements.synthetic.capabilities import SampleGeneratorCapabilities
+from pymovements.synthetic.capabilities import SignalRepresentation
 from pymovements.synthetic.generator import PROVENANCE_KEY
 from pymovements.synthetic.generator import SampleGenerator
 from pymovements.synthetic.registry import register_generator
@@ -119,6 +121,9 @@ class GANSampleGenerator(SampleGenerator):
     ----------
     name: ClassVar[str]
         ``'gan'``, the name the generator is registered under.
+    capabilities: ClassVar[SampleGeneratorCapabilities]
+        What the generator renders: positions for fixations and saccades at 1000 Hz, with
+        gaps between the events.
     sampling_rate: float
         The sampling rate in Hz, which must be 1000. (default: 1000.0)
     weights: str | os.PathLike[str] | None
@@ -160,6 +165,11 @@ class GANSampleGenerator(SampleGenerator):
     """
 
     name: ClassVar[str] = 'gan'
+    capabilities: ClassVar[SampleGeneratorCapabilities] = SampleGeneratorCapabilities(
+        representation=SignalRepresentation.POSITION,
+        event_types=frozenset({'fixation', 'saccade'}),
+        sampling_rates=frozenset({1000.0}),
+    )
 
     sampling_rate: float = 1000.0
     weights: str | os.PathLike[str] | None = None
@@ -282,11 +292,12 @@ class GANSampleGenerator(SampleGenerator):
                 f'got {type(events).__name__}',
             )
 
-        unknown = sorted(set(events.frame['name'].to_list()) - {'fixation', 'saccade'}, key=str)
+        supported = self.capabilities.event_types
+        unknown = sorted(set(events.frame['name'].to_list()) - supported, key=str)
         if unknown:
             raise ValueError(
                 f'{_prefix(self.name)}the event types {unknown} cannot be rendered. '
-                "Supported event types are: ['fixation', 'saccade']",
+                f'Supported event types are: {sorted(supported)}',
             )
 
         check_durations(events, generator=self.name)

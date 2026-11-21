@@ -45,14 +45,13 @@ from pymovements.synthetic._utils import check_positive
 from pymovements.synthetic._utils import drop_zero_durations
 from pymovements.synthetic._utils import per_trial
 from pymovements.synthetic._utils import sample_times
+from pymovements.synthetic.capabilities import SampleGeneratorCapabilities
+from pymovements.synthetic.capabilities import SignalRepresentation
 from pymovements.synthetic.generator import SampleGenerator
 from pymovements.synthetic.registry import register_generator
 from pymovements.synthetic.value_range import _range
 from pymovements.synthetic.value_range import Range
 from pymovements.synthetic.value_range import RangeLike
-
-#: The event types a velocity profile is defined for.
-EVENT_TYPES = ('fixation', 'saccade', 'smooth_pursuit')
 
 
 @register_generator
@@ -98,6 +97,9 @@ class StatisticalSampleGenerator(SampleGenerator):
     ----------
     name: ClassVar[str]
         ``'statistical'``, the name the generator is registered under.
+    capabilities: ClassVar[SampleGeneratorCapabilities]
+        What the generator renders: velocity norms for fixations, saccades and smooth
+        pursuits at any rate, without gaps between the events.
     fixation_consistency: RangeLike
         The jitter during a fixation. (default: Range(0.0, 1.0))
     saccade_duration: RangeLike
@@ -164,6 +166,11 @@ class StatisticalSampleGenerator(SampleGenerator):
     """
 
     name: ClassVar[str] = 'statistical'
+    capabilities: ClassVar[SampleGeneratorCapabilities] = SampleGeneratorCapabilities(
+        representation=SignalRepresentation.VELOCITY_NORM,
+        event_types=frozenset({'fixation', 'saccade', 'smooth_pursuit'}),
+        gaps=False,
+    )
 
     fixation_consistency: RangeLike = Range(0.0, 1.0)
     saccade_duration: RangeLike = Range(20.0, 80.0)
@@ -311,11 +318,12 @@ class StatisticalSampleGenerator(SampleGenerator):
                 f'got {type(events).__name__}',
             )
 
-        unknown = sorted(set(events.frame['name'].to_list()) - set(EVENT_TYPES), key=str)
+        supported = self.capabilities.event_types
+        unknown = sorted(set(events.frame['name'].to_list()) - supported, key=str)
         if unknown:
             raise ValueError(
                 f'{_prefix(self.name)}there is no velocity profile for the event types '
-                f'{unknown}. Supported event types are: {list(EVENT_TYPES)}',
+                f'{unknown}. Supported event types are: {sorted(supported)}',
             )
 
         check_durations(events, generator=self.name)

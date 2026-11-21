@@ -42,14 +42,13 @@ from pymovements.synthetic._utils import drop_zero_durations
 from pymovements.synthetic._utils import fixation_locations
 from pymovements.synthetic._utils import per_trial
 from pymovements.synthetic._utils import sample_times
+from pymovements.synthetic.capabilities import SampleGeneratorCapabilities
+from pymovements.synthetic.capabilities import SignalRepresentation
 from pymovements.synthetic.generator import SampleGenerator
 from pymovements.synthetic.registry import register_generator
 from pymovements.synthetic.value_range import _range
 from pymovements.synthetic.value_range import Range
 from pymovements.synthetic.value_range import RangeLike
-
-#: The event types the generator can render. Everything that is not a fixation is interpolated.
-EVENT_TYPES = ('fixation', 'saccade')
 
 
 @register_generator
@@ -88,6 +87,9 @@ class GeometricalSampleGenerator(SampleGenerator):
     ----------
     name: ClassVar[str]
         ``'geometrical'``, the name the generator is registered under.
+    capabilities: ClassVar[SampleGeneratorCapabilities]
+        What the generator renders: positions for fixations and saccades at any rate, with
+        gaps between the events.
     interpolation: str
         How the gaze between two fixations is interpolated, ``'linear'`` or ``'cubic_spline'``.
         (default: 'cubic_spline')
@@ -132,6 +134,10 @@ class GeometricalSampleGenerator(SampleGenerator):
     """
 
     name: ClassVar[str] = 'geometrical'
+    capabilities: ClassVar[SampleGeneratorCapabilities] = SampleGeneratorCapabilities(
+        representation=SignalRepresentation.POSITION,
+        event_types=frozenset({'fixation', 'saccade'}),
+    )
 
     interpolation: str = 'cubic_spline'
     location_column_group: str = 'position'
@@ -195,11 +201,12 @@ class GeometricalSampleGenerator(SampleGenerator):
                 f'got {type(events).__name__}',
             )
 
-        unknown = sorted(set(events.frame['name'].to_list()) - set(EVENT_TYPES), key=str)
+        supported = self.capabilities.event_types
+        unknown = sorted(set(events.frame['name'].to_list()) - supported, key=str)
         if unknown:
             raise ValueError(
                 f'{_prefix(self.name)}the event types {unknown} cannot be rendered. '
-                f'Supported event types are: {list(EVENT_TYPES)}',
+                f'Supported event types are: {sorted(supported)}',
             )
 
         check_durations(events, generator=self.name)

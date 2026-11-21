@@ -24,8 +24,11 @@ import math
 import numpy as np
 import pytest
 
+from pymovements.synthetic import GANSampleGenerator
+from pymovements.synthetic import GeometricalSampleGenerator
 from pymovements.synthetic import SampleGeneratorCapabilities
 from pymovements.synthetic import SignalRepresentation
+from pymovements.synthetic import StatisticalSampleGenerator
 
 
 @pytest.mark.parametrize(
@@ -221,3 +224,42 @@ def test_sample_generator_capabilities_is_immutable():
 
     msg, = excinfo.value.args
     assert "'gaps'" in msg
+
+
+@pytest.mark.parametrize(
+    ('generator_class', 'expected'),
+    [
+        pytest.param(
+            StatisticalSampleGenerator,
+            {
+                'representation': SignalRepresentation.VELOCITY_NORM,
+                'event_types': frozenset({'fixation', 'saccade', 'smooth_pursuit'}),
+                'sampling_rates': None,
+                'gaps': False,
+            },
+            id='statistical',
+        ),
+        pytest.param(
+            GeometricalSampleGenerator,
+            {
+                'representation': SignalRepresentation.POSITION,
+                'event_types': frozenset({'fixation', 'saccade'}),
+                'sampling_rates': None,
+                'gaps': True,
+            },
+            id='geometrical',
+        ),
+        pytest.param(
+            GANSampleGenerator,
+            {
+                'representation': SignalRepresentation.POSITION,
+                'event_types': frozenset({'fixation', 'saccade'}),
+                'sampling_rates': frozenset({1000.0}),
+                'gaps': True,
+            },
+            id='gan',
+        ),
+    ],
+)
+def test_generator_declares_its_capabilities(generator_class, expected):
+    assert dataclasses.asdict(generator_class.capabilities) == expected
