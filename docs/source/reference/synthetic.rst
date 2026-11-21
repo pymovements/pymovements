@@ -12,6 +12,8 @@ Synthetic
 
     EventGenerator
     SampleGenerator
+    SampleGeneratorCapabilities
+    SignalRepresentation
     EventGeneratorRegistry
     SampleGeneratorRegistry
     Range

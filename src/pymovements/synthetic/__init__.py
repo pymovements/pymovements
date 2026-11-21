@@ -19,6 +19,8 @@
 # SOFTWARE.
 """Provides functionality for generating synthetic eye gaze data."""
 from pymovements.synthetic.bridge_gaps import bridge_gaps
+from pymovements.synthetic.capabilities import SampleGeneratorCapabilities
+from pymovements.synthetic.capabilities import SignalRepresentation
 from pymovements.synthetic.generate import generate_events
 from pymovements.synthetic.generate import generate_samples
 from pymovements.synthetic.generator import EventGenerator
@@ -36,6 +38,8 @@ from pymovements.synthetic.value_range import Range
 __all__ = [
     'EventGenerator',
     'SampleGenerator',
+    'SampleGeneratorCapabilities',
+    'SignalRepresentation',
     'EventGeneratorRegistry',
     'SampleGeneratorRegistry',
     'Range',
