@@ -36,9 +36,6 @@ import polars as pl
 
 from pymovements.events.events import Events
 from pymovements.gaze.gaze import Gaze
-from pymovements.synthetic._utils import _prefix
-from pymovements.synthetic._utils import check_contiguous
-from pymovements.synthetic._utils import check_durations
 from pymovements.synthetic._utils import check_name
 from pymovements.synthetic._utils import check_number
 from pymovements.synthetic._utils import check_positive
@@ -306,31 +303,15 @@ class StatisticalSampleGenerator(SampleGenerator):
         ------
         TypeError
             If ``events`` is not an ``Events`` object.
-        ValueError
+        InputContractError
             If the events have gaps, overlap, are empty, all have a duration of zero, contain
             a trial whose events all have a duration of zero, a null onset, a null or negative
             duration or an event type without a profile, or if a trial column has the name of a
-            generated or ``Gaze`` column.
+            ``Gaze`` column.
+        ValueError
+            If a trial column has the name of a generated column.
         """
-        if not isinstance(events, Events):
-            raise TypeError(
-                f'{_prefix(self.name)}the events to condition on must be of type Events, but '
-                f'got {type(events).__name__}',
-            )
-
-        supported = self.capabilities.event_types
-        unknown = sorted(set(events.frame['name'].to_list()) - supported, key=str)
-        if unknown:
-            raise ValueError(
-                f'{_prefix(self.name)}there is no velocity profile for the event types '
-                f'{unknown}. Supported event types are: {sorted(supported)}',
-            )
-
-        check_durations(events, generator=self.name)
-
-        rendered = drop_zero_durations(events, generator=self.name)
-
-        check_contiguous(rendered, generator=self.name)
+        rendered = drop_zero_durations(events)
 
         def synthesize(trial: pl.DataFrame) -> pl.DataFrame:
             return self._synthesize_trial(trial, rng)

@@ -27,6 +27,7 @@ from polars.testing import assert_frame_equal
 
 from pymovements import Events
 from pymovements.synthetic import bridge_gaps
+from pymovements.synthetic import InputContractError
 
 
 @pytest.mark.parametrize(
@@ -289,6 +290,16 @@ def test_bridge_gaps_raises_error(events, max_gap, exception, msg_substrings):
     msg, = excinfo.value.args
     for msg_substring in msg_substrings:
         assert msg_substring in msg
+
+
+def test_overlap_raises_no_input_contract_error():
+    """An overlap breaks no generator's contract here, since bridge_gaps is no generator."""
+    events = Events(name=['fixation'] * 2, onsets=[0, 200], offsets=[250, 560])
+
+    with pytest.raises(ValueError) as excinfo:
+        bridge_gaps(events)
+
+    assert not isinstance(excinfo.value, InputContractError)
 
 
 def test_overlap_across_trials_is_allowed():

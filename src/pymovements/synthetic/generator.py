@@ -43,6 +43,8 @@ from pymovements.gaze.gaze import Gaze
 from pymovements.synthetic._utils import _prefix
 from pymovements.synthetic._utils import check_positive
 from pymovements.synthetic.capabilities import SampleGeneratorCapabilities
+from pymovements.synthetic.validation import check_events
+from pymovements.synthetic.validation import InputContractError
 from pymovements.warnings import ExperimentalWarning
 
 #: The key the provenance record is stored under in the metadata of the generated data.
@@ -384,11 +386,12 @@ class SampleGenerator(_Generator[Gaze]):
     :py:class:`~pymovements.Experiment` carrying the sampling rate, as a recording would, unless
     ``_generate`` attached one, which then carries the same rate or none.
 
-    A subclass declares what it can render in ``capabilities``, and a sampling rate it does not
-    declare is rejected. A generator built for one sampling rate declares that rate and redefines
-    the field with it as its default, under ``@dataclasses.dataclass(kw_only=True)`` so that the
-    field stays keyword-only. A subclass that defines ``__post_init__`` calls
-    ``super().__post_init__()`` first, so the sampling rate is checked.
+    A subclass declares what it can render in ``capabilities``. A sampling rate it does not
+    declare is rejected, and so are events it cannot render, before ``_generate`` sees them. A
+    generator built for one sampling rate declares that rate and redefines the field with it as
+    its default, under ``@dataclasses.dataclass(kw_only=True)`` so that the field stays
+    keyword-only. A subclass that defines ``__post_init__`` calls ``super().__post_init__()``
+    first, so the sampling rate is checked.
 
     Attributes
     ----------
@@ -405,7 +408,9 @@ class SampleGenerator(_Generator[Gaze]):
     TypeError
         If the sampling rate is not a number.
     ValueError
-        If the sampling rate is not greater than zero, or not one the generator declares.
+        If the sampling rate is not greater than zero.
+    InputContractError
+        If the sampling rate is not one the generator declares.
 
     Examples
     --------
@@ -458,14 +463,16 @@ class SampleGenerator(_Generator[Gaze]):
 
         rates = self.capabilities.sampling_rates if self.capabilities else None
         if rates is not None and self.sampling_rate not in rates:
-            raise ValueError(
+            raise InputContractError(
                 f"{_prefix(getattr(self, 'name', None))}sampling_rate must be one of "
                 f'{sorted(rates)}, the rates the generator supports, but is: {self.sampling_rate}',
             )
 
     def _run(self, rng: np.random.Generator, run: dict[str, Any]) -> Gaze:
-        """Generate from a copy of the events, and attach that copy and the experiment."""
+        """Check the events, generate from a copy, and attach that copy and the experiment."""
         events = run.get('events')
+        if self.capabilities is not None and 'events' in run:
+            check_events(events, self.capabilities, generator=self.name)
         if isinstance(events, Events):
             run['events'] = events = events.clone()
 

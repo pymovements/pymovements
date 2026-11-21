@@ -35,7 +35,9 @@ from pymovements.synthetic import EventGenerator
 from pymovements.synthetic import EventGeneratorRegistry
 from pymovements.synthetic import Range
 from pymovements.synthetic import SampleGenerator
+from pymovements.synthetic import SampleGeneratorCapabilities
 from pymovements.synthetic import SampleGeneratorRegistry
+from pymovements.synthetic import SignalRepresentation
 
 
 @dataclasses.dataclass
@@ -82,6 +84,22 @@ class RangedNoiseSampleGenerator(NoiseSampleGenerator):
 
 
 @dataclasses.dataclass
+class DeclaredSampleGenerator(NoiseSampleGenerator):
+    """The noise generator, declaring fixations and saccades without gaps between them."""
+
+    name = 'test_declared'
+
+    capabilities = SampleGeneratorCapabilities(
+        representation=SignalRepresentation.POSITION,
+        event_types=frozenset({'fixation', 'saccade'}),
+        gaps=False,
+    )
+
+    def _generate(self, *, rng, events):  # pylint: disable=arguments-differ
+        return super()._generate(rng=rng, events=events)
+
+
+@dataclasses.dataclass
 class UniformEventGenerator(EventGenerator):
     """Fills the duration with fixations whose durations are drawn uniformly, in ms."""
 
@@ -115,6 +133,12 @@ def fixture_noise_sample_generator():
 def fixture_ranged_noise_sample_generator():
     """Return the toy sample generator with a range hyperparameter."""
     return RangedNoiseSampleGenerator
+
+
+@pytest.fixture(name='declared_sample_generator')
+def fixture_declared_sample_generator():
+    """Return the toy sample generator that declares its capabilities."""
+    return DeclaredSampleGenerator
 
 
 @pytest.fixture(name='uniform_event_generator')

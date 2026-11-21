@@ -239,8 +239,10 @@ def fixture_fixed_rate_generator(noise_sample_generator):
     return FixedRateGenerator
 
 
-def test_sample_generator_bound_to_one_sampling_rate_redefines_the_field(fixed_rate_generator):
-    gaze = fixed_rate_generator().generate(seed=42)
+def test_sample_generator_bound_to_one_sampling_rate_redefines_the_field(
+        fixed_rate_generator, fixations,
+):
+    gaze = fixed_rate_generator().generate(events=fixations, seed=42)
 
     assert gaze.experiment.sampling_rate == 250.0
     assert gaze.metadata['synthetic']['hyperparameters'] == {'sampling_rate': 250.0, 'scale': 1.0}
@@ -265,7 +267,7 @@ def test_sample_generator_bound_to_one_sampling_rate_rejects_another(fixed_rate_
     ],
 )
 def test_sample_generator_accepts_a_declared_sampling_rate(
-        noise_sample_generator, sampling_rates, sampling_rate,
+        noise_sample_generator, fixations, sampling_rates, sampling_rate,
 ):
     class DeclaredRateGenerator(noise_sample_generator):
         capabilities = SampleGeneratorCapabilities(
@@ -274,7 +276,7 @@ def test_sample_generator_accepts_a_declared_sampling_rate(
             sampling_rates=sampling_rates,
         )
 
-    gaze = DeclaredRateGenerator(sampling_rate=sampling_rate).generate(seed=42)
+    gaze = DeclaredRateGenerator(sampling_rate=sampling_rate).generate(events=fixations, seed=42)
 
     assert gaze.experiment.sampling_rate == float(sampling_rate)
 

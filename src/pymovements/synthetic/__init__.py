@@ -32,6 +32,7 @@ from pymovements.synthetic.registry import EventGeneratorRegistry
 from pymovements.synthetic.registry import register_generator
 from pymovements.synthetic.registry import SampleGeneratorRegistry
 from pymovements.synthetic.step_function import step_function
+from pymovements.synthetic.validation import InputContractError
 from pymovements.synthetic.value_range import Range
 
 
@@ -40,6 +41,7 @@ __all__ = [
     'SampleGenerator',
     'SampleGeneratorCapabilities',
     'SignalRepresentation',
+    'InputContractError',
     'EventGeneratorRegistry',
     'SampleGeneratorRegistry',
     'Range',

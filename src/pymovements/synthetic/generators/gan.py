@@ -46,7 +46,6 @@ from pymovements.dataset.websource import WebSource
 from pymovements.events.events import Events
 from pymovements.gaze.gaze import Gaze
 from pymovements.synthetic._utils import _prefix
-from pymovements.synthetic._utils import check_durations
 from pymovements.synthetic._utils import check_positive
 from pymovements.synthetic._utils import drop_zero_durations
 from pymovements.synthetic._utils import fixation_locations
@@ -231,16 +230,18 @@ class GANSampleGenerator(SampleGenerator):
             If ``weights`` lacks a checkpoint file.
         RuntimeError
             If downloading the published weights fails or a download does not match its checksum.
-        ValueError
+        InputContractError
             If the events are empty, overlap, all have a duration of zero, contain a trial whose
             events all have a duration of zero, an event type other than fixations and saccades, a
-            null onset, a null or negative duration or a fixation without a usable location, if a
-            trial does not start and end with a fixation, if no sample falls inside a fixation or
-            between two, if a saccade needs more windows than there are candidates, if a trial
-            column has the name of a generated or ``Gaze`` column, or if a checkpoint does not fit
-            its network.
+            null onset or a null or negative duration, or if a trial column has the name of a
+            ``Gaze`` column.
+        ValueError
+            If a fixation has no usable location, a trial does not start and end with a fixation,
+            no sample falls inside a fixation or between two, a saccade needs more windows than
+            there are candidates, a trial column has the name of a generated column, or a
+            checkpoint does not fit its network.
         """
-        rendered = self._check_events(events)
+        rendered = drop_zero_durations(events)
         trial_columns = events.trial_columns or []
         trials: list[_Trial] = []
 
@@ -277,25 +278,6 @@ class GANSampleGenerator(SampleGenerator):
             if self.weights is None else None
         )
         return record
-
-    def _check_events(self, events: Events) -> Events:
-        """Return the events to render, without those of zero duration, rejecting other types."""
-        if not isinstance(events, Events):
-            raise TypeError(
-                f'{_prefix(self.name)}the events to condition on must be of type Events, but '
-                f'got {type(events).__name__}',
-            )
-
-        supported = self.capabilities.event_types
-        unknown = sorted(set(events.frame['name'].to_list()) - supported, key=str)
-        if unknown:
-            raise ValueError(
-                f'{_prefix(self.name)}the event types {unknown} cannot be rendered. '
-                f'Supported event types are: {sorted(supported)}',
-            )
-
-        check_durations(events, generator=self.name)
-        return drop_zero_durations(events, generator=self.name)
 
     def _load_networks(self) -> dict[str, Any]:  # pragma: tensorflow cover
         """Return the networks with the weights of their checkpoints."""

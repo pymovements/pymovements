@@ -14,6 +14,7 @@ Synthetic
     SampleGenerator
     SampleGeneratorCapabilities
     SignalRepresentation
+    InputContractError
     EventGeneratorRegistry
     SampleGeneratorRegistry
     Range
