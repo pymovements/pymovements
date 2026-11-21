@@ -18,13 +18,17 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 """Test the checks of a call against the capabilities a sample generator declares."""
+import math
+
 import polars as pl
 import pytest
 
 from pymovements import Events
+from pymovements import Gaze
 from pymovements.synthetic import GANSampleGenerator
 from pymovements.synthetic import GeometricalSampleGenerator
 from pymovements.synthetic import InputContractError
+from pymovements.synthetic import OutputContractError
 from pymovements.synthetic import StatisticalSampleGenerator
 
 pytestmark = pytest.mark.filterwarnings(
@@ -32,8 +36,15 @@ pytestmark = pytest.mark.filterwarnings(
 )
 
 
-def test_input_contract_error_is_a_value_error():
-    assert issubclass(InputContractError, ValueError)
+@pytest.mark.parametrize(
+    'error',
+    [
+        pytest.param(InputContractError, id='input'),
+        pytest.param(OutputContractError, id='output'),
+    ],
+)
+def test_contract_error_is_a_value_error(error):
+    assert issubclass(error, ValueError)
 
 
 @pytest.mark.parametrize(
@@ -42,7 +53,7 @@ def test_input_contract_error_is_a_value_error():
         pytest.param(
             {'name': ['fixation', 'blink'], 'onset': [0, 100], 'duration': [100, 50]},
             None,
-            ("['blink']", 'cannot be rendered', "['fixation', 'saccade']"),
+            ("['blink']", 'cannot be rendered', "['fixation', 'saccade', 'smooth_pursuit']"),
             id='undeclared_event_type',
         ),
         pytest.param(
@@ -104,7 +115,7 @@ def test_declared_generator_rejects_events_before_generating(
         declared_sample_generator, frame, trial_columns, msg_substrings,
 ):
     class NeverGenerates(declared_sample_generator):
-        def _generate(self, *, rng, events):  # pylint: disable=arguments-differ
+        def _generate(self, *, rng, events):
             raise AssertionError('the events reached _generate')
 
     events = Events(pl.DataFrame(frame), trial_columns=trial_columns)
@@ -203,3 +214,100 @@ def test_undeclared_sampling_rate_raises_input_contract_error():
     assert msg.startswith("generator 'gan': ")
     for msg_substring in ('sampling_rate', '[1000.0]', '500.0'):
         assert msg_substring in msg
+
+
+@pytest.mark.parametrize(
+    ('samples', 'gaze_columns', 'msg_substrings'),
+    [
+        pytest.param(
+            {'time': [0.0, 1.0], 'velocity_norm': [0.0, 1.0]},
+            {},
+            ("['pixel', 'position']", 'position'),
+            id='no_column_of_the_declared_representation',
+            marks=pytest.mark.filterwarnings('ignore:Gaze contains samples but no components'),
+        ),
+        pytest.param(
+            {'time': [0.0, 1.0], 'x': [0.0, None], 'y': [0.0, 1.0]},
+            {'position_columns': ['x', 'y']},
+            ("'position'", 'null or non-finite'),
+            id='null_component',
+        ),
+        pytest.param(
+            {'time': [0.0, 1.0], 'x': [0.0, math.nan], 'y': [0.0, 1.0]},
+            {'position_columns': ['x', 'y']},
+            ("'position'", 'null or non-finite'),
+            id='nan_component',
+        ),
+        pytest.param(
+            {'time': [0.0, 1.0], 'x': [0.0, 1.0], 'y': [math.inf, 1.0]},
+            {'pixel_columns': ['x', 'y']},
+            ("'pixel'", 'null or non-finite'),
+            id='infinite_pixel_component',
+        ),
+        pytest.param(
+            {'time': [0.0, 2.0, 1.0], 'x': [0.0, 1.0, 2.0], 'y': [0.0, 1.0, 2.0]},
+            {'position_columns': ['x', 'y']},
+            ('time_monotone', 'Non-monotone'),
+            id='time_not_monotone',
+        ),
+        pytest.param(
+            {'time': [0.0, 2.0, 4.0], 'x': [0.0, 1.0, 2.0], 'y': [0.0, 1.0, 2.0]},
+            {'position_columns': ['x', 'y']},
+            ('sampling_rate_consistency', '500.0 Hz', '1000.0 Hz'),
+            id='samples_at_another_rate',
+        ),
+    ],
+)
+def test_declared_generator_rejects_output_against_its_declaration(
+        declared_sample_generator, contiguous_events, samples, gaze_columns, msg_substrings,
+):
+    class MalformedOutput(declared_sample_generator):
+        def _generate(self, *, rng, events):  # pylint: disable=unused-argument
+            return Gaze(
+                samples=pl.DataFrame(samples),
+                time_column='time',
+                time_unit='ms',
+                **gaze_columns,
+            )
+
+    with pytest.raises(OutputContractError) as excinfo:
+        MalformedOutput(sampling_rate=1000.0).generate(events=contiguous_events, seed=42)
+
+    msg, = excinfo.value.args
+    assert msg.startswith("generator 'test_declared': ")
+    for msg_substring in msg_substrings:
+        assert msg_substring in msg
+
+
+def test_declared_generator_accepts_pixels_as_positions(
+        declared_sample_generator, contiguous_events,
+):
+    class PixelOutput(declared_sample_generator):
+        def _generate(self, *, rng, events):  # pylint: disable=unused-argument
+            return Gaze(
+                samples=pl.DataFrame({'time': [0.0, 1.0], 'x': [0.0, 1.0], 'y': [0.0, 1.0]}),
+                time_column='time',
+                time_unit='ms',
+                pixel_columns=['x', 'y'],
+            )
+
+    gaze = PixelOutput(sampling_rate=1000.0).generate(events=contiguous_events, seed=42)
+
+    assert gaze.samples['pixel'].to_list() == [[0.0, 0.0], [1.0, 1.0]]
+
+
+def test_undeclared_generator_returns_its_output_unchecked(noise_sample_generator):
+    class NonMonotoneOutput(noise_sample_generator):
+        def _generate(self, *, rng, events=None):  # pylint: disable=unused-argument
+            return Gaze(
+                samples=pl.DataFrame({
+                    'time': [0.0, 2.0, 1.0], 'x': [0.0, None, 2.0], 'y': [0.0, 1.0, 2.0],
+                }),
+                time_column='time',
+                time_unit='ms',
+                position_columns=['x', 'y'],
+            )
+
+    gaze = NonMonotoneOutput(sampling_rate=1000.0).generate(seed=42)
+
+    assert gaze.samples.height == 3

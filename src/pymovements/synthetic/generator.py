@@ -44,6 +44,7 @@ from pymovements.synthetic._utils import _prefix
 from pymovements.synthetic._utils import check_positive
 from pymovements.synthetic.capabilities import SampleGeneratorCapabilities
 from pymovements.synthetic.validation import check_events
+from pymovements.synthetic.validation import check_output
 from pymovements.synthetic.validation import InputContractError
 from pymovements.warnings import ExperimentalWarning
 
@@ -130,6 +131,10 @@ class _Generator(abc.ABC, Generic[OutputT]):
         ValueError
             If the seed is negative, or the samples a sample generator made carry an experiment
             with another sampling rate.
+        InputContractError
+            If a sample generator declares capabilities and the events are ones it cannot render.
+        OutputContractError
+            If a sample generator declares capabilities and its samples break them.
 
         Warns
         -----
@@ -479,6 +484,8 @@ class SampleGenerator(_Generator[Gaze]):
         generated = self._generate(rng=rng, **run)
 
         self._attach_experiment(generated)
+        if self.capabilities is not None:
+            check_output(generated, self.capabilities, generator=self.name)
         if isinstance(events, Events):
             generated.events = events
         return generated

@@ -20,15 +20,20 @@
 """Provides the checks of a call against the capabilities a sample generator declares."""
 from __future__ import annotations
 
+import warnings
 from typing import Any
 
 import polars as pl
 
 from pymovements.events.events import Events
+from pymovements.gaze.gaze import Gaze
+from pymovements.gaze.validation import check_sampling_rate_consistency
+from pymovements.gaze.validation import check_time_monotone
 from pymovements.synthetic._utils import _prefix
 from pymovements.synthetic._utils import ordered_frame
 from pymovements.synthetic._utils import previous_end
 from pymovements.synthetic.capabilities import SampleGeneratorCapabilities
+from pymovements.synthetic.capabilities import SignalRepresentation
 
 
 class InputContractError(ValueError):
@@ -46,6 +51,22 @@ class InputContractError(ValueError):
     ... except ValueError as error:
     ...     print(type(error).__name__)
     InputContractError
+    """
+
+
+class OutputContractError(ValueError):
+    """Raised when a sample generator returns samples that break its own declaration.
+
+    Examples are samples without a column of the declared signal, with null or non-finite values
+    in it, or with times that do not increase or do not follow the sampling rate. It points to a
+    defect of the generator rather than of the call, and is a ``ValueError`` like
+    ``InputContractError``.
+
+    Examples
+    --------
+    >>> import pymovements as pm
+    >>> issubclass(pm.synthetic.OutputContractError, ValueError)
+    True
     """
 
 
@@ -182,3 +203,66 @@ def _check_durations(events: Events, generator: str | None) -> None:
             f'{_prefix(generator)}all events have a duration of zero, so there is nothing to '
             'generate samples for',
         )
+
+
+def check_output(
+        gaze: Gaze,
+        capabilities: SampleGeneratorCapabilities,
+        *,
+        generator: str | None = None,
+) -> None:
+    """Reject samples that break the generator's declaration, before they are returned.
+
+    The times are checked with the checks of ``Gaze.validate``, so a generated recording meets
+    what is asked of a recorded one.
+
+    Parameters
+    ----------
+    gaze: Gaze
+        The samples the generator made, with the experiment attached.
+    capabilities: SampleGeneratorCapabilities
+        What the generator declares.
+    generator: str | None
+        The name of the generator, for the messages. (default: None)
+
+    Raises
+    ------
+    OutputContractError
+        If the samples have no column of the declared representation, null or non-finite values
+        in one, times that do not increase within a trial, or times that do not follow the
+        sampling rate of the experiment.
+    """
+    if capabilities.representation is SignalRepresentation.POSITION:
+        allowed = ['pixel', 'position']
+    else:
+        allowed = ['velocity_norm']
+
+    columns = [column for column in allowed if column in gaze.samples.columns]
+    if not columns:
+        raise OutputContractError(
+            f'{_prefix(generator)}the output has none of the columns {allowed} that a '
+            f'{capabilities.representation.value} output is written to, but the columns are: '
+            f'{gaze.samples.columns}',
+        )
+
+    for column in columns:
+        values = gaze.samples[column]
+        if isinstance(values.dtype, pl.List):
+            values = values.explode()
+        if (~values.is_finite()).fill_null(True).any():
+            raise OutputContractError(
+                f"{_prefix(generator)}the output has null or non-finite values in the '{column}' "
+                'column',
+            )
+
+    # A trial of a velocity norm fills none of the Gaze component columns, which Gaze warns about
+    # when the check splits the samples by trial.
+    with warnings.catch_warnings():
+        warnings.filterwarnings('ignore', message='Gaze contains samples but no components')
+        results = [check_time_monotone(gaze), check_sampling_rate_consistency(gaze)]
+
+    for result in results:
+        if result.severity != 'pass':
+            raise OutputContractError(
+                f'{_prefix(generator)}the output fails the check {result.code}: {result.message}',
+            )

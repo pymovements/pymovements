@@ -15,6 +15,7 @@ Synthetic
     SampleGeneratorCapabilities
     SignalRepresentation
     InputContractError
+    OutputContractError
     EventGeneratorRegistry
     SampleGeneratorRegistry
     Range

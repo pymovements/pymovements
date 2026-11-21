@@ -32,6 +32,7 @@ from pymovements import synthetic
         pytest.param('SampleGeneratorCapabilities', id='SampleGeneratorCapabilities'),
         pytest.param('SignalRepresentation', id='SignalRepresentation'),
         pytest.param('InputContractError', id='InputContractError'),
+        pytest.param('OutputContractError', id='OutputContractError'),
         pytest.param('EventGeneratorRegistry', id='EventGeneratorRegistry'),
         pytest.param('SampleGeneratorRegistry', id='SampleGeneratorRegistry'),
         pytest.param('Range', id='Range'),

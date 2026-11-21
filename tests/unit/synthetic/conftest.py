@@ -85,17 +85,17 @@ class RangedNoiseSampleGenerator(NoiseSampleGenerator):
 
 @dataclasses.dataclass
 class DeclaredSampleGenerator(NoiseSampleGenerator):
-    """The noise generator, declaring fixations and saccades without gaps between them."""
+    """The noise generator, declaring fixations, saccades and smooth pursuits without gaps."""
 
     name = 'test_declared'
 
     capabilities = SampleGeneratorCapabilities(
         representation=SignalRepresentation.POSITION,
-        event_types=frozenset({'fixation', 'saccade'}),
+        event_types=frozenset({'fixation', 'saccade', 'smooth_pursuit'}),
         gaps=False,
     )
 
-    def _generate(self, *, rng, events):  # pylint: disable=arguments-differ
+    def _generate(self, *, rng, events):
         return super()._generate(rng=rng, events=events)
 
 
