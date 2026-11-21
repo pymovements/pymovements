@@ -40,7 +40,9 @@ from pymovements._version import __version__
 from pymovements.events.events import Events
 from pymovements.gaze.experiment import Experiment
 from pymovements.gaze.gaze import Gaze
+from pymovements.synthetic._utils import _prefix
 from pymovements.synthetic._utils import check_positive
+from pymovements.synthetic.capabilities import SampleGeneratorCapabilities
 from pymovements.warnings import ExperimentalWarning
 
 #: The key the provenance record is stored under in the metadata of the generated data.
@@ -382,9 +384,10 @@ class SampleGenerator(_Generator[Gaze]):
     :py:class:`~pymovements.Experiment` carrying the sampling rate, as a recording would, unless
     ``_generate`` attached one, which then carries the same rate or none.
 
-    A generator built for one sampling rate redefines the field with that rate as its default,
-    under ``@dataclasses.dataclass(kw_only=True)`` so that the field stays keyword-only, and
-    rejects other values in its ``__post_init__``. A subclass that defines ``__post_init__`` calls
+    A subclass declares what it can render in ``capabilities``, and a sampling rate it does not
+    declare is rejected. A generator built for one sampling rate declares that rate and redefines
+    the field with it as its default, under ``@dataclasses.dataclass(kw_only=True)`` so that the
+    field stays keyword-only. A subclass that defines ``__post_init__`` calls
     ``super().__post_init__()`` first, so the sampling rate is checked.
 
     Attributes
@@ -394,13 +397,15 @@ class SampleGenerator(_Generator[Gaze]):
         fields may follow it with or without defaults.
     level: ClassVar[Literal['events', 'samples']]
         ``'samples'``, the kind of data the generator produces.
+    capabilities: ClassVar[SampleGeneratorCapabilities | None]
+        What the generator can render, or ``None`` if it declares nothing. (default: None)
 
     Raises
     ------
     TypeError
         If the sampling rate is not a number.
     ValueError
-        If the sampling rate is not greater than zero.
+        If the sampling rate is not greater than zero, or not one the generator declares.
 
     Examples
     --------
@@ -445,10 +450,18 @@ class SampleGenerator(_Generator[Gaze]):
     sampling_rate: float
 
     level: ClassVar[Literal['events', 'samples']] = 'samples'
+    capabilities: ClassVar[SampleGeneratorCapabilities | None] = None
 
     def __post_init__(self) -> None:
-        """Check the sampling rate and store it as a float."""
+        """Check the sampling rate against the declared ones and store it as a float."""
         self.sampling_rate = check_positive(self.sampling_rate, 'sampling_rate')
+
+        rates = self.capabilities.sampling_rates if self.capabilities else None
+        if rates is not None and self.sampling_rate not in rates:
+            raise ValueError(
+                f"{_prefix(getattr(self, 'name', None))}sampling_rate must be one of "
+                f'{sorted(rates)}, the rates the generator supports, but is: {self.sampling_rate}',
+            )
 
     def _run(self, rng: np.random.Generator, run: dict[str, Any]) -> Gaze:
         """Generate from a copy of the events, and attach that copy and the experiment."""

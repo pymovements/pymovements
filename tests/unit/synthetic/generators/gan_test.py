@@ -90,7 +90,8 @@ def test_gan_sample_generator_returns(hyperparameters, expected):
     ('hyperparameters', 'exception', 'msg_substrings'),
     [
         pytest.param(
-            {'sampling_rate': 500.0}, ValueError, ('sampling_rate', '1000', '500'),
+            {'sampling_rate': 500.0}, ValueError,
+            ("generator 'gan': ", 'sampling_rate', '[1000.0]', '500.0'),
             id='other_sampling_rate_raises_value_error',
         ),
         pytest.param(

@@ -188,12 +188,6 @@ class GANSampleGenerator(SampleGenerator):
         """Check the hyperparameters and keep a path to the weights as a string."""
         super().__post_init__()
 
-        if self.sampling_rate != 1000.0:
-            raise ValueError(
-                'sampling_rate must be 1000.0, the rate the networks were trained at, but is: '
-                f'{self.sampling_rate}',
-            )
-
         if isinstance(self.weights, os.PathLike):
             self.weights = os.fspath(self.weights)
         if self.weights is not None and not isinstance(self.weights, str):
