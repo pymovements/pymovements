@@ -127,12 +127,16 @@ class _Generator(abc.ABC, Generic[OutputT]):
         TypeError
             If the generator is not a dataclass, one of its classes annotates fields without being
             one, it has no ``name``, the seed is not an integer,
-            or a run parameter is unknown to the generator or missing.
+            or a run parameter is unknown to the generator or missing, or if a sample generator
+            declares capabilities and ``events`` is not an ``Events`` object.
         ValueError
             If the seed is negative, or the samples a sample generator made carry an experiment
             with another sampling rate.
         InputContractError
-            If a sample generator declares capabilities and the events are ones it cannot render.
+            If a sample generator declares capabilities and the events break them or cannot be
+            placed in time: a type it does not declare, gaps it does not declare, a null or
+            negative duration, only durations of zero, in all or in one trial, trial columns
+            named like ``Gaze`` columns, a null onset, overlaps within a trial, or no events.
         OutputContractError
             If a sample generator declares capabilities and its samples break them.
 
