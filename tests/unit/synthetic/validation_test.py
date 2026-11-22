@@ -170,6 +170,24 @@ def test_declared_generator_reads_overlaps_without_events_of_zero_duration(
     assert gaze.events.frame.equals(events.frame)
 
 
+def test_declared_generator_accepts_an_event_of_zero_duration_without_onset(
+        declared_sample_generator,
+):
+    """An event of zero duration selects no samples, so it needs no place in time."""
+    events = Events(
+        pl.DataFrame({
+            'name': ['fixation', 'saccade'],
+            'onset': [0, None],
+            'duration': [100, 0],
+        }),
+    )
+
+    gaze = declared_sample_generator(sampling_rate=1000.0).generate(events=events, seed=42)
+
+    assert gaze.samples.height == 20
+    assert gaze.events.frame.equals(events.frame)
+
+
 def test_undeclared_generator_receives_the_events_unchecked(noise_sample_generator):
     events = Events(
         pl.DataFrame({'name': ['blink', 'fixation'], 'onset': [0, 50], 'duration': [100, 100]}),

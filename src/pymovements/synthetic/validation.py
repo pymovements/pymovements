@@ -30,6 +30,7 @@ from pymovements.gaze.gaze import Gaze
 from pymovements.gaze.validation import check_sampling_rate_consistency
 from pymovements.gaze.validation import check_time_monotone
 from pymovements.synthetic._utils import _prefix
+from pymovements.synthetic._utils import drop_zero_durations
 from pymovements.synthetic._utils import ordered_frame
 from pymovements.synthetic._utils import previous_end
 from pymovements.synthetic.capabilities import SampleGeneratorCapabilities
@@ -80,7 +81,7 @@ def check_events(
 
     The checks run in a fixed order, so that a call with several problems always names the same
     one: the type, the event types, the durations, then whether the events can be placed in time.
-    Events of zero duration select no samples, so the order of the events is read without them.
+    Events of zero duration select no samples, so their onsets and order are read without them.
 
     Parameters
     ----------
@@ -127,15 +128,15 @@ def check_events(
             'rename them',
         )
 
-    unplaced = events.frame.filter(pl.col('onset').is_null())
+    rendered = drop_zero_durations(events)
+
+    unplaced = rendered.frame.filter(pl.col('onset').is_null())
     if unplaced.height:
         raise InputContractError(
             f"{_prefix(generator)}a {unplaced['name'][0]} has no known onset, so it cannot "
             'be placed in time; set its onset or drop it',
         )
 
-    rendered = events.clone()
-    rendered.frame = rendered.frame.filter(pl.col('duration') > pl.duration(microseconds=0))
     frame = ordered_frame(rendered, generator=generator, error=InputContractError)
 
     if not capabilities.gaps:

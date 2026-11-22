@@ -300,6 +300,9 @@ def test_overlap_raises_no_input_contract_error():
         bridge_gaps(events)
 
     assert not isinstance(excinfo.value, InputContractError)
+    msg, = excinfo.value.args
+    for msg_substring in ('overlap', 'fixation', '200.0 ms', '250.0 ms'):
+        assert msg_substring in msg
 
 
 def test_overlap_across_trials_is_allowed():
