@@ -53,6 +53,7 @@ def reassignment_rate(
     aois: pl.DataFrame,
     trial_columns: list[str] | None = None,
     fixation_name: str = 'fixation',
+    word_locations: pl.DataFrame | None = None,
 ) -> float:
     """Compute the fraction of fixations assigned to a different line.
 
@@ -66,7 +67,8 @@ def reassignment_rate(
     ----------
     corrected_events : pl.DataFrame
         Output of correct_fixations, containing 'location_original',
-        'location', and 'name' columns.
+        'location', 'name', and 'correction_algorithm' columns. Only fixations
+        with a non-null 'correction_algorithm' are included in the metric.
     aois : pl.DataFrame
         AOIs dataframe used for correction.
     trial_columns : list[str] | None
@@ -74,11 +76,16 @@ def reassignment_rate(
         by correct_fixations.
     fixation_name : str
         Event name identifying fixation events.
+    word_locations : pl.DataFrame | None
+        Word locations used to resolve line centres when the AOIs do not
+        contain line-position information.
 
     Returns
     -------
     float
-        Fraction of fixations assigned to a different line.
+        Fraction of corrected fixations assigned to a different line. The
+        denominator is the number of fixation events with a non-null
+        'correction_algorithm'; skipped fixations are excluded.
 
     Raises
     ------
@@ -92,6 +99,14 @@ def reassignment_rate(
     0.0
     """
     fixations = corrected_events.filter(pl.col('name') == fixation_name)
+
+    if fixations.is_empty():
+        return 0.0
+
+    if 'correction_algorithm' not in fixations.columns:
+        raise ValueError('Missing required column: correction_algorithm')
+
+    fixations = fixations.filter(pl.col('correction_algorithm').is_not_null())
 
     if fixations.is_empty():
         return 0.0
@@ -127,7 +142,7 @@ def reassignment_rate(
                 f"No AOIs found for trial {trial_key}.",
             )
 
-        line_ys = resolve_line_values(trial_aois, word_locations=None)
+        line_ys = resolve_line_values(trial_aois, word_locations=word_locations)
 
         corrected_indices = nearest_line_index(
             location_y('location'), line_ys,
@@ -246,10 +261,15 @@ def implausible_transitions(
 
     total = 0
 
-    for trial_key, trial in corrected_events.group_by(
-        list(trial_columns),
-        maintain_order=True,
-    ):
+    groups = (
+        [((), corrected_events)]
+        if not trial_columns
+        else corrected_events.group_by(
+            list(trial_columns),
+            maintain_order=True,
+        )
+    )
+    for trial_key, trial in groups:
         trial_key = _normalize_trial_key(trial_key)
 
         line_ys = line_ys_by_trial[trial_key]
@@ -285,7 +305,7 @@ def ensemble_agreement(votes: pl.DataFrame) -> pl.Series:
     Parameters
     ----------
     votes: pl.DataFrame
-        DataFrame of fixation votes given by each fixation algorithm, with one row
+        DataFrame of fixation votes given by each fixation algorithm, with one column
         per algorithm and one row per fixation
 
     Returns

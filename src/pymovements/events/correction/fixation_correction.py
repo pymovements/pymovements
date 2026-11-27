@@ -342,7 +342,7 @@ def _correct_ensemble(
     location: str | pl.Expr,
     character_level: bool,
     word_column: str | None,
-) -> pl.Series:
+) -> tuple[pl.Series, pl.Series]:
     """Correct fixation locations by majority voting across the candidate algorithms."""
     if {'compare', 'warp'} & set(candidate_algos) and word_locations is None:
         word_locations = get_word_locations_from_aois(aois, character_level, word_column)
@@ -651,7 +651,7 @@ def _correct_trial(
     location_column: str,
     character_level: bool,
     word_column: str | None,
-) -> pl.Series | None:
+) -> tuple[pl.Series, pl.Series] | None:
     """Correct the fixations of a single trial, or return None if the trial is skipped."""
     n_lines = count_text_lines(trial_aois, word_locations)
     if n_lines is not None:

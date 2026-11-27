@@ -18,10 +18,11 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 """Tests for fixation correction metrics."""
+import re
+
 import polars as pl
 import pytest
 
-from pymovements.events.correction.metrics import _normalize_trial_key
 from pymovements.events.correction.metrics import ensemble_agreement
 from pymovements.events.correction.metrics import implausible_transitions
 from pymovements.events.correction.metrics import mean_vertical_distance
@@ -31,6 +32,7 @@ from pymovements.events.correction.metrics import reassignment_rate
 def test_reassignment_rate_compares_line_assignments():
     events = pl.DataFrame({
         'name': ['fixation'] * 3,
+        'correction_algorithm': ['algorithm'] * 3,
         'location_original': [(0.0, y) for y in (0.0, 1.0, 2.0)],
         'location': [(0.0, y) for y in (0.0, 2.0, 2.0)],
     })
@@ -47,17 +49,25 @@ def test_reassignment_rate_empty_inputs():
 
 
 @pytest.mark.parametrize(
-    'events', [
-        pl.DataFrame({'name': ['fixation']}),
-        pl.DataFrame({
-            'name': ['fixation'],
-            'location_original': [[0.0, 0.0]],
-            'location': [None],
-        }),
+    ('events', 'error_message'),
+    [
+        (
+            pl.DataFrame({'name': ['fixation']}),
+            'Missing required column: correction_algorithm',
+        ),
+        (
+            pl.DataFrame({
+                'name': ['fixation'],
+                'correction_algorithm': ['algorithm'],
+                'location_original': [[0.0, 0.0]],
+                'location': [None],
+            }),
+            'location must not contain null values.',
+        ),
     ],
 )
-def test_reassignment_rate_rejects_invalid_inputs(events):
-    with pytest.raises(ValueError, match=r'.+'):
+def test_reassignment_rate_rejects_invalid_inputs(events, error_message):
+    with pytest.raises(ValueError, match=re.escape(error_message)):
         reassignment_rate(events, pl.DataFrame({'start_y': [0.0], 'height': [1.0]}))
 
 
@@ -65,11 +75,15 @@ def test_reassignment_rate_rejects_trials_without_aois():
     events = pl.DataFrame({
         'trial': ['a'],
         'name': ['fixation'],
+        'correction_algorithm': ['algorithm'],
         'location_original': [[0.0, 100.0]],
         'location': [[0.0, 100.0]],
     })
 
-    with pytest.raises(ValueError, match='No AOIs found'):
+    with pytest.raises(
+        ValueError,
+        match=re.escape("No AOIs found for trial ('a',)."),
+    ):
         reassignment_rate(
             events,
             pl.DataFrame(
@@ -99,18 +113,27 @@ def test_mean_vertical_distance_empty_inputs():
 
 
 def test_mean_vertical_distance_rejects_mismatched_inputs():
-    with pytest.raises(ValueError, match=r'.+'):
+    with pytest.raises(
+        ValueError,
+        match=re.escape('Metric inputs must have the same length, got 1 and 2.'),
+    ):
         mean_vertical_distance(pl.Series([100.0]), pl.Series([100.0, 200.0]))
 
 
 def test_mean_vertical_distance_rejects_null_values():
-    with pytest.raises(ValueError, match=r'.+'):
+    with pytest.raises(
+        ValueError,
+        match=re.escape('Metric inputs must not contain null values.'),
+    ):
         mean_vertical_distance(
             pl.Series([100.0, None]),
             pl.Series([100.0, 200.0]),
         )
 
-    with pytest.raises(ValueError, match=r'.+'):
+    with pytest.raises(
+        ValueError,
+        match=re.escape('Metric inputs must not contain null values.'),
+    ):
         mean_vertical_distance(
             pl.Series([100.0, 200.0]),
             pl.Series([100.0, None]),
@@ -149,11 +172,11 @@ def test_implausible_transitions_empty_and_single_value_inputs():
     [
         (
             {'max_forward_line_distance': -1},
-            'max_forward_line_distance',
+            'max_forward_line_distance must be non-negative.',
         ),
         (
             {'max_backward_line_distance': -1},
-            'max_backward_line_distance',
+            'max_backward_line_distance must be non-negative.',
         ),
     ],
 )
@@ -166,7 +189,7 @@ def test_implausible_transitions_rejects_invalid_threshold(
         'location': [[0.0, 100.0]],
     })
 
-    with pytest.raises(ValueError, match=error_message):
+    with pytest.raises(ValueError, match=re.escape(error_message)):
         implausible_transitions(
             events,
             {('trial',): [100.0]},
@@ -180,7 +203,10 @@ def test_implausible_transitions_rejects_nulls():
         'trial': ['trial', 'trial'],
         'location': [[0.0, 100.0], [0.0, None]],
     })
-    with pytest.raises(ValueError, match=r'.+'):
+    with pytest.raises(
+        ValueError,
+        match=re.escape('Corrected locations must not contain null values.'),
+    ):
         implausible_transitions(
             events, {('trial',): [100.0]}, trial_columns=('trial',),
         )
@@ -205,15 +231,24 @@ def test_implausible_transitions_single_column_trial_key():
     ) == 2
 
 
-@pytest.mark.parametrize(
-    ('trial_key', 'expected'),
-    [
-        ('trial', ('trial',)),
-        (('trial',), ('trial',)),
-    ],
-)
-def test_normalize_trial_key(trial_key, expected):
-    assert _normalize_trial_key(trial_key) == expected
+def test_implausible_transitions_multi_column_trial_key():
+    events = pl.DataFrame({
+        'participant': ['participant'] * 3,
+        'trial': ['trial'] * 3,
+        'location': [
+            [0.0, 100.0],
+            [0.0, 300.0],
+            [0.0, 100.0],
+        ],
+    })
+
+    lines = {('participant', 'trial'): [100.0, 200.0, 300.0]}
+
+    assert implausible_transitions(
+        events,
+        lines,
+        trial_columns=('participant', 'trial'),
+    ) == 2
 
 
 def test_ensemble_agreement_counts_votes_per_fixation():
@@ -240,7 +275,14 @@ def test_ensemble_agreement_empty_rows_and_one_algorithm():
 
 
 def test_ensemble_agreement_rejects_empty_columns_and_null_votes():
-    with pytest.raises(ValueError, match=r'.+'):
+    with pytest.raises(
+        ValueError,
+        match=re.escape('votes must contain at least one algorithm column.'),
+    ):
         ensemble_agreement(pl.DataFrame())
-    with pytest.raises(ValueError, match=r'.+'):
+
+    with pytest.raises(
+        ValueError,
+        match=re.escape('votes must not contain null values.'),
+    ):
         ensemble_agreement(pl.DataFrame({'algorithm': [1, None]}))

@@ -359,8 +359,7 @@ def test_correct_fixations_default_woc(sample_events_and_aois):
     corrected_rows = res_df.filter(pl.col('correction_algorithm') == 'wisdom_of_the_crowd')
     assert corrected_rows.height == 6
     agreement = corrected_rows['correction_agreement'].to_list()
-    assert all(0.0 <= value <= 1.0 for value in agreement)
-    assert min(agreement) < 1.0
+    assert agreement == [1.0, 1.0, 0.9, 0.9, 1.0, 1.0]
     assert corrected_rows['name'].to_list() == ['fixation'] * 6
     corrected_y = [location[1] for location in corrected_rows['location'].to_list()]
     assert corrected_y == [100.0, 100.0, 200.0, 200.0, 300.0, 300.0]
