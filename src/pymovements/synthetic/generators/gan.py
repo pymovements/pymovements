@@ -105,7 +105,8 @@ class GANSampleGenerator(SampleGenerator):
         The number of attempts, after which the nearest candidate of the last is kept.
         (default: 10)
     networks: dict[str, Any] | None
-        The networks with their weights, loaded on the first run, or ``None`` before it.
+        The networks with their weights, loaded on the first run and again after ``weights``
+        changed, or ``None`` before the first run.
 
     Raises
     ------
@@ -139,6 +140,10 @@ class GANSampleGenerator(SampleGenerator):
     amplitude_tolerance: float = 0.1
     max_attempts: int = 10
     networks: dict[str, Any] | None = dataclasses.field(init=False, compare=False, default=None)
+    # The weights the networks were loaded from, so that a run never records other weights.
+    _networks_weights: str | os.PathLike[str] | None = dataclasses.field(
+        init=False, repr=False, compare=False, default=None,
+    )
 
     def __post_init__(self) -> None:
         """Check the hyperparameters and keep a path to the weights as a string."""
@@ -204,8 +209,9 @@ class GANSampleGenerator(SampleGenerator):
         """
         rendered = self._check_events(events)
 
-        if self.networks is None:
+        if self.networks is None or self._networks_weights != self.weights:
             self.networks = self._load_networks()
+            self._networks_weights = self.weights
 
         def synthesize(trial: pl.DataFrame) -> pl.DataFrame:
             return self._synthesize_trial(trial, events.trial_columns or [], rng)

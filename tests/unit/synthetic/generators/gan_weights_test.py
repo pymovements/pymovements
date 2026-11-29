@@ -139,6 +139,32 @@ def test_networks_do_not_change_the_hyperparameters(make_fixations, weights):
     assert type(generator)(**generator.to_dict()) == generator
 
 
+def test_networks_are_loaded_once_for_the_same_weights(make_fixations, weights):
+    generator = GANSampleGenerator(weights=weights)
+    events = make_fixations([100], [[0.0, 0.0]])
+
+    generator.generate(events=events, seed=1)
+    networks = generator.networks
+    generator.generate(events=events, seed=1)
+
+    assert generator.networks is networks
+
+
+def test_changed_weights_are_loaded_on_the_next_run(
+        make_fixations, positions_of, weights, still_weights,
+):
+    """The record names the weights of the run, so the networks must hold them."""
+    generator = GANSampleGenerator(weights=weights)
+    events = make_fixations([100], [[1.0, 2.0]])
+    generator.generate(events=events, seed=1)
+
+    generator.weights = str(still_weights)
+    gaze = generator.generate(events=events, seed=1)
+
+    assert gaze.metadata['synthetic']['hyperparameters']['weights'] == str(still_weights)
+    np.testing.assert_array_equal(positions_of(gaze), np.tile([1.0, 2.0], (100, 1)))
+
+
 def test_missing_checkpoint_file_raises_error(
         make_fixations, make_checkpoints, checkpoint_values, tmp_path,
 ):
