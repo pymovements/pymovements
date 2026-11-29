@@ -145,7 +145,9 @@ class GANSampleGenerator(SampleGenerator):
         If ``weights`` is neither a path nor ``None``, or another hyperparameter is not a number,
         or not an integer for the counts.
     ValueError
-        If the sampling rate is not 1000 Hz, a count is below 1 or the tolerance is not positive.
+        If a count is below 1 or the tolerance is not positive.
+    InputContractError
+        If the sampling rate is not 1000 Hz.
 
     Examples
     --------
