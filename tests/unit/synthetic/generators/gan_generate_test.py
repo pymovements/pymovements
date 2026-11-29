@@ -320,13 +320,41 @@ def test_generate_samples_equals_the_constructor(make_fixations, weights):
 
 
 @pytest.mark.parametrize(
-    ('rows', 'msg_substrings'),
+    ('events', 'exception', 'msg_substrings'),
     [
         pytest.param(
-            (('fixation', 0, 100, [0.0, 0.0]), ('blink', 100, 50, None)),
-            ("generator 'gan'", "['blink']", "['fixation', 'saccade']"),
+            'fixations', TypeError, ("generator 'gan'", 'Events', 'str'),
+            id='events_of_another_type_raise_type_error',
+        ),
+        pytest.param(
+            pm.Events(
+                pl.DataFrame({
+                    'name': ['fixation', 'blink'], 'onset': [0, 100], 'duration': [100, 50],
+                    'location': [[0.0, 0.0], None],
+                }),
+                time_unit='ms',
+            ),
+            ValueError, ("generator 'gan'", "['blink']", "['fixation', 'saccade']"),
             id='blink_raises_value_error',
         ),
+    ],
+)
+def test_events_are_checked_before_the_networks_load(tmp_path, events, exception, msg_substrings):
+    """The weights directory is empty, so loading the networks first would raise another error."""
+    generator = GANSampleGenerator(weights=tmp_path)
+
+    with pytest.raises(exception) as excinfo:
+        generator.generate(events=events, seed=1)
+
+    msg, = excinfo.value.args
+    assert msg.startswith("generator 'gan': ")
+    for msg_substring in msg_substrings:
+        assert msg_substring in msg
+
+
+@pytest.mark.parametrize(
+    ('rows', 'msg_substrings'),
+    [
         pytest.param(
             (('saccade', 0, 30, None), ('fixation', 30, 100, [0.0, 0.0])),
             ("generator 'gan'", 'starts at 0.0 ms with a saccade', 'start from'),
@@ -405,10 +433,6 @@ def test_gan_sample_generator_raises_error_on_generate(
 @pytest.mark.parametrize(
     ('events', 'exception', 'msg_substrings'),
     [
-        pytest.param(
-            'fixations', TypeError, ("generator 'gan'", 'Events', 'str'),
-            id='events_of_another_type_raise_type_error',
-        ),
         pytest.param(
             pm.Events(
                 pl.DataFrame({'name': ['fixation'], 'onset': [0], 'duration': [100]}),
