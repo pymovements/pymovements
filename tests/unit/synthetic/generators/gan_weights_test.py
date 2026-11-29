@@ -42,6 +42,12 @@ pytestmark = pytest.mark.filterwarnings(
 MOVING_MEAN = 'layer_with_weights-1/moving_mean/.ATTRIBUTES/VARIABLE_VALUE'
 FIRST_KERNEL = 'layer_with_weights-0/kernel/.ATTRIBUTES/VARIABLE_VALUE'
 
+#: The generator rejects Python 3.14 or newer before it imports TensorFlow, since the extra does
+#: not install it there, so the errors of the import are only reached on older versions.
+BEFORE_PYTHON_3_14 = pytest.mark.skipif(
+    sys.version_info >= (3, 14), reason='the generator rejects Python 3.14 or newer first',
+)
+
 
 def _without_a_moving_mean(values):
     return {key: value for key, value in values.items() if key != MOVING_MEAN}
@@ -51,6 +57,7 @@ def _with_a_transposed_kernel(values):
     return {**values, FIRST_KERNEL: values[FIRST_KERNEL].T.copy()}
 
 
+@BEFORE_PYTHON_3_14
 def test_generate_without_tensorflow_names_the_extra(make_fixations, monkeypatch, tmp_path):
     monkeypatch.setitem(sys.modules, 'tensorflow', None)
     generator = GANSampleGenerator(weights=tmp_path)
@@ -66,6 +73,8 @@ def test_generate_without_tensorflow_names_the_extra(make_fixations, monkeypatch
         assert msg_substring in msg
 
 
+@BEFORE_PYTHON_3_14
+@pytest.mark.usefixtures('tensorflow')
 def test_generate_with_an_outdated_tensorflow_names_the_extra(
         make_fixations, monkeypatch, tmp_path,
 ):
