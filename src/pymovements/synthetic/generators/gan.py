@@ -17,6 +17,9 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
+#
+# The networks and the saccade search follow the code of SP-EyeGAN, Copyright (c) 2023 AEye,
+# which is under the same MIT license as above.
 """Provides a sample generator that runs the trained networks of SP-EyeGAN.
 
 The networks, their weights and the way fixations are generated from them follow
