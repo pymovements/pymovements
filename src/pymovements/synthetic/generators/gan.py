@@ -63,6 +63,9 @@ NETWORKS = {'fixation': (100, 'fixation_model_text'), 'saccade': (30, 'saccade_m
 #: The length of the latent vector a network takes.
 LATENT_SIZE = 32
 
+# The code marked with the pragma <3.14 cover needs TensorFlow, which the tensorflow extra does
+# not install on Python 3.14 or newer, so only test runs on older versions reach it.
+
 
 @register_generator
 @dataclasses.dataclass(kw_only=True)
@@ -214,14 +217,14 @@ class GANSampleGenerator(SampleGenerator):
         """
         rendered = self._check_events(events)
 
-        if self.networks is None or self._networks_weights != self.weights:
+        if self.networks is None or self._networks_weights != self.weights:  # pragma: <3.14 cover
             self.networks = self._load_networks()
             self._networks_weights = self.weights
 
-        def synthesize(trial: pl.DataFrame) -> pl.DataFrame:
+        def synthesize(trial: pl.DataFrame) -> pl.DataFrame:  # pragma: <3.14 cover
             return self._synthesize_trial(trial, events.trial_columns or [], rng)
 
-        return Gaze(
+        return Gaze(  # pragma: <3.14 cover
             samples=per_trial(rendered, synthesize, generator=self.name),
             trial_columns=events.trial_columns,
             time_column='time',
@@ -250,7 +253,7 @@ class GANSampleGenerator(SampleGenerator):
         fixation_locations(fixations, generator=self.name)
         return rendered
 
-    def _load_networks(self) -> dict[str, Any]:
+    def _load_networks(self) -> dict[str, Any]:  # pragma: <3.14 cover
         """Return the networks with the weights of their checkpoints."""
         tensorflow = _import_tensorflow(self.name)
         dirpath = self._checkpoint_directory()
@@ -261,7 +264,7 @@ class GANSampleGenerator(SampleGenerator):
             _assign_weights(tensorflow, networks[network], dirpath / checkpoint, self.name)
         return networks
 
-    def _checkpoint_directory(self) -> Path:
+    def _checkpoint_directory(self) -> Path:  # pragma: <3.14 cover
         """Return the directory of the checkpoints, downloading the published ones if needed."""
         if self.weights is None:
             dirpath = (
@@ -296,7 +299,7 @@ class GANSampleGenerator(SampleGenerator):
                     )
         return dirpath
 
-    def _synthesize_trial(
+    def _synthesize_trial(  # pragma: <3.14 cover
             self,
             trial: pl.DataFrame,
             trial_columns: list[str],
@@ -373,19 +376,29 @@ class GANSampleGenerator(SampleGenerator):
 
         return pl.DataFrame({'time': times, 'position': np.concatenate(parts).tolist()})
 
-    def _velocities(self, network: str, n_samples: int, rng: np.random.Generator) -> np.ndarray:
+    def _velocities(  # pragma: <3.14 cover
+            self,
+            network: str,
+            n_samples: int,
+            rng: np.random.Generator,
+    ) -> np.ndarray:
         """Return the velocities of one event, from as many concatenated windows as it needs."""
         window = NETWORKS[network][0]
         latent = rng.standard_normal((math.ceil(n_samples / window), LATENT_SIZE))
         return self._windows(network, latent).reshape(-1, 2)[:n_samples]
 
-    def _windows(self, network: str, latent: np.ndarray) -> np.ndarray:
+    def _windows(self, network: str, latent: np.ndarray) -> np.ndarray:  # pragma: <3.14 cover
         """Return the windows of velocities the network generates from the latent vectors."""
         networks = self.networks or {}
         windows = networks[network](latent.astype(np.float32), training=False).numpy()
         return windows.astype(float)
 
-    def _saccade(self, n_samples: int, target: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    def _saccade(  # pragma: <3.14 cover
+            self,
+            n_samples: int,
+            target: np.ndarray,
+            rng: np.random.Generator,
+    ) -> np.ndarray:
         """Return the path of a saccade from the origin, turned towards the target."""
         n_windows = math.ceil(n_samples / NETWORKS['saccade'][0])
         if n_windows > self.saccade_candidates:
@@ -425,7 +438,7 @@ def _check_count(value: Any, name: str) -> int:
     return int(value)
 
 
-def _turned(path: np.ndarray, target: np.ndarray) -> np.ndarray:
+def _turned(path: np.ndarray, target: np.ndarray) -> np.ndarray:  # pragma: <3.14 cover
     """Return the path from the origin turned so that its end points towards the target."""
     lengths = np.linalg.norm(path[-1]) * np.linalg.norm(target)
     if not lengths:
@@ -451,13 +464,13 @@ def _import_tensorflow(generator: str) -> Any:
             'or newer yet, so the generator needs Python 3.13 or older',
         )
 
-    try:
+    try:  # pragma: <3.14 cover
         return import_optional_dependency('tensorflow', 'tensorflow')
-    except ImportError as error:
+    except ImportError as error:  # pragma: <3.14 cover
         raise ImportError(f'{_prefix(generator)}{error}') from error
 
 
-def _build_network(tensorflow: Any, window: int) -> Any:
+def _build_network(tensorflow: Any, window: int) -> Any:  # pragma: <3.14 cover
     """Return the generator network of SP-EyeGAN for windows of the given number of samples."""
     layers = tensorflow.keras.layers
     inputs = layers.Input(shape=(LATENT_SIZE,))
@@ -473,7 +486,12 @@ def _build_network(tensorflow: Any, window: int) -> Any:
     return tensorflow.keras.Model(inputs, outputs)
 
 
-def _assign_weights(tensorflow: Any, network: Any, prefix: Path, generator: str) -> None:
+def _assign_weights(  # pragma: <3.14 cover
+        tensorflow: Any,
+        network: Any,
+        prefix: Path,
+        generator: str,
+) -> None:
     """Assign the checkpoint's values to the network by name, checking every variable first."""
     # The published checkpoints were written by Keras 2, which current Keras cannot load, and a
     # partial restore would leave random weights without an error.
