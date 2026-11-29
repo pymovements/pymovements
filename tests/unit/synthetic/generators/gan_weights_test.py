@@ -139,6 +139,16 @@ def test_networks_do_not_change_the_hyperparameters(make_fixations, weights):
     assert type(generator)(**generator.to_dict()) == generator
 
 
+def test_repr_shows_the_hyperparameters_only_after_a_run(make_fixations, weights):
+    generator = GANSampleGenerator(weights=weights)
+    generator.generate(events=make_fixations([100], [[0.0, 0.0]]), seed=1)
+
+    assert repr(generator) == (
+        f'GANSampleGenerator(sampling_rate=1000.0, weights={str(weights)!r}, '
+        'saccade_candidates=1000, amplitude_tolerance=0.1, max_attempts=10)'
+    )
+
+
 def test_networks_are_loaded_once_for_the_same_weights(make_fixations, weights):
     generator = GANSampleGenerator(weights=weights)
     events = make_fixations([100], [[0.0, 0.0]])

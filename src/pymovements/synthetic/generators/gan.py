@@ -139,7 +139,9 @@ class GANSampleGenerator(SampleGenerator):
     saccade_candidates: int = 1000
     amplitude_tolerance: float = 0.1
     max_attempts: int = 10
-    networks: dict[str, Any] | None = dataclasses.field(init=False, compare=False, default=None)
+    networks: dict[str, Any] | None = dataclasses.field(
+        init=False, repr=False, compare=False, default=None,
+    )
     # The weights the networks were loaded from, so that a run never records other weights.
     _networks_weights: str | os.PathLike[str] | None = dataclasses.field(
         init=False, repr=False, compare=False, default=None,
