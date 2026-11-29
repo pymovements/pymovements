@@ -12,4 +12,4 @@ python:
   install:
     - method: pip
       path: .
-      extra_requirements: [ "docs", "tensorflow" ]
+      extra_requirements: [ "docs" ]
