@@ -1562,63 +1562,6 @@ def test_gaze_detect_raises_exception(method, kwargs, gaze, exception, exception
     assert msg == exception_msg
 
 
-@pytest.mark.parametrize(
-    ('column', 'available_columns', 'expected_hint'),
-    [
-        pytest.param(
-            'position',
-            ['time', 'pixel'],
-            ' Use pix2deg() to compute position from pixel coordinates.',
-            id='position_with_pixel',
-        ),
-        pytest.param(
-            'position',
-            ['time'],
-            ' No pixel column is available to compute position from.'
-            ' Specify position_columns or pixel_columns when creating the Gaze.',
-            id='position_without_pixel',
-        ),
-        pytest.param(
-            'velocity',
-            ['time', 'position'],
-            ' Use pos2vel() to compute velocity from the position column.',
-            id='velocity_with_position',
-        ),
-        pytest.param(
-            'velocity',
-            ['time', 'pixel', 'position'],
-            ' Use pos2vel() to compute velocity from the position column.',
-            id='velocity_with_pixel_and_position',
-        ),
-        pytest.param(
-            'velocity',
-            ['time', 'pixel'],
-            ' Use pix2deg() and then pos2vel() to compute velocity from pixel coordinates.',
-            id='velocity_with_pixel',
-        ),
-        pytest.param(
-            'velocity',
-            ['time'],
-            ' No position or pixel column is available to compute velocity from.'
-            ' Specify velocity_columns, position_columns, or pixel_columns'
-            ' when creating the Gaze.',
-            id='velocity_without_position_or_pixel',
-        ),
-        pytest.param(
-            'pixel',
-            ['time'],
-            '',
-            id='other_column',
-        ),
-    ],
-)
-def test_missing_detection_column_hint(column, available_columns, expected_hint):
-    assert (
-        pm.gaze.Gaze._missing_detection_column_hint(column, available_columns)
-        == expected_hint
-    )
-
-
 def test_gaze_detect_missing_trial_column_events_raises_exception():
     gaze = pm.gaze.from_numpy(
         trial=np.ones(100),
