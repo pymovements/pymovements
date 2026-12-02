@@ -31,6 +31,8 @@ from pytest_benchmark.fixture import BenchmarkFixture
 
 from pymovements.events.correction import correct_fixations
 
+# The regress optimizer, and the ensemble that includes it, hit a scipy line search warning on
+# the synthetic sequence. The benchmark measures cost, not convergence, so ignore that message.
 _LINE_SEARCH_FILTER = pytest.mark.filterwarnings(
     'ignore:.*line search.*:RuntimeWarning',
 )
