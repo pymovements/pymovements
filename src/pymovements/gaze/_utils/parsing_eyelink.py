@@ -581,7 +581,7 @@ def _extract_sample_columns(
         lines: list[str],
         layout: _EyeLayout | None,
         promoted: bool,
-) -> tuple[dict[str, list[Any]], list[bool]]:
+) -> tuple[dict[str, list[Any]], list[bool], list[bool]]:
     """Extract sample columns from raw sample lines in a single vectorized pass.
 
     The sample pattern is chosen from the layout of the current SAMPLES block: a monocular
@@ -593,9 +593,10 @@ def _extract_sample_columns(
     block precedes the first SAMPLES config and is treated as left for routing.
 
     Returns a mapping of output column name to values (``time`` plus the eye coordinate/pupil
-    columns) and a boolean mask marking which input lines were valid samples. Lines that do not
-    match the sample pattern are dropped from the columns; the mask keeps the remaining entries
-    aligned to the input lines.
+    columns) and two boolean masks aligned to the input lines: one marking which lines were
+    valid samples, and one marking lines with at least one coordinate field that did not match
+    the sample pattern. Lines that do not match the sample pattern at all are dropped from the
+    columns; the masks keep the remaining entries aligned to the input lines.
     """
     block_binocular = layout == 'both'
 
@@ -616,6 +617,13 @@ def _extract_sample_columns(
         .with_columns(pl.col('time').cast(pl.Float64, strict=False))
     )
     mask = extracted['time'].is_not_null().to_list()
+    incomplete_mask = (
+        extracted.select(
+            pl.any_horizontal([pl.col(group_name).is_null() for group_name in group_names]),
+        )
+        .to_series()
+        .to_list()
+    )
     extracted = extracted.filter(pl.col('time').is_not_null())
 
     time_values = extracted['time'].to_list()
@@ -647,7 +655,7 @@ def _extract_sample_columns(
         # Monocular file: a single tracked eye throughout, three channels.
         for group_name in group_names:
             columns[group_name] = values[group_name]
-    return columns, mask
+    return columns, mask, incomplete_mask
 
 
 def parse_eyelink(
@@ -826,13 +834,22 @@ def parse_eyelink(
     sample_lines: list[str] = []
     sample_lines_layout: _EyeLayout | None = None
     sample_lines_context: list[dict[str, Any]] = []
+    sample_line_numbers: list[int] = []
+    incomplete_sample_line_numbers: list[int] = []
 
     def _flush_samples() -> None:
         """Vectorize and append the buffered sample lines to the samples dictionary."""
         if not sample_lines:
             return
-        columns, mask = _extract_sample_columns(
+        columns, mask, incomplete_mask = _extract_sample_columns(
             sample_lines, sample_lines_layout, is_binocular,
+        )
+        incomplete_sample_line_numbers.extend(
+            line_number
+            for line_number, matched, incomplete in zip(
+                sample_line_numbers, mask, incomplete_mask,
+            )
+            if matched and incomplete
         )
         for column, values in columns.items():
             samples.setdefault(column, []).extend(values)
@@ -845,14 +862,16 @@ def parse_eyelink(
                 )
         sample_lines.clear()
         sample_lines_context.clear()
+        sample_line_numbers.clear()
 
     # Single pass: collect events, patterns, samples, samples config, and metadata
-    for line in lines:
+    for line_number, line in enumerate(lines, start=1):
         # Gaze sample lines start with a digit (their timestamp); every other line is an event,
         # config or metadata line. Dispatch on the first character so the many non-sample regexes
         # are not evaluated for every sample line.
         if line[:1].isdigit():
             sample_lines.append(line)
+            sample_line_numbers.append(line_number)
             if additional_columns:
                 sample_lines_context.append(
                     {column: current_additional[column] for column in additional_columns},
@@ -1041,6 +1060,14 @@ def parse_eyelink(
                     compiled_metadata_patterns.remove(pattern_dict)
 
     _flush_samples()
+
+    if incomplete_sample_line_numbers:
+        first_line_numbers = ', '.join(str(number) for number in incomplete_sample_line_numbers[:5])
+        warnings.warn(
+            f"File '{file_name}' contains {len(incomplete_sample_line_numbers)} sample line(s) "
+            f'with incomplete or unparseable coordinates; these are filled with NaN. '
+            f'First affected line number(s): {first_line_numbers}.',
+        )
 
     if not metadata:
         warnings.warn('No metadata found. Please check the file for errors.')

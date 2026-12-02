@@ -294,6 +294,35 @@ def test_parse_eyelink(make_text_file):
     assert messages_df['time'].max() == 10000017
 
 
+def test_parse_eyelink_warns_once_on_incomplete_sample_lines(make_text_file):
+    """Incomplete sample coordinates become NaN and are reported once with their line numbers."""
+    body = (
+        '** DATE: Wed Mar  8 09:25:20 2023\n'
+        '** TYPE: EDF_FILE BINARY EVENT SAMPLE TAGGED\n'
+        '** VERSION: EYELINK II 1\n'
+        '** EYELINK II CL v6.12 Feb  1 2018 (EyeLink Portable Duo)\n'
+        '** RECORDED BY pymovements\n'
+        '**\n'
+        'MSG\t100 RECCFG CR 1000 2 1 L\n'
+        'MSG\t100 ELCLCFG BTABLER\n'
+        'MSG\t100 GAZE_COORDS 0.00 0.00 1279.00 1023.00\n'
+        'START\t200 \tLEFT\tSAMPLES\tEVENTS\n'
+        'SAMPLES\tGAZE\tLEFT\tRATE\t1000.00\tTRACKING\tCR\tFILTER\t2\n'
+        '1000\t10.0\t20.0\t3.0\t0.0\t.....\n'
+        '1001\t10\t20\t3\n'
+        '1002   \n'
+        '1003\t10.0\t20.0\t3.0\t0.0\t.....\n'
+    )
+    filepath = make_text_file(filename='sub_incomplete.asc', body=body)
+
+    with pytest.warns(Warning, match=r'contains 2 sample line\(s\).*line number\(s\): 13, 14\.'):
+        gaze_df, _, _, _ = parsing_eyelink.parse_eyelink(filepath)
+
+    assert gaze_df['time'].to_list() == [1000.0, 1001.0, 1002.0, 1003.0]
+    assert np.isnan(gaze_df['x_pix'].to_list()[1])
+    assert np.isnan(gaze_df['y_pix'].to_list()[2])
+
+
 def test_parse_eyelink_no_messages(make_text_file):
     filepath = make_text_file(filename='sub.asc', body=ASC_TEXT)
 
