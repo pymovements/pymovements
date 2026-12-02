@@ -857,6 +857,10 @@ def parse_eyelink(
                 sample_lines_context.append(
                     {column: current_additional[column] for column in additional_columns},
                 )
+            # A sample line directly after !CAL ends the calibration entry with its timestamp only.
+            if cal_timestamp is not None:
+                calibrations.append({'timestamp': cal_timestamp})
+                cal_timestamp = None
             continue
 
         # Collect event starts/ends for deterministic matching
