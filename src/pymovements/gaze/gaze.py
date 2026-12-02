@@ -1101,7 +1101,7 @@ class Gaze:
             self,
             resampling_rate: float,
             columns: str | list[str] = 'all',
-            fill_null_strategy: str = 'interpolate_linear',
+            fill_null_strategy: str | None = 'interpolate_linear',
     ) -> None:
         """Resample :py:attr:`~.Gaze.samples` to a new sampling rate by timestamps in time column.
 
@@ -1116,9 +1116,11 @@ class Gaze:
             The columns to apply the fill null strategy. Specify a single column name or a list of
             column names. If 'all' is specified, the fill null strategy is applied to all columns.
             (default: 'all')
-        fill_null_strategy: str
+        fill_null_strategy: str | None
             The strategy to fill null values of the resampled DataFrame. Supported strategies
-            are: 'forward', 'backward', 'interpolate_linear', 'interpolate_nearest'.
+            are: 'forward', 'backward', 'interpolate_linear', 'interpolate_nearest'. If None, no
+            values are filled: rows added by resampling and pre-existing missing samples stay
+            null.
             (default: 'interpolate_linear')
 
         Examples
