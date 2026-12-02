@@ -1354,6 +1354,7 @@ class Dataset:
             algorithm_kwargs: dict[str, Any] | None = None,
             fixation_name: str = 'fixation',
             character_level: bool = False,
+            exclude: pl.Series | pl.Expr | None = None,
             verbose: bool = True,
     ) -> Dataset:
         """Correct vertical drift of fixations for all events in the dataset.
@@ -1399,6 +1400,13 @@ class Dataset:
             Set to True when the stimulus AOIs are finer than words, e.g. one row per
             character. The AOIs are then aggregated to one location per word via the
             stimulus' ``word_column``, which must be configured. (default: False)
+        exclude: pl.Series | pl.Expr | None
+            Boolean series aligned with each events frame or expression evaluated against
+            it, selecting fixation rows to exclude from correction. The mask applies to
+            fixation rows only. Excluded fixations keep their original locations, get a
+            null ``correction_algorithm`` and stay in the frame in their original row
+            order. See :py:meth:`~pymovements.Events.correct_fixations` for details.
+            (default: None)
         verbose: bool
             If ``True``, show a progress bar. (default: True)
 
@@ -1470,6 +1478,7 @@ class Dataset:
                 algorithm_kwargs=algorithm_kwargs,
                 fixation_name=fixation_name,
                 character_level=character_level,
+                exclude=exclude,
             )
         return self
 

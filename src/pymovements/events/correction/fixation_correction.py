@@ -580,6 +580,54 @@ def correct_fixation_locations(
     return corrected.rename(location_column)
 
 
+def _resolve_exclude(
+    events: pl.DataFrame,
+    exclude: pl.Series | pl.Expr | None,
+) -> pl.Series | None:
+    """Resolve the exclusion mask to a boolean series aligned with the events rows.
+
+    Parameters
+    ----------
+    events: pl.DataFrame
+        Gaze events dataframe the mask is evaluated against.
+    exclude: pl.Series | pl.Expr | None
+        Boolean series aligned with ``events`` or expression evaluated against
+        ``events`` selecting fixations to exclude from correction.
+
+    Returns
+    -------
+    pl.Series | None
+        Boolean exclusion mask aligned with the events rows, or None.
+
+    Raises
+    ------
+    ValueError
+        If a boolean series is not aligned with the events rows.
+    TypeError
+        If exclude is neither a boolean series nor an expression, or does not evaluate
+        to a boolean series.
+    """
+    if exclude is None:
+        return None
+    if isinstance(exclude, pl.Expr):
+        resolved = events.select(exclude.alias('__fixation_correction_exclude')).to_series()
+    elif isinstance(exclude, pl.Series):
+        if exclude.len() != events.height:
+            raise ValueError(
+                f'exclude series has length {exclude.len()}, but events dataframe has '
+                f'{events.height} rows.',
+            )
+        resolved = exclude
+    else:
+        raise TypeError('exclude must be a polars Series, a polars Expr or None.')
+    if resolved.dtype != pl.Boolean:
+        raise TypeError(
+            f'exclude must be a boolean series or evaluate to a boolean series, '
+            f'but has dtype {resolved.dtype}.',
+        )
+    return resolved
+
+
 def _check_not_already_corrected(events: pl.DataFrame, fixation_name: str) -> None:
     """Raise if the fixation events already carry a correction algorithm."""
     if 'correction_algorithm' not in events.columns:
@@ -765,6 +813,7 @@ def correct_fixations(
     location_column: str = 'location',
     character_level: bool = False,
     word_column: str | None = None,
+    exclude: pl.Series | pl.Expr | None = None,
 ) -> pl.DataFrame:
     """Correct fixation locations per trial using the specified drift algorithm.
 
@@ -837,6 +886,15 @@ def correct_fixations(
     word_column: str | None
         Name of the AOI column identifying the words to aggregate character-level AOIs by.
         Required when ``character_level`` is True, otherwise unused. (default: None)
+    exclude: pl.Series | pl.Expr | None
+        Boolean series aligned with ``events`` or expression evaluated against ``events``
+        selecting fixation rows to exclude from correction. The mask applies to fixation
+        rows only; rows of other event names are unaffected. Excluded fixations do not
+        take part in line assignment, algorithm fitting, ensemble votes or trial-level
+        algorithm selection. They keep their original locations, get a null
+        ``correction_algorithm`` and a null original-location bookkeeping value, and stay
+        in the output frame in their original row order. A trial whose fixations are all
+        excluded is left unchanged without raising an error. (default: None)
 
     Returns
     -------
@@ -900,6 +958,8 @@ def correct_fixations(
     _check_not_already_corrected(events, fixation_name)
     algo_name, requested_algorithms = _algorithm_label(algorithm)
 
+    exclude_mask = _resolve_exclude(events, exclude)
+
     aois = normalize_aois(aois)
     indexed_events = events.with_row_index('__fixation_correction_index')
 
@@ -920,6 +980,15 @@ def correct_fixations(
         if fixation_events.height == 0:
             continue
         matched_fixation_count += fixation_events.height
+
+        if exclude_mask is not None:
+            excluded = exclude_mask.gather(
+                fixation_events['__fixation_correction_index'],
+            )
+            fixation_events = fixation_events.filter(~excluded)
+            if fixation_events.height == 0:
+                # Every fixation of this trial is excluded: leave the trial unchanged.
+                continue
 
         if aoi_trial_columns and trial_aois.height == 0:
             trial_values = {
