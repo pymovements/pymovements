@@ -1065,7 +1065,7 @@ def parse_eyelink(
         first_line_numbers = ', '.join(str(number) for number in incomplete_sample_line_numbers[:5])
         warnings.warn(
             f"File '{file_name}' contains {len(incomplete_sample_line_numbers)} sample line(s) "
-            f'with incomplete or unparseable coordinates; these are filled with NaN. '
+            f'with incomplete or unparsable coordinates; these are filled with NaN. '
             f'First affected line number(s): {first_line_numbers}.',
         )
 
