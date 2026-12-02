@@ -566,6 +566,64 @@ from pymovements.transforms import resample
             ),
             id='upsample_500_to_1000_fill_backward_one_component_with_none_values',
         ),
+        pytest.param(
+            {
+                'resampling_rate': 1000,
+                'fill_null_strategy': None,
+            },
+            pl.DataFrame(
+                {
+                    'time': [0, 2, 4],
+                    'pixel': [None, 2, 4],
+                },
+            ),
+            pl.DataFrame(
+                {
+                    'time': [0, 1, 2, 3, 4],
+                    'pixel': [None, None, 2., None, 4.],
+                },
+            ),
+            id='upsample_500_to_1000_no_interpolation_one_component_with_none_values',
+        ),
+        pytest.param(
+            {
+                'resampling_rate': 1000,
+                'fill_null_strategy': None,
+                'n_components': 2,
+            },
+            pl.DataFrame(
+                {
+                    'time': [0, 2, 4],
+                    'pixel': [[None, 1], [2, 3], [4, 5]],
+                },
+            ),
+            pl.DataFrame(
+                {
+                    'time': [0, 1, 2, 3, 4],
+                    'pixel': [[None, 1.], [None, None], [2., 3.], [None, None], [4., 5.]],
+                },
+            ),
+            id='upsample_500_to_1000_no_interpolation_two_components_with_none_values',
+        ),
+        pytest.param(
+            {
+                'resampling_rate': 500,
+                'fill_null_strategy': None,
+            },
+            pl.DataFrame(
+                {
+                    'time': [0, 1, 2, 3, 4, 5],
+                    'pixel': [None, 2, 3, None, 5, 6],
+                },
+            ),
+            pl.DataFrame(
+                {
+                    'time': [0, 2, 4],
+                    'pixel': [None, 3., 5.],
+                },
+            ),
+            id='downsample_1000_to_500_no_interpolation_one_component_with_none_values',
+        ),
         # Test for handling large timestamps (e.g. millis since unix epoch)
         pytest.param(
             {
@@ -763,6 +821,23 @@ def test_resample_returns(kwargs, df, expected_df):
                 schema={'time': pl.Duration('us'), 'pixel': pl.List(pl.Float64)},
             ),
             id='duration_time_interpolate_linear_list_column',
+        ),
+        pytest.param(
+            {'resampling_rate': 1000, 'fill_null_strategy': None},
+            pl.DataFrame(
+                {
+                    'time': pl.Series([0, 2000, 4000], dtype=pl.Duration('us')),
+                    'pixel': [None, 2, 4],
+                },
+            ),
+            pl.DataFrame(
+                {
+                    'time': pl.Series([0, 1000, 2000, 3000, 4000], dtype=pl.Duration('us')),
+                    'pixel': [None, None, 2., None, 4.],
+                },
+                schema={'time': pl.Duration('us'), 'pixel': pl.Float64},
+            ),
+            id='duration_time_upsample_500_to_1000_no_interpolation_with_none_values',
         ),
     ],
 )
