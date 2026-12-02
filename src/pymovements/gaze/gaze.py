@@ -2963,7 +2963,7 @@ class Gaze:
             if 'pixel' not in samples.columns:
                 raise polars.exceptions.ColumnNotFoundError(
                     f'Column \'pixel\' not found.'
-                    f' Available columns are: {samples.columns}',
+                    f' Available columns are: {samples.columns}.',
                 )
 
             if eye_components is None:
@@ -2977,7 +2977,7 @@ class Gaze:
             if 'pupil' not in samples.columns:
                 raise polars.exceptions.ColumnNotFoundError(
                     f'Column \'pupil\' not found.'
-                    f' Available columns are: {samples.columns}',
+                    f' Available columns are: {samples.columns}.',
                 )
             pupil_series = samples.get_column('pupil')
             if isinstance(pupil_series.dtype, polars.List):

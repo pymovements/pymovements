@@ -1508,7 +1508,7 @@ def test_gaze_detect_custom_method_no_arguments():
             {},
             pm.gaze.Gaze(None, pm.Experiment(1920, 1080, 38, 30, 60, 'center', 1000)),
             pl.exceptions.ColumnNotFoundError,
-            "Column 'pixel' not found. Available columns are: ['time']",
+            "Column 'pixel' not found. Available columns are: ['time'].",
             id='out_of_screen_no_pixel_raises_column_not_found_error',
         ),
 
@@ -1517,7 +1517,7 @@ def test_gaze_detect_custom_method_no_arguments():
             {},
             pm.gaze.Gaze(None, pm.Experiment(1920, 1080, 38, 30, 60, 'center', 1000)),
             pl.exceptions.ColumnNotFoundError,
-            "Column 'pupil' not found. Available columns are: ['time']",
+            "Column 'pupil' not found. Available columns are: ['time'].",
             id='blink_no_pupil_raises_column_not_found_error',
         ),
 
