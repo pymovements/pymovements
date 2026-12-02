@@ -40,10 +40,10 @@ All events have a starting time (onset) and an ending time (offset, inclusive).
     :name: fixation-drift-correction
 
 These functions can be used to apply a line-alignment correction algorithm to a set of fixations.
-The algorithms will adjust the y-coordinates of the fixations to correct for drift and systematic
-error in the eye-tracking data. This is particularly useful for paragraph reading data, where
-y-alignment issues can lead to a fixation being assigned to the wrong line of text. Fixation
-drift correction assumes reading data recorded on a
+The algorithms adjust the line-axis coordinates of the fixations to correct for drift and
+systematic error in the eye-tracking data. This is particularly useful for paragraph reading
+data, where alignment issues can lead to a fixation being assigned to the wrong line of text.
+Fixation drift correction assumes reading data recorded on a
 :py:class:`~pymovements.stimulus.TextStimulus`, whose areas of interest provide the text line
 positions. Available
 algorithms are listed under :ref:`Drift Correction Algorithms <drift-correction-algorithms>`.
@@ -53,6 +53,12 @@ The most convenient way to correct fixations is via the
 character, additionally require the column grouping those rows into words to be configured
 via the ``word_column`` attribute of
 :py:class:`~pymovements.stimulus.TextStimulus`.
+
+Both ``directionality`` and ``lining`` default to the writing system of the stimulus.
+``lining`` selects the corrected axis: ``top-to-bottom`` corrects horizontal text along
+the y-axis, while ``left-to-right`` and ``right-to-left`` correct vertical text along the
+x-axis. ``directionality`` defines the reading flow and must be perpendicular to the
+lining. The same options are available on the correction functions.
 
 .. currentmodule:: pymovements.events.correction
 

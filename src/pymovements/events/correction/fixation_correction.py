@@ -20,19 +20,21 @@
 """Module for fixation drift correction routines.
 
 All coordinates and distance thresholds are expressed in pixels in the coordinate system of
-the fixation locations, with the y-axis pointing downward: lines of text are ordered top to
-bottom by increasing y-coordinate.
+the fixation locations. The corrected axis is selected by the writing system's lining:
+horizontal text is corrected along the y-axis (lines stacked top to bottom), vertical text
+along the x-axis (columns stacked left to right or right to left). The reading direction
+selects the axis used for return-sweep detection.
 
 Supported Drift Correction Algorithms
 -------------------------------------
 - **wisdom_of_the_crowd** (or **woc**) : *(Default)* Ensemble correction method combining
   predictions across multiple algorithms via majority voting per fixation
   (:cite:p:`Mercier2024b`).
-- **attach** : Snaps each fixation to the vertically closest line of text (:cite:p:`Carr2022`).
+- **attach** : Snaps each fixation to the closest line of text (:cite:p:`Carr2022`).
 - **chain** : Groups fixations into reading chains based on spatio-temporal distance thresholds
   and aligns each chain to line centers (:cite:p:`Carr2022`).
-- **cluster** : Uses K-Means clustering to group fixation Y-coordinates into clusters matching
-  text lines (:cite:p:`Carr2022`).
+- **cluster** : Uses K-Means clustering to group line-axis fixation coordinates into clusters
+  matching text lines (:cite:p:`Carr2022`).
 - **compare** : Matches fixation sequences to candidate text line paths using Dynamic Time
   Warping (DTW) (:cite:p:`LimaSanches2015,Carr2022`).
 - **merge** : Forms progressive sequences and iteratively merges sequences belonging to the same
@@ -41,7 +43,7 @@ Supported Drift Correction Algorithms
   (:cite:p:`Cohen2013,Carr2022`).
 - **segment** : Segments fixations into line subsequences using return sweep identification
   (:cite:p:`Abdulin2015,Carr2022`).
-- **slice** : Slices fixation sequence into proto-lines based on vertical drift thresholds
+- **slice** : Slices fixation sequence into proto-lines based on line-axis drift thresholds
   (:cite:p:`Glandorf2021`).
 - **split** : Splits fixations into line subsequences using K-Means return sweep identification
   (:cite:p:`Carr2022`).
@@ -62,12 +64,16 @@ import polars as pl
 from pymovements.events.correction._aoi import count_text_lines
 from pymovements.events.correction._aoi import get_lines_of_text_from_aois
 from pymovements.events.correction._aoi import get_word_locations_from_aois
-from pymovements.events.correction._aoi import has_word_x_coords
+from pymovements.events.correction._aoi import has_word_coords as aois_have_word_coords
 from pymovements.events.correction._aoi import normalize_aois
+from pymovements.events.correction._utils import Axis
+from pymovements.events.correction._utils import compose_location
 from pymovements.events.correction._utils import is_right_to_left
 from pymovements.events.correction._utils import line_index_to_y
-from pymovements.events.correction._utils import location_x
+from pymovements.events.correction._utils import location_coordinate
 from pymovements.events.correction._utils import nearest_line_index
+from pymovements.events.correction._utils import other_axis
+from pymovements.events.correction._utils import resolve_orientation
 from pymovements.events.correction.attach import attach
 from pymovements.events.correction.chain import chain
 from pymovements.events.correction.cluster import cluster
@@ -237,28 +243,42 @@ def _resolve_algorithms(
     raise TypeError('algorithm must be a string or a list of strings.')
 
 
-def _resolve_line_values(aois: pl.DataFrame, word_locations: pl.Series | None) -> list[float]:
-    """Resolve the text line y-coordinates from the AOIs or the word locations."""
+def _resolve_line_values(
+    aois: pl.DataFrame,
+    word_locations: pl.Series | None,
+    line_axis: Axis,
+    line_descending: bool,
+) -> list[float]:
+    """Resolve the text line coordinates from the AOIs or the word locations."""
+    if line_axis == 'y':
+        start_columns = ('start_y', 'top_left_y')
+        size_column = 'height'
+    else:
+        start_columns = ('start_x', 'left_x')
+        size_column = 'width'
     has_line_info = (
-        ('start_y' in aois.columns or 'top_left_y' in aois.columns)
-        and 'height' in aois.columns
+        any(column in aois.columns for column in start_columns)
+        and size_column in aois.columns
     )
     if has_line_info:
-        return get_lines_of_text_from_aois(aois)
+        return get_lines_of_text_from_aois(aois, line_axis, descending=line_descending)
     if word_locations is not None:
+        index = 1 if line_axis == 'y' else 0
         return (
             word_locations.cast(pl.List(pl.Float64))
-            .list.get(1).unique().sort().to_list()
+            .list.get(index).unique().sort(descending=line_descending).to_list()
         )
     # Neither complete line information nor word locations are available: derive from
     # the AOIs anyway so the resulting ValueError names the missing columns.
-    return get_lines_of_text_from_aois(aois)
+    return get_lines_of_text_from_aois(aois, line_axis, descending=line_descending)
 
 
 def _route_algorithm_kwargs(
     candidate_algos: list[str],
     algorithm_kwargs: dict[str, Any],
     directionality: str,
+    line_axis: Axis,
+    line_descending: bool,
 ) -> dict[str, dict[str, Any]]:
     """Route tuning parameters to those candidate algorithms that accept them.
 
@@ -273,6 +293,11 @@ def _route_algorithm_kwargs(
         Additional tuning parameters for the drift correction algorithms.
     directionality: str
         Reading direction of the text, added for those algorithms that accept it.
+    line_axis: Axis
+        Axis along which text lines are stacked, added for those algorithms that accept it.
+    line_descending: bool
+        Whether lines are stacked along decreasing coordinates, added for those
+        algorithms that accept it.
 
     Returns
     -------
@@ -305,6 +330,10 @@ def _route_algorithm_kwargs(
         }
         if 'directionality' in params:
             call_kwargs['directionality'] = directionality
+        if 'line_axis' in params:
+            call_kwargs['line_axis'] = line_axis
+        if 'line_descending' in params:
+            call_kwargs['line_descending'] = line_descending
         routed_kwargs[candidate_algo] = call_kwargs
     return routed_kwargs
 
@@ -315,6 +344,8 @@ def _correct_single(
     algorithm: str,
     *,
     directionality: str,
+    line_axis: Axis,
+    line_descending: bool,
     word_locations: pl.Series | None,
     algorithm_kwargs: dict[str, Any],
     location: str | pl.Expr,
@@ -324,26 +355,31 @@ def _correct_single(
     """Correct fixation locations with a single drift algorithm."""
     if algorithm in {'compare', 'warp'}:
         if word_locations is None:
-            if not has_word_x_coords(aois):
+            if not aois_have_word_coords(aois, line_axis):
                 raise ValueError(
-                    f"Algorithm '{algorithm}' requires word X coordinates "
-                    "('start_x', 'end_x') in aois DataFrame or the "
-                    "'word_locations' parameter.",
+                    f"Algorithm '{algorithm}' requires word coordinates in the aois "
+                    "DataFrame or the 'word_locations' parameter.",
                 )
             word_locations = get_word_locations_from_aois(
-                aois, character_level, word_column,
+                aois, line_axis, character_level, word_column,
             )
         target: pl.Series | list[float] = word_locations
     else:
-        target = get_lines_of_text_from_aois(aois)
+        target = get_lines_of_text_from_aois(aois, line_axis, descending=line_descending)
 
     func = _DRIFT_ALGORITHMS[algorithm]
     call_kwargs = dict(algorithm_kwargs)
-    if 'directionality' in inspect.signature(func).parameters:
+    params = inspect.signature(func).parameters
+    if 'directionality' in params:
         call_kwargs['directionality'] = directionality
-    corrected_y = func(target, location=location, **call_kwargs)
+    if 'line_axis' in params:
+        call_kwargs['line_axis'] = line_axis
+    if 'line_descending' in params:
+        call_kwargs['line_descending'] = line_descending
+    corrected_line = func(target, location=location, **call_kwargs)
+    reading = location_coordinate(location, other_axis(line_axis))
     return fixations.select(
-        pl.concat_list([location_x(location), corrected_y]).alias('location'),
+        compose_location(reading, corrected_line, line_axis).alias('location'),
     ).to_series()
 
 
@@ -353,6 +389,8 @@ def _correct_ensemble(
     candidate_algos: list[str],
     *,
     directionality: str,
+    line_axis: Axis,
+    line_descending: bool,
     word_locations: pl.Series | None,
     algorithm_kwargs: dict[str, Any],
     location: str | pl.Expr,
@@ -361,33 +399,43 @@ def _correct_ensemble(
 ) -> pl.Series:
     """Correct fixation locations by majority voting across the candidate algorithms."""
     if {'compare', 'warp'} & set(candidate_algos) and word_locations is None:
-        word_locations = get_word_locations_from_aois(aois, character_level, word_column)
+        word_locations = get_word_locations_from_aois(
+            aois, line_axis, character_level, word_column,
+        )
 
-    # Vote on line indices rather than raw y-coordinates so that candidate algorithms cannot
+    # Vote on line indices rather than raw coordinates so that candidate algorithms cannot
     # split votes through differing float representations of the same text line.
-    line_values = _resolve_line_values(aois, word_locations)
+    line_values = _resolve_line_values(
+        aois, word_locations, line_axis, line_descending,
+    )
 
-    routed_kwargs = _route_algorithm_kwargs(candidate_algos, algorithm_kwargs, directionality)
+    routed_kwargs = _route_algorithm_kwargs(
+        candidate_algos, algorithm_kwargs, directionality, line_axis, line_descending,
+    )
 
     vote_exprs = []
     for candidate_algo in candidate_algos:
         func = _DRIFT_ALGORITHMS[candidate_algo]
         if candidate_algo in {'compare', 'warp'}:
-            corrected_y = func(word_locations, location=location, **routed_kwargs[candidate_algo])
+            corrected_line = func(
+                word_locations, location=location, **routed_kwargs[candidate_algo],
+            )
         else:
-            corrected_y = func(line_values, location=location, **routed_kwargs[candidate_algo])
+            corrected_line = func(
+                line_values, location=location, **routed_kwargs[candidate_algo],
+            )
         vote_exprs.append(
-            nearest_line_index(corrected_y, line_values).alias(candidate_algo),
+            nearest_line_index(corrected_line, line_values).alias(candidate_algo),
         )
 
-    votes = fixations.select(
-        [location_x(location).alias('__location_x')] + vote_exprs,
-    )
+    reading = location_coordinate(location, other_axis(line_axis))
+    votes = fixations.select([reading.alias('__reading_coordinate')] + vote_exprs)
     return votes.select(
-        pl.concat_list([
-            pl.col('__location_x'),
+        compose_location(
+            pl.col('__reading_coordinate'),
             line_index_to_y(wisdom_of_the_crowd(candidate_algos), line_values),
-        ]).alias('location'),
+            line_axis,
+        ).alias('location'),
     ).to_series()
 
 
@@ -438,6 +486,7 @@ def correct_fixation_locations(
     aois: pl.DataFrame,
     algorithm: str | list[str] = 'wisdom_of_the_crowd',
     directionality: str = 'left-to-right',
+    lining: str = 'top-to-bottom',
     word_locations: pl.Series | None = None,
     algorithm_kwargs: dict[str, Any] | None = None,
     fixation_name: str = 'fixation',
@@ -452,25 +501,32 @@ def correct_fixation_locations(
     events: pl.DataFrame
         Gaze events dataframe.
     aois: pl.DataFrame
-        AOIs dataframe for line position extraction. Text line positions are derived
-        from the 'start_y' (or 'top_left_y') and 'height' columns, with 'height'
-        derived from 'start_y' and 'end_y' if missing. AOIs are grouped into lines by
-        a 'line_idx' column if present, otherwise by their y-coordinate. The DTW-based
-        algorithms additionally use the word X coordinate columns 'start_x' and
-        'end_x', with 'end_x' derived from 'start_x' and 'width' if missing.
+        AOIs dataframe for line position extraction. The line axis and the columns it is
+        derived from are selected by ``lining``: horizontal text uses 'start_y' (or
+        'top_left_y') and 'height', vertical text uses 'start_x' and 'width', with missing
+        size columns derived from the end coordinates. AOIs are grouped into lines by a
+        'line_idx' column if present, otherwise by their line-axis start coordinate. The
+        DTW-based algorithms additionally use the word coordinates along the reading axis.
     algorithm: str | list[str]
         Name of a single drift algorithm or a list of algorithm names to combine via Wisdom of
         the Crowd (WoC) ensemble correction. Default is 'wisdom_of_the_crowd' (or 'woc'), which
-        includes all drift algorithms. If word X coordinates ('start_x', 'end_x') are missing in
-        aois, 'compare' and 'warp' are automatically excluded from the ensemble with a UserWarning.
+        includes all drift algorithms. If word coordinates cannot be derived from aois,
+        'compare' and 'warp' are automatically excluded from the ensemble with a UserWarning.
     directionality: str
-        Reading direction of the text, either 'left-to-right' or 'right-to-left',
-        mirroring the directionality of a text stimulus writing system. 'top-to-bottom'
-        is not supported and raises a ValueError. Passed to those algorithms with
+        Reading direction of the text, either 'left-to-right', 'right-to-left' or
+        'top-to-bottom', mirroring the directionality of a text stimulus writing system.
+        It defines the reading axis and is passed to those algorithms with
         direction-specific processing ('merge', 'segment', 'split'). Direction-agnostic
-        algorithms ignore it. The 'compare' algorithm does not support right-to-left
-        reading: it is excluded from ensembles with a UserWarning and raises a ValueError
-        when selected as a single algorithm. (default: 'left-to-right')
+        algorithms ignore it. The 'compare' algorithm only supports ascending reading
+        directions: it is excluded from ensembles with a UserWarning for 'right-to-left'
+        reading and raises a ValueError when selected as a single algorithm.
+        (default: 'left-to-right')
+    lining: str
+        Direction in which lines of text are stacked, either 'top-to-bottom',
+        'left-to-right' or 'right-to-left', mirroring the lining of a text stimulus
+        writing system. It selects the corrected axis and the line ordering: horizontal
+        text is corrected along y, vertical text along x. Reading flow and line stacking
+        must be perpendicular. (default: 'top-to-bottom')
     word_locations: pl.Series | None
         Series of [x, y] word center coordinates for the DTW-based algorithms 'compare'
         and 'warp'. If None, word locations are derived from the aois dataframe. Following
@@ -509,10 +565,10 @@ def correct_fixation_locations(
     Raises
     ------
     ValueError
-        If the algorithm name is unknown, the directionality is invalid, an
-        algorithm_kwargs entry is accepted by no candidate algorithm, required
-        coordinate data is missing, or ``character_level`` is True but no
-        ``word_column`` is provided.
+        If the algorithm name is unknown, the directionality or lining is invalid, they
+        do not describe perpendicular axes, an algorithm_kwargs entry is accepted by no
+        candidate algorithm, required coordinate data is missing, or ``character_level``
+        is True but no ``word_column`` is provided.
     TypeError
         If algorithm is neither a string nor a list of strings.
 
@@ -544,11 +600,14 @@ def correct_fixation_locations(
     'location_original' and 'correction_algorithm' bookkeeping columns, see
     :py:func:`~pymovements.events.correction.correct_fixations`.
     """
+    line_axis, line_descending, _ = resolve_orientation(directionality, lining)
     right_to_left = is_right_to_left(directionality)
     _check_word_column(character_level, word_column)
     if algorithm_kwargs is None:
         algorithm_kwargs = {}
-    for reserved_key in ('directionality', 'word_locations', 'location'):
+    for reserved_key in (
+        'directionality', 'line_axis', 'line_descending', 'word_locations', 'location',
+    ):
         if reserved_key in algorithm_kwargs:
             raise ValueError(
                 f"'{reserved_key}' must be passed as an explicit parameter, "
@@ -560,20 +619,26 @@ def correct_fixation_locations(
     fixations = events.filter(pl.col('name') == fixation_name)
     location = _fixation_location(fixations, location_column)
 
-    has_word_coords = word_locations is not None or has_word_x_coords(aois)
+    has_word_coordinates = (
+        word_locations is not None or aois_have_word_coords(aois, line_axis)
+    )
 
-    candidate_algos, ensemble = _resolve_algorithms(algorithm, has_word_coords, right_to_left)
+    candidate_algos, ensemble = _resolve_algorithms(
+        algorithm, has_word_coordinates, right_to_left,
+    )
     if not ensemble:
         corrected = _correct_single(
             fixations, aois, candidate_algos[0],
-            directionality=directionality, word_locations=word_locations,
+            directionality=directionality, line_axis=line_axis,
+            line_descending=line_descending, word_locations=word_locations,
             algorithm_kwargs=algorithm_kwargs, location=location,
             character_level=character_level, word_column=word_column,
         )
     else:
         corrected = _correct_ensemble(
             fixations, aois, candidate_algos,
-            directionality=directionality, word_locations=word_locations,
+            directionality=directionality, line_axis=line_axis,
+            line_descending=line_descending, word_locations=word_locations,
             algorithm_kwargs=algorithm_kwargs, location=location,
             character_level=character_level, word_column=word_column,
         )
@@ -635,6 +700,8 @@ def _correct_trial(
     requested_algorithms: set[str],
     trial_columns: list[str] | None,
     directionality: str,
+    lining: str,
+    line_axis: Axis,
     word_locations: pl.Series | None,
     algorithm_kwargs: dict[str, Any] | None,
     fixation_name: str,
@@ -643,7 +710,7 @@ def _correct_trial(
     word_column: str | None,
 ) -> pl.Series | None:
     """Correct the fixations of a single trial, or return None if the trial is skipped."""
-    n_lines = count_text_lines(trial_aois, word_locations)
+    n_lines = count_text_lines(trial_aois, word_locations, line_axis)
     if n_lines is not None:
         min_fixations = _min_fixation_count(requested_algorithms, n_lines)
         if fixation_events.height < min_fixations:
@@ -666,7 +733,7 @@ def _correct_trial(
 
     return correct_fixation_locations(
         fixation_events, trial_aois, algorithm=algorithm,
-        directionality=directionality, word_locations=word_locations,
+        directionality=directionality, lining=lining, word_locations=word_locations,
         algorithm_kwargs=algorithm_kwargs, fixation_name=fixation_name,
         location_column=location_column, character_level=character_level,
         word_column=word_column,
@@ -759,6 +826,7 @@ def correct_fixations(
     algorithm: str | list[str] = 'wisdom_of_the_crowd',
     trial_columns: list[str] | str | None = None,
     directionality: str = 'left-to-right',
+    lining: str = 'top-to-bottom',
     word_locations: pl.Series | None = None,
     algorithm_kwargs: dict[str, Any] | None = None,
     fixation_name: str = 'fixation',
@@ -783,28 +851,34 @@ def correct_fixations(
     events: pl.DataFrame
         Polars DataFrame containing gaze events.
     aois: pl.DataFrame
-        Stimulus AOIs DataFrame. Text line positions are derived from the 'start_y' (or
-        'top_left_y') and 'height' columns, with 'height' derived from 'start_y' and
-        'end_y' if missing. AOIs are grouped into lines by a 'line_idx' column if
-        present, otherwise by their y-coordinate. The DTW-based algorithms additionally
-        use the word X coordinate columns 'start_x' and 'end_x', with 'end_x' derived
-        from 'start_x' and 'width' if missing.
+        Stimulus AOIs DataFrame. The line axis and the columns it is derived from are
+        selected by ``lining``: horizontal text uses 'start_y' (or 'top_left_y') and
+        'height', vertical text uses 'start_x' and 'width', with missing size columns
+        derived from the end coordinates. AOIs are grouped into lines by a 'line_idx'
+        column if present, otherwise by their line-axis start coordinate. The DTW-based
+        algorithms additionally use the word coordinates along the reading axis.
     algorithm: str | list[str]
         Name of drift algorithm or list of algorithm names. Default is 'wisdom_of_the_crowd'.
-        If word X coordinates ('start_x', 'end_x') are not present in aois, 'compare' and 'warp'
-        are automatically excluded from the Wisdom of the Crowd ensemble with a UserWarning.
+        If word coordinates cannot be derived from aois, 'compare' and 'warp' are
+        automatically excluded from the Wisdom of the Crowd ensemble with a UserWarning.
     trial_columns: list[str] | str | None
         Column names identifying trials. Each trial is corrected independently. AOIs are
         filtered on those trial columns that are present in the aois dataframe. If None,
         all events are treated as a single trial. (default: None)
     directionality: str
-        Reading direction of the text, either 'left-to-right' or 'right-to-left',
-        mirroring the directionality of a text stimulus writing system. 'top-to-bottom'
-        is not supported and raises a ValueError. Passed to those algorithms with
+        Reading direction of the text, either 'left-to-right', 'right-to-left' or
+        'top-to-bottom', mirroring the directionality of a text stimulus writing system.
+        It defines the reading axis and is passed to those algorithms with
         direction-specific processing ('merge', 'segment', 'split'). Direction-agnostic
         algorithms ignore it. The 'compare' algorithm does not support right-to-left
         reading and is excluded from ensembles with a UserWarning.
         (default: 'left-to-right')
+    lining: str
+        Direction in which lines of text are stacked, either 'top-to-bottom',
+        'left-to-right' or 'right-to-left', mirroring the lining of a text stimulus
+        writing system. It selects the corrected axis and the line ordering: horizontal
+        text is corrected along y, vertical text along x. Reading flow and line stacking
+        must be perpendicular. (default: 'top-to-bottom')
     word_locations: pl.Series | None
         Series of [x, y] word center coordinates for the DTW-based algorithms 'compare'
         and 'warp'. If None, word locations are derived from the aois dataframe. A
@@ -846,10 +920,11 @@ def correct_fixations(
     Raises
     ------
     ValueError
-        If an algorithm name is unknown, if the directionality is invalid, if
-        trial_columns are missing from the events dataframe, if no AOIs are found for a
-        trial with fixations to correct, if the fixation events have already been
-        corrected, or if ``character_level`` is True but no ``word_column`` is provided.
+        If an algorithm name is unknown, if the directionality or lining is invalid, if
+        they do not describe perpendicular axes, if trial_columns are missing from the
+        events dataframe, if no AOIs are found for a trial with fixations to correct, if
+        the fixation events have already been corrected, or if ``character_level`` is
+        True but no ``word_column`` is provided.
     TypeError
         If algorithm is neither a string nor a list of strings.
 
@@ -881,8 +956,8 @@ def correct_fixations(
     │ fixation ┆ [120.0, 300.0] ┆ [120.0, 302.0]    ┆ attach               │
     └──────────┴────────────────┴───────────────────┴──────────────────────┘
     """
-    # Validate eagerly so an invalid directionality raises even without matching fixations.
-    is_right_to_left(directionality)
+    # Validate eagerly so an invalid orientation raises even without matching fixations.
+    line_axis, _, _ = resolve_orientation(directionality, lining)
     _check_word_column(character_level, word_column)
 
     if isinstance(trial_columns, str):
@@ -930,7 +1005,8 @@ def correct_fixations(
         corrected_locs = _correct_trial(
             fixation_events, trial_aois, algorithm=algorithm,
             requested_algorithms=requested_algorithms, trial_columns=trial_columns,
-            directionality=directionality, word_locations=word_locations,
+            directionality=directionality, lining=lining, line_axis=line_axis,
+            word_locations=word_locations,
             algorithm_kwargs=algorithm_kwargs, fixation_name=fixation_name,
             location_column=location_column, character_level=character_level,
             word_column=word_column,

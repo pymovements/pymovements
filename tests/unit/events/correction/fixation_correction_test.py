@@ -183,13 +183,11 @@ def test_correct_fixation_locations_single_compare_right_to_left_raises(
         )
 
 
-def test_correct_fixation_locations_top_to_bottom_directionality_raises(
+def test_correct_fixation_locations_non_perpendicular_orientation_raises(
     sample_events_and_aois,
 ):
     events_df, aois_df = sample_events_and_aois
-    with pytest.raises(
-        ValueError, match="directionality 'top-to-bottom' is not supported",
-    ):
+    with pytest.raises(ValueError, match='must be perpendicular'):
         correct_fixation_locations(events_df, aois_df, directionality='top-to-bottom')
 
 
@@ -279,7 +277,7 @@ def test_correct_fixation_locations_single_compare_missing_x_coords_raises(
 ):
     events_df, aois_df = sample_events_and_aois
     aois_no_x = aois_df.drop(['start_x', 'end_x'])
-    with pytest.raises(ValueError, match="Algorithm 'compare' requires word X coordinates"):
+    with pytest.raises(ValueError, match="Algorithm 'compare' requires word coordinates"):
         correct_fixation_locations(events_df, aois_no_x, algorithm='compare')
 
 

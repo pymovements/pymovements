@@ -26,6 +26,7 @@ from functools import partial
 
 import polars as pl
 
+from pymovements.events.correction._utils import Axis
 from pymovements.events.correction._utils import locations_to_lists
 from pymovements.events.correction._utils import map_locations
 from pymovements.events.correction._utils import nearest_index
@@ -37,6 +38,7 @@ def stretch(
     *,
     scale_bounds: tuple[float, float] = (0.9, 1.1),
     offset_bounds: tuple[float, float] = (-50, 50),
+    line_axis: Axis = 'y',
     location: str | pl.Expr = 'location',
 ) -> pl.Expr:
     """Fit scale and offset bounds to stretch/compress fixations onto line centers.
@@ -54,7 +56,10 @@ def stretch(
     scale_bounds: tuple[float, float]
         Scaling factor bounds. (default: (0.9, 1.1))
     offset_bounds: tuple[float, float]
-        Vertical offset bounds. (default: (-50, 50))
+        Line-axis offset bounds. (default: (-50, 50))
+    line_axis: Axis
+        Axis along which text lines are stacked: 'y' for horizontal text, 'x' for
+        vertical text. (default: 'y')
     location: str | pl.Expr
         Column name or expression of [x, y] fixation locations. The returned expression
         operates on the full fixation sequence of a single trial, so it must be evaluated
@@ -71,6 +76,7 @@ def stretch(
         line_values=line_values,
         scale_bounds=scale_bounds,
         offset_bounds=offset_bounds,
+        line_axis=line_axis,
     )
     return map_locations(location, core, 'y_stretch')
 
@@ -81,11 +87,14 @@ def _stretch_core(
     line_values: list[float],
     scale_bounds: tuple[float, float],
     offset_bounds: tuple[float, float],
+    line_axis: Axis,
 ) -> pl.Series:
-    """Fit scale and offset for the y-values of a single trial and snap them to lines."""
+    """Fit scale and offset along the line axis and snap the values to lines."""
     scipy_optimize = importlib.import_module('scipy.optimize')
 
-    _, y_values = locations_to_lists(locations)
+    x_values, y_values = locations_to_lists(locations)
+    if line_axis == 'x':
+        y_values = x_values
     objective = partial(_snapping_error, y_values=y_values, line_values=line_values)
     best_fit = scipy_optimize.minimize(objective, [1, 0], bounds=[scale_bounds, offset_bounds])
     return pl.Series(_snap_to_lines(best_fit.x, y_values=y_values, line_values=line_values))
