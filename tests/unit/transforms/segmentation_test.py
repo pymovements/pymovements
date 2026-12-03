@@ -1415,6 +1415,27 @@ def test_events2timeratio_single_sample_plain_interval(sampling_rate, sample_tim
 
 
 @pytest.mark.parametrize(
+    ('sample_time', 'expected'),
+    [
+        pytest.param(1.5, 1.0, id='inside'),
+        pytest.param(2.0, 0.0, id='on_end'),
+    ],
+)
+def test_events2timeratio_single_sample_duration_time(sample_time, expected):
+    events = pl.DataFrame({'name': ['blink'], 'onset': [0.0], 'duration': [2.0]}).with_columns(
+        pl.duration(milliseconds=pl.col('onset')).alias('onset'),
+        pl.duration(milliseconds=pl.col('duration')).alias('duration'),
+    )
+    samples = pl.DataFrame({'time': [sample_time]}).with_columns(
+        pl.duration(milliseconds=pl.col('time')).alias('time'),
+    )
+
+    result = samples.select(events2timeratio(events, samples, 'blink'))
+
+    assert result.item() == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
     ('kwargs', 'argument'),
     [
         pytest.param({'onset_column': 'onset'}, 'onset_column', id='onset_column'),

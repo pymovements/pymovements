@@ -33,13 +33,6 @@ from pymovements._utils.time import sampling_interval_us
 from pymovements.events._utils.selection import selection_end
 
 
-def _to_num(series: pl.Series) -> np.ndarray:
-    """Convert a time series to millisecond values as numpy array."""
-    if isinstance(series.dtype, pl.Duration):
-        return duration_to_ms(series).to_numpy()
-    return series.to_numpy()
-
-
 def _to_us(series: pl.Series) -> np.ndarray:
     """Convert a time series to microsecond values, reading numeric values as milliseconds."""
     if isinstance(series.dtype, pl.Duration):
@@ -592,7 +585,7 @@ def events2timeratio(
 
     # Single-sample series: return 1.0 if that sample falls within an event, else 0.0.
     if samples.height == 1:
-        sample_time = _to_num(samples.get_column(time_column))[0]
+        sample_time = samples.select(time_ms).item()
         if offset_column is not None:
             event_filter = (
                 (onset_ms <= sample_time) & (_ms(relevant_events, offset_column) >= sample_time)
