@@ -320,7 +320,7 @@ def duration_threshold_to_ms(
         If ``value`` is a ``numpy.timedelta64`` not-a-time or a null duration.
     """
     if isinstance(value, bool):
-        raise TypeError(f'{name} must be a number of milliseconds, not a bool: {value}')
+        raise TypeError(f'{name} must be a number, not a bool: {value}')
     if isinstance(value, np.timedelta64):
         if np.isnat(value):
             raise ValueError(f'{name} must not be NaT')

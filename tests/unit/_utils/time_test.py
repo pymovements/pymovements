@@ -68,6 +68,12 @@ def test_duration_threshold_to_ms_returns(value, expected):
             id='non_duration_expr',
         ),
         pytest.param(
+            pl.repeat(pl.duration(milliseconds=1), 2),
+            TypeError,
+            ('threshold', 'single duration', 'length 2'),
+            id='two_durations_expr',
+        ),
+        pytest.param(
             pl.col('a'),
             TypeError,
             ('threshold', 'cannot be evaluated', 'a'),
