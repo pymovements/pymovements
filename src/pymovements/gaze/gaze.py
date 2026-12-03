@@ -1762,25 +1762,36 @@ class Gaze:
         Raises
         ------
         ValueError
-            If a ``duration`` measure finds no ``offset`` column, if neither the keyword nor the
-            entry declares its convention, or if the two differ.
+            If a ``duration`` measure finds no ``offset`` column, if neither the keyword, an
+            earlier ``offset`` measure nor the entry declares its convention, or if the keyword
+            differs from the earlier measure or from the entry.
         """
         columns = self.events.columns
-        metadata = self.events.metadata
+        earlier_inclusive: bool | None = None
         resolved = []
         for measure_name, measure_kwargs in measures:
             if measure_name == 'offset' and 'inclusive' in measure_kwargs:
                 columns = ['offset']
-                metadata = {'offset': {'inclusive': measure_kwargs['inclusive']}}
+                earlier_inclusive = measure_kwargs['inclusive']
             elif measure_name == 'duration':
                 if 'offset' not in columns:
                     raise ValueError(
                         "the 'duration' measure derives the duration from the 'offset' column, "
                         'which the events frame does not have.',
                     )
-                inclusive, _ = _resolve_offset_convention(
-                    measure_kwargs.get('offsets_inclusive'), metadata=metadata, columns=columns,
-                )
+                inclusive = measure_kwargs.get('offsets_inclusive')
+                if earlier_inclusive is not None:
+                    if inclusive is not None and inclusive != earlier_inclusive:
+                        raise ValueError(
+                            f'offsets_inclusive={inclusive} differs from '
+                            f'inclusive={earlier_inclusive} of the offset measure earlier in '
+                            'this call. Match the two or drop the keyword.',
+                        )
+                    inclusive = earlier_inclusive
+                else:
+                    inclusive, _ = _resolve_offset_convention(
+                        inclusive, metadata=self.events.metadata, columns=columns,
+                    )
                 if inclusive is None:
                     raise ValueError(
                         "the convention of the 'offset' column is undeclared. Pass "

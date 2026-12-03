@@ -1974,6 +1974,21 @@ def test_gaze_compute_event_properties_duration_reads_convention_from_earlier_of
     assert_series_equal(gaze.events.frame['offset'], _duration_us([4000, 12000]).alias('offset'))
 
 
+def test_gaze_compute_event_properties_duration_keyword_differing_from_earlier_offset_raises():
+    gaze = Gaze(
+        events=Events(name=['fixation'], onsets=[0], durations=[5], sampling_rate=1000),
+    )
+
+    with pytest.raises(
+            ValueError,
+            match=r'offsets_inclusive=False differs from inclusive=True of the offset measure '
+            r'earlier in this call\. Match the two or drop the keyword\.',
+    ):
+        gaze.compute_event_properties(
+            [('offset', {'inclusive': True}), ('duration', {'offsets_inclusive': False})],
+        )
+
+
 def test_gaze_compute_event_properties_duration_keyword_differing_from_entry_raises():
     gaze = Gaze(
         events=Events(
