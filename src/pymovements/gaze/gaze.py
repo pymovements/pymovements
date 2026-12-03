@@ -1726,16 +1726,16 @@ class Gaze:
 
         mask = polars.col('name').str.contains(f'^{name}$') if name is not None else None
         # The event measures are written first, so a recomputed duration is the one the sample
-        # measures select by.
+        # measures select by. Their convention entries land with their columns.
         if event_processor is not None:
             selected = self.events.frame if mask is None else self.events.frame.filter(mask)
             self._write_event_properties(event_processor.process(selected), mask)
+            self.events.metadata.update(entries)
         if sample_processor is not None:
             results = sample_processor.process(
                 self.events.frame, self.samples, identifiers=identifiers, name=name,
             )
             self._write_event_properties(results.select(sample_columns), mask)
-        self.events.metadata.update(entries)
 
     def _resolve_duration_conventions(
             self,
