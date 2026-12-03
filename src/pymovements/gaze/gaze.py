@@ -1668,12 +1668,8 @@ class Gaze:
         sampling_rate = resolve_sampling_rate(self.events, self.experiment)
 
         measures = self._resolve_duration_conventions(measures_with_kwargs(event_properties))
-        event_measures: list[str | tuple[str, dict[str, Any]]] = [
-            measure for measure in measures if measure[0] in EVENT_MEASURES
-        ]
-        sample_measures: list[str | tuple[str, dict[str, Any]]] = [
-            measure for measure in measures if measure[0] not in EVENT_MEASURES
-        ]
+        event_measures = [measure for measure in measures if measure[0] in EVENT_MEASURES]
+        sample_measures = [measure for measure in measures if measure[0] not in EVENT_MEASURES]
         # Building the processors checks every measure before any column is written.
         event_processor = (
             EventProcessor(event_measures, sampling_rate=sampling_rate) if event_measures else None
@@ -1694,9 +1690,7 @@ class Gaze:
         # An offset column holds one convention, so the offset measure under name requires the
         # existing column to be declared with the requested one.
         entries = {}
-        for (measure_name, measure_kwargs), column in zip(
-                measures_with_kwargs(event_measures), event_columns,
-        ):
+        for (measure_name, measure_kwargs), column in zip(event_measures, event_columns):
             if measure_name != 'offset':
                 continue
             if name is not None and column in self.events.columns:
