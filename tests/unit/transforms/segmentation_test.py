@@ -1329,6 +1329,14 @@ def test_events2segmentation_deprecated_offset_column_touching_events_overlap():
         events2segmentation(events_df, name='blink', onset_column='start', offset_column='end')
 
 
+@pytest.mark.filterwarnings('ignore::DeprecationWarning')
+def test_events2segmentation_deprecated_offset_column_before_onset_raises():
+    events_df = pl.DataFrame({'name': ['blink'], 'start': [6], 'end': [5]})
+
+    with pytest.raises(ValueError, match='Onset must be less than or equal to offset'):
+        events2segmentation(events_df, name='blink', onset_column='start', offset_column='end')
+
+
 @pytest.mark.parametrize(
     ('onset', 'duration'),
     [
