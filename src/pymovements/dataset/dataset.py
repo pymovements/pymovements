@@ -18,6 +18,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 """Provides the Dataset class."""
+# pylint: disable=too-many-lines
 from __future__ import annotations
 
 import logging
@@ -33,9 +34,9 @@ from warnings import warn
 import polars as pl
 from tqdm.auto import tqdm
 
-from pymovements._utils._html import repr_html
-from pymovements._utils._sources import merge_sources
-from pymovements._utils._sources import relativize_sources
+from pymovements._utils.html import repr_html
+from pymovements._utils.sources import merge_sources
+from pymovements._utils.sources import relativize_sources
 from pymovements._version import __version__
 from pymovements.dataset import dataset_download
 from pymovements.dataset import dataset_files
@@ -142,6 +143,9 @@ class Dataset:
             events_dirname: str | None = None,
             preprocessed_dirname: str | None = None,
             extension: str = 'feather',
+            offsets_inclusive: bool | None = None,
+            durations_from_offsets: bool = False,
+            validate: bool = True,
     ) -> Dataset:
         """Parse file information and load all gaze files.
 
@@ -160,7 +164,8 @@ class Dataset:
             available.
             (default: None)
         events: bool | None
-            If ``True``, load previously saved event data. (default: None)
+            If ``True``, load previously saved event data through
+            :py:meth:`~pymovements.Dataset.load_event_files`. (default: None)
         preprocessed: bool
             If ``True``, load previously saved preprocessed data, otherwise load raw data.
             (default: False)
@@ -181,6 +186,19 @@ class Dataset:
             Specifies the file format for loading data. Valid options are: `csv`, `feather`,
             `tsv`, `txt`, `asc`.
             (default: 'feather')
+        offsets_inclusive: bool | None
+            Convention of the ``offset`` column of the saved files, forwarded to
+            :py:class:`~pymovements.Events` per file: ``True`` if the offset is the last sample
+            of the event, ``False`` if it is the first sample after it. ``None`` leaves the
+            convention to the ``offset`` entry of the metadata. (default: None)
+        durations_from_offsets: bool
+            If ``True``, replace the saved durations by the ones derived from the offsets under
+            the declared convention, forwarded to :py:class:`~pymovements.Events` per file.
+            Migrates files saved before v0.29.0 together with ``offsets_inclusive=True``.
+            (default: False)
+        validate: bool
+            If ``True``, check the saved durations against the declared offsets, forwarded to
+            :py:class:`~pymovements.Events` per file. (default: True)
 
         Returns
         -------
@@ -223,6 +241,9 @@ class Dataset:
             self.load_event_files(
                 events_dirname=events_dirname,
                 extension=extension,
+                offsets_inclusive=offsets_inclusive,
+                durations_from_offsets=durations_from_offsets,
+                validate=validate,
             )
 
         # Load stimulus files if desired and if present
@@ -543,8 +564,17 @@ class Dataset:
             self,
             events_dirname: str | None = None,
             extension: str = 'feather',
+            *,
+            offsets_inclusive: bool | None = None,
+            durations_from_offsets: bool = False,
+            validate: bool = True,
     ) -> Dataset:
         """Load all available event files.
+
+        Each file is loaded as one :py:class:`~pymovements.Events`. The sampling rate of the
+        definition's experiment is written to its ``metadata`` as the sampling-rate entry. A
+        definition without an experiment, or an experiment without a sampling rate, writes no
+        entry.
 
         Parameters
         ----------
@@ -554,6 +584,19 @@ class Dataset:
         extension: str
             Specifies the file format for loading data. Valid options are: `csv`, `feather`.
             (default: 'feather')
+        offsets_inclusive: bool | None
+            Convention of the ``offset`` column of the saved files, forwarded to
+            :py:class:`~pymovements.Events` per file: ``True`` if the offset is the last sample
+            of the event, ``False`` if it is the first sample after it. ``None`` leaves the
+            convention to the ``offset`` entry of the metadata. (default: None)
+        durations_from_offsets: bool
+            If ``True``, replace the saved durations by the ones derived from the offsets under
+            the declared convention, forwarded to :py:class:`~pymovements.Events` per file.
+            Migrates files saved before v0.29.0 together with ``offsets_inclusive=True``.
+            (default: False)
+        validate: bool
+            If ``True``, check the saved durations against the declared offsets, forwarded to
+            :py:class:`~pymovements.Events` per file. (default: True)
 
         Returns
         -------
@@ -565,14 +608,20 @@ class Dataset:
         AttributeError
             If `fileinfo` is None or the `fileinfo` dataframe is empty.
         ValueError
-            If extension is not in list of valid extensions.
+            If extension is not in list of valid extensions, if durations are derived from
+            inclusive offsets and the definition's experiment has no sampling rate, or if every
+            row of a file contradicts the declared offset convention.
         """
         self._check_fileinfo()
         events = dataset_files.load_event_files(
+            definition=self.definition,
             files=[file for file in self._files if file.definition.content == 'gaze'],
             paths=self.paths,
             events_dirname=events_dirname,
             extension=extension,
+            offsets_inclusive=offsets_inclusive,
+            durations_from_offsets=durations_from_offsets,
+            validate=validate,
         )
         self.events = events
         return self
@@ -754,7 +803,7 @@ class Dataset:
             self,
             resampling_rate: float,
             columns: str | list[str] = 'all',
-            fill_null_strategy: str = 'interpolate_linear',
+            fill_null_strategy: str | None = 'interpolate_linear',
             verbose: bool = True,
     ) -> Dataset:
         """Resample a DataFrame to a new sampling rate by timestamps in the time column.
@@ -770,9 +819,11 @@ class Dataset:
             The columns to apply the fill null strategy. Specify a single column name or a list of
             column names. If 'all' is specified, the fill null strategy is applied to all columns.
             (default: 'all')
-        fill_null_strategy: str
+        fill_null_strategy: str | None
             The strategy to fill null values of the resampled DataFrame. Supported strategies
-            are: 'forward', 'backward', 'interpolate_linear', 'interpolate_nearest'.
+            are: 'forward', 'backward', 'interpolate_linear', 'interpolate_nearest'. If None, no
+            values are filled: rows added by resampling and pre-existing missing samples stay
+            null.
             (default: 'interpolate_linear')
         verbose: bool
             If True, show a progress of computation. (default: True)
@@ -1068,12 +1119,19 @@ class Dataset:
             name: str | None = None,
             verbose: bool = True,
     ) -> Dataset:
-        """Calculate an event property and add it as a column to the event dataframe.
+        """Calculate event properties and add them as columns to the event dataframes.
+
+        Calls :py:meth:`~pymovements.Gaze.compute_event_properties` on every gaze object: each
+        property is an event measure (:ref:`event-measures`) or a sample measure
+        (:ref:`sample-measures`), a measure that accepts ``sampling_rate`` receives the rate of
+        the events when none is given, and a column that already exists is overwritten with a
+        warning.
 
         Parameters
         ----------
         event_properties: str | tuple[str, dict[str, Any]] | list[str | tuple[str, dict[str, Any]]]
-            The event properties to compute.
+            The event properties to compute, each a measure name or a tuple of a name and its
+            keyword arguments.
         name: str | None
             Process only events that match the name. (default: None)
         verbose : bool
@@ -1086,8 +1144,6 @@ class Dataset:
             :ref:`event-measures` for an overview of supported measures.
         RuntimeError
             If specified event name ``name`` is missing from ``events``.
-        ValueError
-            If the computed property already exists in the event dataframe.
 
         Returns
         -------
@@ -1149,11 +1205,15 @@ class Dataset:
             group_columns: list[str] | None = None,
             word_index_column: str = 'word_idx',
             word_column: str = 'word',
+            event_name: str = 'fixation',
+            annotate_events: bool | None = None,
     ) -> ReadingMeasures:
         """Map fixations to AOIs and compute reading measures for an entire dataset.
 
-        This method implicitly annotates fixations with AOI data. See
-        :py:meth:`~pymovements.Events.map_to_aois` for further details.
+        The fixations of each recording are mapped to the AOIs of its text and word-level reading
+        measures are computed from the mapping, see :py:meth:`~pymovements.Events.measure_reading`.
+        With ``annotate_events=True`` the mapping happens on the events of the dataset and index
+        columns of an earlier mapping are replaced there, otherwise on an internal copy.
 
         Parameters
         ----------
@@ -1174,6 +1234,17 @@ class Dataset:
         word_column : str
             Column in AOIs with the content within each AOI.
             (default: ``'word'``)
+        event_name : str
+            Name of the fixation events to compute measures from. Rows with a different ``name``
+            are dropped. The name must start with ``fixation``, because the AOI mapping only maps
+            fixation rows (see :py:meth:`~pymovements.Events.map_to_aois`).
+            (default: ``'fixation'``)
+        annotate_events : bool | None
+            If ``True``, the events of the dataset are annotated with the AOI columns in place,
+            see :py:meth:`~pymovements.Events.map_to_aois`. If ``False``, the events of the
+            dataset stay untouched. ``None`` behaves like ``True`` and emits a
+            :py:class:`DeprecationWarning`, the default changes to ``False`` in v0.34.0.
+            (default: None)
 
         Returns
         -------
@@ -1182,7 +1253,25 @@ class Dataset:
             Its ``metadata['Sources']`` entry lists the event source files and AOI files
             the measures were derived from, with paths below the dataset root recorded
             relative to it.
+
+        Warns
+        -----
+        DeprecationWarning
+            If ``annotate_events`` is ``None``. Annotating the events of the dataset in place is
+            the deprecated default since v0.29.0 and will be removed in v0.34.0.
         """
+        if annotate_events is None:
+            warn(
+                'Dataset.measure_reading annotates the events of the dataset with AOI columns in '
+                'place. This default is deprecated since version v0.29.0 and will be removed in '
+                'v0.34.0. From then on the events of the dataset stay untouched. Pass '
+                'annotate_events=True to keep the annotation without this warning, or '
+                'annotate_events=False to opt in to the new behavior now.',
+                DeprecationWarning,
+                stacklevel=2,
+            )
+            annotate_events = True
+
         reading_measures_list = []
         reading_measures_metadata: dict[str, Any] = {}
 
@@ -1191,6 +1280,7 @@ class Dataset:
                 print('+ skip due to empty DF')
                 continue
             text_id = events.frame['text_id'][0]
+            subject_id = int(events.frame['subject_id'][0])
             aoi_text_stimulus = text.from_file(
                 aoi_dict[text_id],
                 aoi_column='character',
@@ -1202,30 +1292,45 @@ class Dataset:
                 custom_read_kwargs={'separator': '\t'},
             )
 
-            events.map_to_aois(aoi_text_stimulus)
+            if annotate_events:
+                # map_to_aois keeps columns the events already have, so a previous mapping
+                # would be reused. The index columns the measures consume are dropped first,
+                # like Events.measure_reading does on its working copy.
+                events.frame = events.frame.drop(
+                    [c for c in (word_index_column, 'char_idx') if c in events.frame.columns],
+                )
+                events.map_to_aois(aoi_text_stimulus)
+                # The measures are computed from the in-place annotation, a second mapping on
+                # an internal copy would only repeat it.
+                reading_measures = ReadingMeasures(
+                    compute_reading_measures(
+                        events.frame,
+                        aoi_text_stimulus.aois,
+                        word_index_column=word_index_column,
+                        word_column=word_column,
+                        event_name=event_name,
+                        group_columns=group_columns,
+                    ),
+                    metadata=merge_sources(deepcopy(events.metadata), aoi_text_stimulus.metadata),
+                )
+            else:
+                reading_measures = events.measure_reading(
+                    aoi_text_stimulus,
+                    group_columns=group_columns,
+                    word_index_column=word_index_column,
+                    word_column=word_column,
+                    event_name=event_name,
+                )
 
             # The reading measures are derived from the events and their AOI stimulus files.
             # AOI files below the dataset root are recorded relative to it, like all other
-            # dataset sources. The dataset's events stay untouched.
-            events_metadata = relativize_sources(events.metadata, self.paths.dataset)
-            reading_measures_metadata = merge_sources(reading_measures_metadata, events_metadata)
-
-            fixations = events.filter_by_name('fixation')
-
-            text_id = fixations['text_id'][0]
-            subject_id = int(fixations['subject_id'][0])
-
-            aoi_df = pl.read_csv(aoi_dict[text_id], separator='\t')
-
-            rm_df = compute_reading_measures(
-                fixations=fixations,
-                aois=aoi_df,
-                group_columns=group_columns,
-                word_index_column=word_index_column,
-                word_column=word_column,
+            # dataset sources.
+            reading_measures_metadata = merge_sources(
+                reading_measures_metadata,
+                relativize_sources(reading_measures.metadata, self.paths.dataset),
             )
 
-            rm_df = rm_df.with_columns([
+            rm_df = reading_measures.frame.with_columns([
                 pl.lit(subject_id).alias('subject_id'),
                 pl.lit(text_id).alias('text_id'),
             ])
@@ -1300,7 +1405,7 @@ class Dataset:
         character_level: bool
             Set to True when the stimulus AOIs are finer than words, e.g. one row per
             character. The AOIs are then aggregated to one location per word via the
-            'word' column, which must be present. (default: False)
+            stimulus' ``word_column``, which must be configured. (default: False)
         verbose: bool
             If ``True``, show a progress bar. (default: True)
 

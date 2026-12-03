@@ -7,8 +7,9 @@
 
     .. grid-item-card::
 
-        **Install pymovements**
-        ^^^^^^^^^^^^^^^^^^^^^^^
+        .. card-header::
+
+            **Install pymovements**
 
         Choose your preferred way:
 
@@ -59,4 +60,47 @@
 
                     git clone https://github.com/pymovements/pymovements.git
                     pip install --upgrade pip
-                    pip install -e .[dev]
+                    pip install -e '.[dev]'
+
+
+Optional Dependencies
+---------------------
+
+A plain installation covers most of pymovements. A few file formats need an additional package.
+If you do not want to think about it, install everything:
+
+.. code-block:: bash
+
+    pip install 'pymovements[all]'
+
+If you want to keep your environment small, install only the extra you need:
+
+.. list-table::
+    :header-rows: 1
+
+    * - Extra
+      - Packages
+      - Needed for
+    * - ``rdata``
+      - ``pyreadr``
+      - R data files (``.rda``), as used by :ref:`MECOL1W1`, :ref:`MECOL1W2`, :ref:`MECOL2W1`
+        and :ref:`MECOL2W2`.
+    * - ``excel``
+      - ``fastexcel``
+      - Excel files (``.xlsx``), as used by :ref:`ChineseReading`.
+    * - ``all``
+      - all of the above
+      - Every optional feature.
+
+If a feature needs a package that is not installed, pymovements raises an ``ImportError`` that
+names the extra to install.
+
+Conda has no extras. The conda-forge package ``pymovements-all`` is the counterpart of the
+``all`` extra:
+
+.. code-block:: bash
+
+    conda install -c conda-forge pymovements-all
+
+For a single extra, install its packages from the table next to pymovements, for example
+``conda install -c conda-forge pymovements pyreadr`` for R data files.
