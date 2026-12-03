@@ -44,6 +44,7 @@ from pymovements._utils.time import duration_threshold_to_ms
         pytest.param(np.timedelta64(2, 's'), 2000.0, id='timedelta64_s'),
         pytest.param(pl.duration(milliseconds=100), 100.0, id='polars_duration_ms'),
         pytest.param(pl.duration(seconds=1, microseconds=500), 1000.5, id='polars_duration_mixed'),
+        pytest.param(pl.duration(nanoseconds=1500), 0.0015, id='polars_duration_ns'),
     ],
 )
 def test_duration_threshold_to_ms_returns(value, expected):
@@ -57,19 +58,28 @@ def test_duration_threshold_to_ms_returns(value, expected):
     ('value', 'exception', 'msg_substrings'),
     [
         pytest.param('100', TypeError, ('threshold', 'number', 'str'), id='str'),
+        pytest.param(True, TypeError, ('threshold', 'bool'), id='bool'),
         pytest.param(None, TypeError, ('threshold', 'number', 'NoneType'), id='none'),
         pytest.param([100], TypeError, ('threshold', 'number', 'list'), id='list'),
         pytest.param(
             pl.lit(100),
             TypeError,
-            (
-                'threshold',
-                'duration',
-                'int',
-            ),
+            ('threshold', 'single duration', 'Int32'),
             id='non_duration_expr',
         ),
+        pytest.param(
+            pl.col('a'),
+            TypeError,
+            ('threshold', 'cannot be evaluated', 'a'),
+            id='column_expr',
+        ),
         pytest.param(np.timedelta64('NaT', 'ms'), ValueError, ('threshold', 'NaT'), id='nat'),
+        pytest.param(
+            pl.lit(None, dtype=pl.Duration('us')),
+            ValueError,
+            ('threshold', 'null'),
+            id='null_duration_expr',
+        ),
     ],
 )
 def test_duration_threshold_to_ms_raises(value, exception, msg_substrings):

@@ -70,7 +70,8 @@ def ivt(
         Minimum fixation duration. A plain number is in the units used in ``timesteps``, which
         are milliseconds for a ``polars.Duration`` timesteps series and for ``timesteps=None``.
         A :py:class:`datetime.timedelta`, a :py:class:`numpy.timedelta64` or a polars duration
-        expression such as ``pl.duration(milliseconds=100)`` is converted to milliseconds.
+        expression such as ``pl.duration(milliseconds=100)`` is converted to milliseconds, which
+        presumes millisecond ``timesteps``.
         (default: 100)
     velocity_threshold: float
         Threshold for a point to be classified as a fixation. If the

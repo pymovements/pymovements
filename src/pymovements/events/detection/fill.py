@@ -60,9 +60,10 @@ def fill(
         ``polars.Duration`` time columns, ``timesteps`` are expected to be in milliseconds.
     minimum_duration: float | timedelta | numpy.timedelta64 | polars.Expr
         Minimum duration of a filled event. A plain number is in the units used in
-        ``timesteps``. A :py:class:`datetime.timedelta`, a :py:class:`numpy.timedelta64` or a
-        polars duration expression such as ``pl.duration(milliseconds=1)`` is converted to
-        milliseconds. (default: 1)
+        ``timesteps``, which are milliseconds for a ``polars.Duration`` timesteps series. A
+        :py:class:`datetime.timedelta`, a :py:class:`numpy.timedelta64` or a polars duration
+        expression such as ``pl.duration(milliseconds=1)`` is converted to milliseconds, which
+        presumes millisecond ``timesteps``. (default: 1)
     name: str
         Name for detected events in Events. (default: 'unclassified')
     sampling_rate: float

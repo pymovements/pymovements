@@ -96,7 +96,8 @@ def idt(
         used in ``timesteps``, which are milliseconds for a ``polars.Duration`` timesteps series
         and for ``timesteps=None``. A :py:class:`datetime.timedelta`, a
         :py:class:`numpy.timedelta64` or a polars duration expression such as
-        ``pl.duration(milliseconds=100)`` is converted to milliseconds. (default: 100)
+        ``pl.duration(milliseconds=100)`` is converted to milliseconds, which presumes
+        millisecond ``timesteps``. (default: 100)
     dispersion_threshold: float
         Threshold for dispersion for a group of consecutive samples to be identified as fixation.
         (default: 1.0)

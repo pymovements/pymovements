@@ -87,7 +87,8 @@ def blink(
         Minimum blink duration. A plain number is in the units used in ``timesteps``, which are
         milliseconds for a ``polars.Duration`` timesteps series and for ``timesteps=None``. A
         :py:class:`datetime.timedelta`, a :py:class:`numpy.timedelta64` or a polars duration
-        expression such as ``pl.duration(milliseconds=50)`` is converted to milliseconds.
+        expression such as ``pl.duration(milliseconds=50)`` is converted to milliseconds, which
+        presumes millisecond ``timesteps``.
         (default: 50)
     maximum_duration: float | timedelta | numpy.timedelta64 | polars.Expr | None
         Maximum blink duration, in the same forms and units as ``minimum_duration``.

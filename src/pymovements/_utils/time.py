@@ -17,7 +17,7 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-"""Provides helpers for handling time columns backed by ``polars.Duration``."""
+"""Provides helpers for ``polars.Duration`` time columns and scalar duration thresholds."""
 from __future__ import annotations
 
 from datetime import timedelta
@@ -314,11 +314,13 @@ def duration_threshold_to_ms(
     Raises
     ------
     TypeError
-        If ``value`` is neither a number, a timedelta nor a polars expression, or if the
-        expression does not evaluate to a duration.
+        If ``value`` is a bool, or neither a number, a timedelta nor a polars expression, or if
+        the expression cannot be evaluated on its own or does not evaluate to a single duration.
     ValueError
-        If ``value`` is a ``numpy.timedelta64`` not-a-time.
+        If ``value`` is a ``numpy.timedelta64`` not-a-time or a null duration.
     """
+    if isinstance(value, bool):
+        raise TypeError(f'{name} must be a number of milliseconds, not a bool: {value}')
     if isinstance(value, np.timedelta64):
         if np.isnat(value):
             raise ValueError(f'{name} must not be NaT')
@@ -329,13 +331,23 @@ def duration_threshold_to_ms(
     if isinstance(value, (np.integer, np.floating)):
         return value.item()
     if isinstance(value, pl.Expr):
-        evaluated = pl.select(value).item()
-        if not isinstance(evaluated, timedelta):
+        try:
+            evaluated = pl.select(value).to_series()
+        except pl.exceptions.PolarsError as error:
             raise TypeError(
-                f'{name} expression must evaluate to a duration but evaluates to '
-                f'{type(evaluated).__name__}: {evaluated}',
+                f'{name} expression must be a duration literal such as pl.duration(...) but '
+                f'cannot be evaluated on its own: {error}',
+            ) from error
+        if not isinstance(evaluated.dtype, pl.Duration) or len(evaluated) != 1:
+            raise TypeError(
+                f'{name} expression must evaluate to a single duration but evaluates to '
+                f'{evaluated.dtype} of length {len(evaluated)}: {evaluated.to_list()}',
             )
-        value = evaluated
+        # Reading nanoseconds keeps the resolution a Python timedelta would truncate.
+        nanoseconds = evaluated.dt.total_nanoseconds().item()
+        if nanoseconds is None:
+            raise ValueError(f'{name} must not be null')
+        return nanoseconds / 1_000_000
     if isinstance(value, timedelta):
         return value / timedelta(milliseconds=1)
     raise TypeError(
