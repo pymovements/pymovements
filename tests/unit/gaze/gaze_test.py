@@ -1913,14 +1913,7 @@ def test_gaze_compute_event_properties_duration_recomputes_in_place():
     assert_frame_equal(gaze.events.frame, expected_frame)
 
 
-@pytest.mark.parametrize(
-    ('measure', 'missing'),
-    [
-        pytest.param('offset', 'inclusive', id='offset_without_inclusive'),
-        pytest.param('duration', 'offsets_inclusive', id='duration_without_offsets_inclusive'),
-    ],
-)
-def test_gaze_compute_event_properties_missing_keyword_raises(measure, missing):
+def test_gaze_compute_event_properties_offset_without_inclusive_raises():
     gaze = Gaze(
         events=Events(
             name=['fixation'], onsets=[0], offsets=[4], offsets_inclusive=True,
@@ -1928,8 +1921,119 @@ def test_gaze_compute_event_properties_missing_keyword_raises(measure, missing):
         ),
     )
 
-    with pytest.raises(TypeError, match=f"missing 1 required keyword-only argument: '{missing}'"):
-        gaze.compute_event_properties((measure, {}))
+    with pytest.raises(TypeError, match="missing 1 required keyword-only argument: 'inclusive'"):
+        gaze.compute_event_properties('offset')
+
+
+@pytest.mark.parametrize(
+    ('offsets_inclusive', 'expected_durations'),
+    [
+        pytest.param(True, [5000, 3000], id='inclusive_entry'),
+        pytest.param(False, [4000, 2000], id='exclusive_entry'),
+    ],
+)
+def test_gaze_compute_event_properties_duration_reads_convention_from_entry(
+        offsets_inclusive, expected_durations,
+):
+    gaze = Gaze(
+        events=Events(
+            name=['fixation', 'saccade'], onsets=[0, 10], offsets=[4, 12],
+            offsets_inclusive=offsets_inclusive, sampling_rate=1000,
+        ),
+    )
+    gaze.events.frame = gaze.events.frame.with_columns(
+        pl.lit(0).cast(pl.Duration('us')).alias('duration'),
+    )
+
+    with pytest.warns(
+            UserWarning,
+            match=r"already exist in event and will be overwritten: \['duration'\]",
+    ):
+        gaze.compute_event_properties('duration')
+
+    assert_series_equal(
+        gaze.events.frame['duration'], _duration_us(expected_durations).alias('duration'),
+    )
+
+
+def test_gaze_compute_event_properties_duration_reads_convention_from_earlier_offset_measure():
+    gaze = Gaze(
+        events=Events(
+            name=['fixation', 'saccade'], onsets=[0, 10], durations=[5, 3], sampling_rate=1000,
+        ),
+    )
+    expected_frame = gaze.events.frame.clone()
+
+    with pytest.warns(
+            UserWarning,
+            match=r"already exist in event and will be overwritten: \['duration'\]",
+    ):
+        gaze.compute_event_properties([('offset', {'inclusive': True}), 'duration'])
+
+    assert_frame_equal(gaze.events.frame.drop('offset'), expected_frame)
+    assert_series_equal(gaze.events.frame['offset'], _duration_us([4000, 12000]).alias('offset'))
+
+
+def test_gaze_compute_event_properties_duration_keyword_differing_from_earlier_offset_raises():
+    gaze = Gaze(
+        events=Events(name=['fixation'], onsets=[0], durations=[5], sampling_rate=1000),
+    )
+
+    with pytest.raises(
+            ValueError,
+            match=r'offsets_inclusive=False differs from inclusive=True of the offset measure '
+            r'earlier in this call\. Match the two or drop the keyword\.',
+    ):
+        gaze.compute_event_properties(
+            [('offset', {'inclusive': True}), ('duration', {'offsets_inclusive': False})],
+        )
+
+
+def test_gaze_compute_event_properties_duration_keyword_differing_from_entry_raises():
+    gaze = Gaze(
+        events=Events(
+            name=['fixation'], onsets=[0], offsets=[4], offsets_inclusive=True,
+            sampling_rate=1000,
+        ),
+    )
+
+    with pytest.raises(
+            ValueError,
+            match=r'offsets_inclusive=False differs from the metadata entry '
+            r"metadata\['offset'\] = \{'inclusive': True\}\. "
+            r'Correct the entry or drop the keyword\.',
+    ):
+        gaze.compute_event_properties(('duration', {'offsets_inclusive': False}))
+
+
+def test_gaze_compute_event_properties_duration_without_offset_column_raises():
+    gaze = Gaze(
+        events=Events(name=['fixation'], onsets=[0], durations=[5], sampling_rate=1000),
+    )
+
+    with pytest.raises(
+            ValueError,
+            match=r"the 'duration' measure derives the duration from the 'offset' column, "
+            r'which the events frame does not have\.',
+    ):
+        gaze.compute_event_properties('duration')
+
+
+def test_gaze_compute_event_properties_duration_undeclared_offset_raises():
+    gaze = Gaze(
+        events=Events(
+            name=['fixation'], onsets=[0], offsets=[4], offsets_inclusive=True,
+            sampling_rate=1000,
+        ),
+    )
+    del gaze.events.metadata['offset']
+
+    with pytest.raises(
+            ValueError,
+            match=r"the convention of the 'offset' column is undeclared\. Pass offsets_inclusive "
+            r"or set metadata\['offset'\] = \{'inclusive': \.\.\.\}\.",
+    ):
+        gaze.compute_event_properties('duration')
 
 
 def test_gaze_compute_event_properties_offset_entry_set_and_rewritten():
