@@ -1329,6 +1329,14 @@ def test_events2segmentation_deprecated_offset_column_touching_events_overlap():
         events2segmentation(events_df, name='blink', onset_column='start', offset_column='end')
 
 
+@pytest.mark.filterwarnings('ignore::DeprecationWarning')
+def test_events2segmentation_deprecated_offset_column_before_onset_raises():
+    events_df = pl.DataFrame({'name': ['blink'], 'start': [6], 'end': [5]})
+
+    with pytest.raises(ValueError, match='Onset must be less than or equal to offset'):
+        events2segmentation(events_df, name='blink', onset_column='start', offset_column='end')
+
+
 @pytest.mark.parametrize(
     ('onset', 'duration'),
     [
@@ -1402,6 +1410,27 @@ def test_events2timeratio_single_sample_plain_interval(sampling_rate, sample_tim
     result = samples.select(
         events2timeratio(events, samples, 'blink', sampling_rate=sampling_rate),
     )
+
+    assert result.item() == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    ('sample_time', 'expected'),
+    [
+        pytest.param(1.5, 1.0, id='inside'),
+        pytest.param(2.0, 0.0, id='on_end'),
+    ],
+)
+def test_events2timeratio_single_sample_duration_time(sample_time, expected):
+    events = pl.DataFrame({'name': ['blink'], 'onset': [0.0], 'duration': [2.0]}).with_columns(
+        pl.duration(milliseconds=pl.col('onset')).alias('onset'),
+        pl.duration(milliseconds=pl.col('duration')).alias('duration'),
+    )
+    samples = pl.DataFrame({'time': [sample_time]}).with_columns(
+        pl.duration(milliseconds=pl.col('time')).alias('time'),
+    )
+
+    result = samples.select(events2timeratio(events, samples, 'blink'))
 
     assert result.item() == pytest.approx(expected)
 

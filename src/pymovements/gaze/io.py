@@ -425,7 +425,7 @@ def from_asc(
         add_columns: dict[str, str] | None = None,
         column_schema_overrides: dict[str, Any] | None = None,
         encoding: str | None = None,
-        events: bool = False,
+        events: bool | str | list[str] = False,
         parse_offset: bool = False,
         messages: bool | list[str] = False,
         metadata: dict[str, Any] | None = None,
@@ -467,24 +467,27 @@ def from_asc(
         Text encoding of the file. If None, the locale encoding is used.
         Only applies to file paths and binary file objects; text file objects
         are already decoded. (default: None)
-    events: bool
-        Flag indicating if events should be parsed from the asc file. The duration of each event
-        is the one reported in the file, and the sampling rate of the recording is written to the
-        events metadata when the file or ``experiment`` gives one. (default: False)
+    events: bool | str | list[str]
+        Flag indicating if events should be parsed from the asc file. If ``True``, all
+        fixations, saccades and blinks are parsed. Pass one of ``'fixation'``, ``'saccade'``
+        and ``'blink'``, or a list of them, to parse only these event types. The duration of
+        each event is the one reported in the file, and the sampling rate of the recording is
+        written to the events metadata when the file or ``experiment`` gives one.
+        (default: False)
     parse_offset: bool
         If ``True``, the end timestamps of the parsed events are kept as an ``offset`` column.
         An end timestamp is the last sample of an event, so the column is declared inclusive and
-        each reported duration is checked against it. Only used with ``events=True``.
+        each reported duration is checked against it. Only used with ``events``.
         (default: False)
     messages: bool | list[str]
         Flag indicating if any additional messages should be parsed from the asc file
         and stored in :py:class:`pymovements.gaze.experiment.Experiment`.
-        The message format is 'MSG <timestamp> <content>'.
+        The message format is 'MSG <timestamp> [offset] <content>', see Notes.
         If True, all available messages will be parsed from the asc,
         alternatively, a list of regular expressions can be passed, and only the
         messages that match any of the regular expressions will be kept.
         Regular expressions are only applied to the message content,
-        implicitly parsing the `MSG <timestamp>` prefix.
+        implicitly parsing the `MSG <timestamp> [offset]` prefix.
         (default: False)
     metadata: dict[str, Any] | None
         Dictionary containing additional metadata. When ``file`` is a path, a ``Sources``
@@ -559,6 +562,25 @@ def from_asc(
     binocular recording. Per-recording metadata that tells the two cases apart is planned in
     `issue 1663 <https://github.com/pymovements/pymovements/issues/1663>`_.
 
+    Message lines can carry a timestamp offset, ``MSG <timestamp> [offset] <text>``. The offset is
+    a signed integer in milliseconds, and the message refers to an event at ``timestamp - offset``.
+    The parsed message time is this corrected time, and messages are sorted by it. Calibrations and
+    validations parsed from message lines also carry the corrected time. The offset is
+    removed from the content, so ``patterns`` and ``metadata_patterns`` match the text without it.
+
+    ==============================  ==========  ===============
+    Line                            Time        Content
+    ==============================  ==========  ===============
+    ``MSG 456119 -10 TRIAL 1``      456129      ``TRIAL 1``
+    ``MSG 1000 12``                 1000        ``12``
+    ``MSG 1000 3 trials left``      997         ``trials left``
+    ==============================  ==========  ===============
+
+    A leading integer counts as an offset only if more text follows. Message text that starts with
+    an integer followed by more text is therefore misread, as in the last row. If an offset is
+    larger than its timestamp, the corrected time is negative and a warning is raised. Columns
+    added by ``patterns`` change at the message's line in the file, not at its corrected time.
+
     Examples
     --------
     We can load an asc file stored at `tests/files/eyelink_monocular_example.asc` into a ``Gaze``:
@@ -619,6 +641,7 @@ def from_asc(
         encoding=encoding,
         messages=messages,
         extend_resolution=extend_resolution,
+        events=events,
     )
 
     if add_columns is not None:

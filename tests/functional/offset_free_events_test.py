@@ -84,5 +84,6 @@ def test_offset_free_events_tsplot(offset_free_gaze):
             for patch in ax.patches
         )
     )
-    assert shaded == [(0, 20), (32, 56)]
+    # The shading ends half a sampling interval, 2 ms, before each event end.
+    assert shaded == [(0, 18), (32, 54)]
     plt.close('all')
