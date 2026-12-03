@@ -110,8 +110,7 @@ Time columns become Duration columns
 
 Before v0.29.0, ``time`` in :py:class:`~pymovements.Gaze` and ``onset``, ``offset`` and
 ``duration`` in :py:class:`~pymovements.Events` were ``Float64`` columns holding milliseconds by
-convention. From v0.29.0 they are ``polars.Duration('us')`` columns, so the unit travels with the
-data and the half-millisecond timestamps of a 2 kHz recording are exact.
+convention. From v0.29.0 they are ``polars.Duration('us')`` columns.
 
 Numeric input keeps working. ``time_unit`` on the constructors, on
 :py:func:`~pymovements.gaze.from_csv` and :py:func:`~pymovements.gaze.from_numpy` and on the
