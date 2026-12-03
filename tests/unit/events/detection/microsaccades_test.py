@@ -490,6 +490,35 @@ def test_microsaccades_detects_saccades(kwargs, expected):
 
 
 @pytest.mark.parametrize(
+    'method',
+    [
+        pytest.param('engbert2015', id='engbert2015'),
+        pytest.param('engbert2003', id='engbert2003'),
+        pytest.param('mad', id='mad'),
+    ],
+)
+def test_microsaccades_zero_noise_estimate_warns_and_returns_empty_events(method):
+    # Quantised samples: more than half of the velocities are zero, so the
+    # median-based threshold methods estimate a threshold of [0., 0.], even
+    # though the velocity signal itself clearly varies (std is non-zero).
+    velocities = np.zeros((200, 2))
+    velocities[150:, 0] = 10.0
+    velocities[150:, 1] = 20.0
+    assert np.all(compute_threshold(velocities, method=method) == 0)
+    assert np.all(np.std(velocities, axis=0) != 0)
+
+    with pytest.warns(
+        UserWarning,
+        match=rf'Threshold method "{method}" estimated a threshold of \[0\. 0\.\]',
+    ):
+        events = microsaccades(velocities, threshold=method, sampling_rate=1000)
+
+    expected = Events(name='saccade', sampling_rate=1000)
+    assert_frame_equal(events.frame, expected.frame)
+    assert events.metadata == expected.metadata
+
+
+@pytest.mark.parametrize(
     ('params', 'expected'),
     [
         pytest.param(
