@@ -20,6 +20,7 @@
 """Provides the implementation for the Engbert microsaccades algorithm."""
 from __future__ import annotations
 
+import warnings
 from collections.abc import Sized
 
 import numpy
@@ -75,11 +76,18 @@ def microsaccades(
         ``velocities``. If str, then use a data-driven velocity threshold method. Refer to
         :func:`~pymovements.events.detection.microsaccades.compute_threshold`
         for valid methods. (default: 'engbert2015')
+        For data with little variation in the velocity signal, e.g. samples quantised to
+        whole pixels, the median-based methods ('engbert2015', 'engbert2003', 'mad') may
+        estimate a threshold of zero. In that case a warning is issued and empty events
+        are returned. Use 'std' or an explicit threshold if a data-driven median-based
+        threshold is not suitable for the data.
     threshold_factor: float
         factor for relative velocity threshold computation. (default: 6)
     minimum_threshold: float
-        minimal threshold value in the same unit as ``velocities``. Raises ValueError if
-        calculated threshold is too low. (default: 1e-10)
+        minimal threshold value in the same unit as ``velocities``. If a data-driven
+        threshold method estimates a threshold below this value, a warning is issued
+        and empty events are returned instead of raising an error. An explicitly
+        passed threshold below this value still raises a ValueError. (default: 1e-10)
     include_nan: bool
         Indicator, whether we want to split events on missing/corrupt value (numpy.nan)
         (default: False)
@@ -103,7 +111,7 @@ def microsaccades(
     ValueError
         If sampling_rate is not positive.
         If timesteps are not in ascending order.
-        If `threshold` value is below `min_threshold` value.
+        If an explicitly passed `threshold` value is below `minimum_threshold`.
         If passed `threshold` is either not two-dimensional or not a supported method.
 
     Examples
@@ -253,13 +261,24 @@ def microsaccades(
     sampling_interval = sampling_interval_ms(sampling_rate)
 
     if isinstance(threshold, str):
+        threshold_method = threshold
         threshold = compute_threshold(velocities, method=threshold)
     else:
+        threshold_method = None
         if isinstance(threshold, Sized) and len(threshold) != 2:
             raise ValueError('threshold must be either string or two-dimensional')
         threshold = numpy.array(threshold)
 
     if (threshold < minimum_threshold).any():
+        if threshold_method is not None:
+            warnings.warn(
+                f'Threshold method "{threshold_method}" estimated a threshold of '
+                f'{threshold} which is below the minimum threshold of {minimum_threshold}. '
+                'No microsaccades can be detected reliably; returning empty events.',
+                UserWarning,
+                stacklevel=2,
+            )
+            return Events(name=name, sampling_rate=sampling_rate)
         raise ValueError(
             'threshold does not provide enough variance as required by min_threshold'
             f' ({threshold} < {minimum_threshold})',
