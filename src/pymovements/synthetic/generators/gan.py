@@ -110,9 +110,10 @@ class GANSampleGenerator(SampleGenerator):
     rejected, as it would go missing from the output. The networks were trained at 1000 Hz on the
     left eye, so that is the only rate, and they need the ``tensorflow`` extra. Without
     ``weights``, the published weights are downloaded on the first run to
-    ``~/.cache/pymovements/synthetic/sp-eyegan/<commit>`` and verified, and the provenance record
-    names their commit and checksums. A run is reproduced exactly only on the same TensorFlow build
-    and hardware.
+    ``pymovements/synthetic/sp-eyegan/<commit>`` in the user's cache directory, which is
+    ``XDG_CACHE_HOME`` if it is set, ``%LOCALAPPDATA%`` on Windows, ``~/Library/Caches`` on macOS
+    and ``~/.cache`` otherwise. They are verified, and the provenance record names their commit and
+    checksums. A run is reproduced exactly only on the same TensorFlow build and hardware.
 
     Attributes
     ----------
@@ -305,8 +306,7 @@ class GANSampleGenerator(SampleGenerator):
         """Return the directory of the checkpoints, downloading the published ones if needed."""
         if self.weights is None:
             dirpath = (
-                Path.home() / '.cache' / 'pymovements' / 'synthetic' / 'sp-eyegan'
-                / SP_EYEGAN_COMMIT
+                _cache_directory() / 'pymovements' / 'synthetic' / 'sp-eyegan' / SP_EYEGAN_COMMIT
             )
             for filename, md5 in SP_EYEGAN_CHECKSUMS.items():
                 WebSource(
@@ -490,6 +490,17 @@ def _turned(path: np.ndarray, target: np.ndarray) -> np.ndarray:  # pragma: <3.1
         for turn in (angle, -angle)
     ]
     return min(turns, key=lambda turned: np.linalg.norm(turned[-1] - target))
+
+
+def _cache_directory() -> Path:  # pragma: <3.14 cover
+    """Return the user's cache directory, as the XDG specification, Windows and macOS define it."""
+    if os.environ.get('XDG_CACHE_HOME'):
+        return Path(os.environ['XDG_CACHE_HOME'])
+    if sys.platform == 'win32' and os.environ.get('LOCALAPPDATA'):
+        return Path(os.environ['LOCALAPPDATA'])
+    if sys.platform == 'darwin':
+        return Path.home() / 'Library' / 'Caches'
+    return Path.home() / '.cache'
 
 
 def _import_tensorflow(generator: str) -> Any:

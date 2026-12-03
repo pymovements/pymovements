@@ -230,7 +230,7 @@ def test_unfitting_checkpoint_raises_error(
         assert msg_substring in msg
 
 
-@pytest.mark.usefixtures('tensorflow', 'home')
+@pytest.mark.usefixtures('tensorflow', 'cache')
 def test_failed_checksum_of_a_download_raises_error(make_fixations, monkeypatch):
     def respond_with_junk(request):  # pylint: disable=unused-argument
         response = io.BytesIO(b'not a checkpoint')
@@ -246,10 +246,51 @@ def test_failed_checksum_of_a_download_raises_error(make_fixations, monkeypatch)
     assert 'fixation_model_text' in msg
 
 
+@pytest.mark.usefixtures('tensorflow')
+@pytest.mark.parametrize(
+    ('platform', 'variables', 'cache'),
+    [
+        pytest.param('linux', {'XDG_CACHE_HOME': 'xdg'}, 'xdg', id='xdg_cache_home'),
+        pytest.param(
+            'win32', {'XDG_CACHE_HOME': 'xdg', 'LOCALAPPDATA': 'local'}, 'xdg',
+            id='xdg_cache_home_on_windows',
+        ),
+        pytest.param('win32', {'LOCALAPPDATA': 'local'}, 'local', id='local_app_data_on_windows'),
+        pytest.param('darwin', {}, 'home/Library/Caches', id='library_caches_on_macos'),
+        pytest.param('linux', {'LOCALAPPDATA': 'local'}, 'home/.cache', id='home_cache_elsewhere'),
+    ],
+)
+def test_published_weights_are_downloaded_to_the_user_cache(
+        make_fixations, monkeypatch, tmp_path, platform, variables, cache,
+):
+    """The download fails its checksum, but leaves the file where it went."""
+    def respond_with_junk(request):  # pylint: disable=unused-argument
+        response = io.BytesIO(b'not a checkpoint')
+        response.headers = {}
+        return response
+
+    monkeypatch.setattr('urllib.request.urlopen', respond_with_junk)
+    monkeypatch.setattr(sys, 'platform', platform)
+    for variable in ('XDG_CACHE_HOME', 'LOCALAPPDATA'):
+        monkeypatch.delenv(variable, raising=False)
+    for variable in ('HOME', 'USERPROFILE'):
+        monkeypatch.setenv(variable, str(tmp_path / 'home'))
+    for variable, value in variables.items():
+        monkeypatch.setenv(variable, str(tmp_path / value))
+
+    with pytest.raises(RuntimeError):
+        GANSampleGenerator().generate(events=make_fixations([100], [[0.0, 0.0]]), seed=1)
+
+    downloads = tmp_path / cache / 'pymovements' / 'synthetic' / 'sp-eyegan'
+    assert [path.name for path in downloads.glob('*/*')] == [
+        'fixation_model_text.data-00000-of-00001',
+    ]
+
+
 @pytest.mark.network
 @pytest.mark.usefixtures('tensorflow')
 def test_published_weights_are_downloaded_once_and_move_like_a_fixation(
-        make_fixations, positions_of, home, monkeypatch,
+        make_fixations, positions_of, cache, monkeypatch,
 ):
     """The trained network gives a median speed of a few deg/s, the untrained one about 100."""
     events = make_fixations([20_000], [[0.0, 0.0]])
@@ -261,8 +302,8 @@ def test_published_weights_are_downloaded_once_and_move_like_a_fixation(
     monkeypatch.setattr('urllib.request.urlopen', no_request)
     again = GANSampleGenerator().generate(events=events, seed=1)
 
-    cache = home / '.cache' / 'pymovements' / 'synthetic' / 'sp-eyegan'
-    assert sorted(path.name for path in cache.glob('*/*')) == [
+    downloads = cache / 'pymovements' / 'synthetic' / 'sp-eyegan'
+    assert sorted(path.name for path in downloads.glob('*/*')) == [
         'fixation_model_text.data-00000-of-00001', 'fixation_model_text.index',
         'saccade_model_text.data-00000-of-00001', 'saccade_model_text.index',
     ]
@@ -273,7 +314,7 @@ def test_published_weights_are_downloaded_once_and_move_like_a_fixation(
 
 
 @pytest.mark.network
-@pytest.mark.usefixtures('tensorflow', 'home')
+@pytest.mark.usefixtures('tensorflow', 'cache')
 def test_provenance_records_the_published_weights(make_fixations):
     """A replay on a version that downloads other weights can be told apart by the record."""
     gaze = GANSampleGenerator().generate(events=make_fixations([100], [[0.0, 0.0]]), seed=1)
@@ -290,7 +331,7 @@ def test_provenance_records_the_published_weights(make_fixations):
 
 
 @pytest.mark.network
-@pytest.mark.usefixtures('tensorflow', 'home')
+@pytest.mark.usefixtures('tensorflow', 'cache')
 def test_published_saccade_ends_within_the_tolerance_of_the_next_location(
         make_located_events, positions_of,
 ):

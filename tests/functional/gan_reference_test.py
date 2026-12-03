@@ -113,14 +113,12 @@ def _import_module_from_file(module_name, filepath):
 def fixture_generator(tmp_path_factory):
     """Return a generator whose networks hold the published weights.
 
-    The networks are loaded on the first run, which downloads the weights into the cache of a
-    temporary home.
+    The networks are loaded on the first run, which downloads the weights into a temporary cache.
     """
-    home = tmp_path_factory.mktemp('home')
+    cache = tmp_path_factory.mktemp('cache')
     generator = GANSampleGenerator()
     with pytest.MonkeyPatch.context() as monkeypatch:
-        for variable in ('HOME', 'USERPROFILE'):
-            monkeypatch.setenv(variable, str(home))
+        monkeypatch.setenv('XDG_CACHE_HOME', str(cache))
         generator.generate(events=_scanpath_events(), seed=0)
     return generator
 

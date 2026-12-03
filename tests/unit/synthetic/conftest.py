@@ -297,10 +297,9 @@ def fixture_steady_weights(make_checkpoints, tmp_path):
     return make_checkpoints(tmp_path / 'steady', values)
 
 
-@pytest.fixture(name='home', scope='function')
-def fixture_home(monkeypatch, tmp_path):
-    """Point the user's home, and so the cache of downloaded weights, to a temporary directory."""
-    home = tmp_path / 'home'
-    for variable in ('HOME', 'USERPROFILE'):
-        monkeypatch.setenv(variable, str(home))
-    return home
+@pytest.fixture(name='cache', scope='function')
+def fixture_cache(monkeypatch, tmp_path):
+    """Point the user's cache, where the downloaded weights go, to a temporary directory."""
+    cache = tmp_path / 'cache'
+    monkeypatch.setenv('XDG_CACHE_HOME', str(cache))
+    return cache
