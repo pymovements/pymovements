@@ -37,6 +37,7 @@ from pymovements import Experiment
 from pymovements import ExperimentalWarning
 from pymovements import Gaze
 from pymovements.synthetic import EventGenerator
+from pymovements.synthetic import OutputContractError
 from pymovements.synthetic import register_generator
 from pymovements.synthetic import SampleGenerator
 from pymovements.synthetic import SampleGeneratorCapabilities
@@ -202,7 +203,7 @@ def test_sample_generator_rejects_samples_with_another_sampling_rate(noise_sampl
             gaze.experiment = Experiment(sampling_rate=250.0)
             return gaze
 
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(OutputContractError) as excinfo:
         OtherRateGenerator(sampling_rate=500.0).generate(seed=42)
 
     msg, = excinfo.value.args

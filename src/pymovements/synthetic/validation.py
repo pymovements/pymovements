@@ -59,9 +59,10 @@ class OutputContractError(ValueError):
     """Raised when a sample generator returns samples that break its own declaration.
 
     Examples are samples without a column of the declared signal, with null or non-finite values
-    in it, or with times that do not increase or do not follow the sampling rate. It points to a
-    defect of the generator rather than of the call, and is a ``ValueError`` like
-    ``InputContractError``.
+    in it, or with times that do not increase or do not follow the sampling rate. Samples whose
+    experiment has another sampling rate than the generator raise it too, with or without a
+    declaration. It points to a defect of the generator rather than of the call, and is a
+    ``ValueError`` like ``InputContractError``.
 
     Examples
     --------

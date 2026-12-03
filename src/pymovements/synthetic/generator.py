@@ -46,6 +46,7 @@ from pymovements.synthetic.capabilities import SampleGeneratorCapabilities
 from pymovements.synthetic.validation import check_events
 from pymovements.synthetic.validation import check_output
 from pymovements.synthetic.validation import InputContractError
+from pymovements.synthetic.validation import OutputContractError
 from pymovements.warnings import ExperimentalWarning
 
 #: The key the provenance record is stored under in the metadata of the generated data.
@@ -130,15 +131,15 @@ class _Generator(abc.ABC, Generic[OutputT]):
             or a run parameter is unknown to the generator or missing, or if a sample generator
             declares capabilities and ``events`` is not an ``Events`` object.
         ValueError
-            If the seed is negative, or the samples a sample generator made carry an experiment
-            with another sampling rate.
+            If the seed is negative.
         InputContractError
             If a sample generator declares capabilities and the events break them or cannot be
             placed in time: a type it does not declare, gaps it does not declare, a null or
             negative duration, only durations of zero, in all or in one trial, trial columns
             named like ``Gaze`` columns, a null onset, overlaps within a trial, or no events.
         OutputContractError
-            If a sample generator declares capabilities and its samples break them.
+            If the samples a sample generator made carry an experiment with another sampling
+            rate, or the generator declares capabilities and its samples break them.
 
         Warns
         -----
@@ -515,7 +516,7 @@ class SampleGenerator(_Generator[Gaze]):
         elif experiment.sampling_rate is None:
             experiment.sampling_rate = self.sampling_rate
         elif experiment.sampling_rate != self.sampling_rate:
-            raise ValueError(
+            raise OutputContractError(
                 f'{type(self).__name__} generated samples whose experiment has a sampling rate '
                 f'of {experiment.sampling_rate} Hz, but its own is {self.sampling_rate} Hz',
             )
