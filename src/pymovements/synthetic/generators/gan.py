@@ -36,6 +36,7 @@ import sys
 from pathlib import Path
 from typing import Any
 from typing import ClassVar
+from typing import NamedTuple
 
 import numpy as np
 import polars as pl
@@ -65,6 +66,15 @@ LATENT_SIZE = 32
 
 # The code marked with the pragma <3.14 cover needs TensorFlow, which the tensorflow extra does
 # not install on Python 3.14 or newer, so only test runs on older versions reach it.
+
+
+class _Trial(NamedTuple):
+    """One trial as the networks fill it in: its sample times and the samples of each event."""
+
+    times: np.ndarray
+    locations: np.ndarray
+    fixation_samples: list[int]
+    saccade_samples: list[int]
 
 
 @register_generator
@@ -216,23 +226,31 @@ class GANSampleGenerator(SampleGenerator):
             its network.
         """
         rendered = self._check_events(events)
+        trial_columns = events.trial_columns or []
+        trials: list[_Trial] = []
+
+        def plan(trial: pl.DataFrame) -> pl.DataFrame:
+            trials.append(self._plan_trial(trial, trial_columns))
+            return pl.DataFrame({'time': trials[-1].times})
+
+        # Every trial is checked before the networks load, so a sequence they cannot render
+        # neither imports TensorFlow nor downloads the weights.
+        samples = per_trial(rendered, plan, generator=self.name)
 
         if self.networks is None or self._networks_weights != self.weights:  # pragma: <3.14 cover
             self.networks = self._load_networks()
             self._networks_weights = self.weights
 
-        def synthesize(trial: pl.DataFrame) -> pl.DataFrame:  # pragma: <3.14 cover
-            return self._synthesize_trial(trial, events.trial_columns or [], rng)
-
+        positions = [self._positions(trial, rng) for trial in trials]  # pragma: <3.14 cover
         return Gaze(  # pragma: <3.14 cover
-            samples=per_trial(rendered, synthesize, generator=self.name),
+            samples=samples.with_columns(position=pl.Series(np.concatenate(positions).tolist())),
             trial_columns=events.trial_columns,
             time_column='time',
             time_unit='ms',
         )
 
     def _check_events(self, events: Events) -> Events:
-        """Return the events to render, without those of zero duration, rejecting the others."""
+        """Return the events to render, without those of zero duration, rejecting other types."""
         if not isinstance(events, Events):
             raise TypeError(
                 f'{_prefix(self.name)}the events to condition on must be of type Events, but '
@@ -247,11 +265,7 @@ class GANSampleGenerator(SampleGenerator):
             )
 
         check_durations(events, generator=self.name)
-        rendered = drop_zero_durations(events, generator=self.name)
-
-        fixations = rendered.frame.filter(pl.col('name') == 'fixation')
-        fixation_locations(fixations, generator=self.name)
-        return rendered
+        return drop_zero_durations(events, generator=self.name)
 
     def _load_networks(self) -> dict[str, Any]:  # pragma: <3.14 cover
         """Return the networks with the weights of their checkpoints."""
@@ -299,17 +313,15 @@ class GANSampleGenerator(SampleGenerator):
                     )
         return dirpath
 
-    def _synthesize_trial(  # pragma: <3.14 cover
-            self,
-            trial: pl.DataFrame,
-            trial_columns: list[str],
-            rng: np.random.Generator,
-    ) -> pl.DataFrame:
-        """Return the samples of one trial's ordered events, from fixation to fixation.
+    def _plan_trial(self, trial: pl.DataFrame, trial_columns: list[str]) -> _Trial:
+        """Return what the networks fill in for one trial's ordered events, rejecting the others.
 
         A trial is named by its trial columns in an error, since several trials can start at the
         same time.
         """
+        is_fixation = (trial['name'] == 'fixation').to_numpy()
+        locations = fixation_locations(trial.filter(is_fixation), generator=self.name)
+
         # Events are stored in microseconds, so rounding to them only removes float artifacts.
         onsets = trial['onset'].dt.total_milliseconds(fractional=True).to_numpy()
         durations = trial['duration'].dt.total_milliseconds(fractional=True).to_numpy()
@@ -332,9 +344,7 @@ class GANSampleGenerator(SampleGenerator):
                 'there is no location to aim at; end it with a fixation',
             )
 
-        is_fixation = (trial['name'] == 'fixation').to_numpy()
         fixation_onsets, fixation_ends = onsets[is_fixation], ends[is_fixation]
-        locations = np.array(trial.filter(is_fixation)['location'].to_list(), dtype=float)
         times = sample_times(fixation_onsets[0], fixation_ends[-1], self.sampling_rate)
 
         # Rounding can put a sample just below the onset or end it falls on, so events are compared
@@ -360,21 +370,38 @@ class GANSampleGenerator(SampleGenerator):
                 'there is no time for a saccade; leave time between them or merge them',
             )
 
-        position = locations[0]
+        n_windows = np.ceil(saccade_samples / NETWORKS['saccade'][0]).astype(int)
+        if (n_windows > self.saccade_candidates).any():
+            first = np.argmax(n_windows > self.saccade_candidates)
+            raise ValueError(
+                f'{_prefix(self.name)}a saccade of {saccade_samples[first]} samples needs '
+                f'{n_windows[first]} windows, but saccade_candidates is '
+                f'{self.saccade_candidates}; raise it',
+            )
+
+        return _Trial(times, locations, fixation_samples.tolist(), saccade_samples.tolist())
+
+    def _positions(  # pragma: <3.14 cover
+            self,
+            trial: _Trial,
+            rng: np.random.Generator,
+    ) -> np.ndarray:
+        """Return the positions of one trial, moving from fixation to fixation."""
+        position = trial.locations[0]
         parts = []
-        for index, n_samples in enumerate(fixation_samples.tolist()):
+        for index, n_samples in enumerate(trial.fixation_samples):
             parts.append(position + np.cumsum(self._velocities('fixation', n_samples, rng), axis=0))
             position = parts[-1][-1]
 
-            if index < saccade_samples.size:
+            if index < len(trial.saccade_samples):
                 parts.append(
                     position + self._saccade(
-                        int(saccade_samples[index]), locations[index + 1] - position, rng,
+                        trial.saccade_samples[index], trial.locations[index + 1] - position, rng,
                     ),
                 )
                 position = parts[-1][-1]
 
-        return pl.DataFrame({'time': times, 'position': np.concatenate(parts).tolist()})
+        return np.concatenate(parts)
 
     def _velocities(  # pragma: <3.14 cover
             self,
@@ -401,11 +428,6 @@ class GANSampleGenerator(SampleGenerator):
     ) -> np.ndarray:
         """Return the path of a saccade from the origin, turned towards the target."""
         n_windows = math.ceil(n_samples / NETWORKS['saccade'][0])
-        if n_windows > self.saccade_candidates:
-            raise ValueError(
-                f'{_prefix(self.name)}a saccade of {n_samples} samples needs {n_windows} '
-                f'windows, but saccade_candidates is {self.saccade_candidates}; raise it',
-            )
 
         # Each candidate is built from windows chosen at random among those of the attempt, and the
         # one whose amplitude is nearest the target's distance is kept.

@@ -19,8 +19,9 @@
 # SOFTWARE.
 """Test the samples of the GAN sample generator.
 
-The tests need TensorFlow and are skipped without it. The networks load checkpoints written by the
-fixtures in ``conftest.py``.
+Most tests need TensorFlow and are skipped without it. The networks load checkpoints written by the
+fixtures in ``conftest.py``. The tests of the errors on the events need no TensorFlow, since the
+events are checked before the networks load.
 """
 import json
 import math
@@ -320,39 +321,6 @@ def test_generate_samples_equals_the_constructor(make_fixations, weights):
 
 
 @pytest.mark.parametrize(
-    ('events', 'exception', 'msg_substrings'),
-    [
-        pytest.param(
-            'fixations', TypeError, ("generator 'gan'", 'Events', 'str'),
-            id='events_of_another_type_raise_type_error',
-        ),
-        pytest.param(
-            pm.Events(
-                pl.DataFrame({
-                    'name': ['fixation', 'blink'], 'onset': [0, 100], 'duration': [100, 50],
-                    'location': [[0.0, 0.0], None],
-                }),
-                time_unit='ms',
-            ),
-            ValueError, ("generator 'gan'", "['blink']", "['fixation', 'saccade']"),
-            id='blink_raises_value_error',
-        ),
-    ],
-)
-def test_events_are_checked_before_the_networks_load(tmp_path, events, exception, msg_substrings):
-    """The weights directory is empty, so loading the networks first would raise another error."""
-    generator = GANSampleGenerator(weights=tmp_path)
-
-    with pytest.raises(exception) as excinfo:
-        generator.generate(events=events, seed=1)
-
-    msg, = excinfo.value.args
-    assert msg.startswith("generator 'gan': ")
-    for msg_substring in msg_substrings:
-        assert msg_substring in msg
-
-
-@pytest.mark.parametrize(
     ('rows', 'msg_substrings'),
     [
         pytest.param(
@@ -417,9 +385,10 @@ def test_events_are_checked_before_the_networks_load(tmp_path, events, exception
     ],
 )
 def test_gan_sample_generator_raises_error_on_generate(
-        make_located_events, still_weights, rows, msg_substrings,
+        make_located_events, tmp_path, rows, msg_substrings,
 ):
-    generator = GANSampleGenerator(weights=still_weights)
+    """The weights directory is empty, so loading the networks first would raise another error."""
+    generator = GANSampleGenerator(weights=tmp_path)
 
     with pytest.raises(ValueError) as excinfo:
         generator.generate(events=make_located_events(*rows), seed=1)
@@ -433,6 +402,21 @@ def test_gan_sample_generator_raises_error_on_generate(
 @pytest.mark.parametrize(
     ('events', 'exception', 'msg_substrings'),
     [
+        pytest.param(
+            'fixations', TypeError, ("generator 'gan'", 'Events', 'str'),
+            id='events_of_another_type_raise_type_error',
+        ),
+        pytest.param(
+            pm.Events(
+                pl.DataFrame({
+                    'name': ['fixation', 'blink'], 'onset': [0, 100], 'duration': [100, 50],
+                    'location': [[0.0, 0.0], None],
+                }),
+                time_unit='ms',
+            ),
+            ValueError, ("generator 'gan'", "['blink']", "['fixation', 'saccade']"),
+            id='blink_raises_value_error',
+        ),
         pytest.param(
             pm.Events(
                 pl.DataFrame({'name': ['fixation'], 'onset': [0], 'duration': [100]}),
@@ -526,8 +510,9 @@ def test_gan_sample_generator_raises_error_on_generate(
         ),
     ],
 )
-def test_unusable_events_raise_error_on_generate(still_weights, events, exception, msg_substrings):
-    generator = GANSampleGenerator(weights=still_weights)
+def test_unusable_events_raise_error_on_generate(tmp_path, events, exception, msg_substrings):
+    """The weights directory is empty, so loading the networks first would raise another error."""
+    generator = GANSampleGenerator(weights=tmp_path)
 
     with pytest.raises(exception) as excinfo:
         generator.generate(events=events, seed=1)
@@ -538,16 +523,15 @@ def test_unusable_events_raise_error_on_generate(still_weights, events, exceptio
         assert msg_substring in msg
 
 
-def test_saccade_with_more_windows_than_candidates_raises_error(
-        make_located_events, steady_weights,
-):
+def test_saccade_with_more_windows_than_candidates_raises_error(make_located_events, tmp_path):
+    """The weights directory is empty, so loading the networks first would raise another error."""
     events = make_located_events(
         ('fixation', 0, 50, [0.0, 0.0]),
         ('fixation', 95, 50, [5.625, 0.0]),
     )
 
     with pytest.raises(ValueError) as excinfo:
-        GANSampleGenerator(weights=steady_weights, saccade_candidates=1).generate(
+        GANSampleGenerator(weights=tmp_path, saccade_candidates=1).generate(
             events=events, seed=1,
         )
 
