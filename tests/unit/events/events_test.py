@@ -1378,9 +1378,9 @@ def test_add_event_properties_joins_expected_columns(event_properties, join_on, 
 
     events.add_event_properties(event_properties, join_on=join_on)
 
-    assert events.frame.height == 2
-    for column, expected_values in expected_columns.items():
-        assert events.frame[column].to_list() == expected_values
+    assert_frame_equal(
+        events.frame.select(expected_columns.keys()), pl.DataFrame(expected_columns),
+    )
 
 
 @pytest.mark.parametrize(
