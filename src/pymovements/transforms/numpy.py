@@ -179,6 +179,9 @@ def pos2acc(
 ) -> np.ndarray:
     """Compute acceleration time series from 2-dimensional position time series.
 
+    Samples whose window reaches past either end of the series follow the padding ``mode``, and
+    the default ``interp`` evaluates the polynomial fit of the edge window there.
+
     Parameters
     ----------
     arr: list[float] | list[list[float]] | np.ndarray
@@ -267,6 +270,11 @@ def pos2vel(
 
     Methods 'smooth', 'neighbors' and 'preceding' are adapted from
         Engbert et al.: Microsaccade Toolbox 0.9.
+
+    Samples whose window reaches past either end of the series are never left empty: 'smooth'
+    uses the 'neighbors' difference for the second and the second to last sample and half the
+    'preceding' difference for the first and the last sample, 'neighbors' and 'preceding' set
+    them to zero, and 'savitzky_golay' evaluates the polynomial fit of the edge window there.
 
     Parameters
     ----------
