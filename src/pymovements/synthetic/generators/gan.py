@@ -73,8 +73,8 @@ NETWORKS = {'fixation': (100, 'fixation_model_text'), 'saccade': (30, 'saccade_m
 #: The length of the latent vector a network takes.
 LATENT_SIZE = 32
 
-# The code marked with the pragma <3.14 cover needs TensorFlow, which the tensorflow extra does
-# not install on Python 3.14 or newer, so only test runs on older versions reach it.
+# The code marked with the pragma tensorflow cover needs TensorFlow. Only the gan tox env installs
+# it, so the coverage of every other env leaves that code out (exclude_also in pyproject.toml).
 
 
 class _Trial(NamedTuple):
@@ -248,19 +248,20 @@ class GANSampleGenerator(SampleGenerator):
         # neither imports TensorFlow nor downloads the weights.
         samples = per_trial(rendered, plan, generator=self.name)
 
-        if self.networks is None or self._networks_weights != self.weights:  # pragma: <3.14 cover
+        loaded = self.networks is not None and self._networks_weights == self.weights
+        if not loaded:  # pragma: tensorflow cover
             self.networks = self._load_networks()
             self._networks_weights = self.weights
 
-        positions = [self._positions(trial, rng) for trial in trials]  # pragma: <3.14 cover
-        return Gaze(  # pragma: <3.14 cover
+        positions = [self._positions(trial, rng) for trial in trials]  # pragma: tensorflow cover
+        return Gaze(  # pragma: tensorflow cover
             samples=samples.with_columns(position=pl.Series(np.concatenate(positions).tolist())),
             trial_columns=events.trial_columns,
             time_column='time',
             time_unit='ms',
         )
 
-    def _provenance(  # pragma: <3.14 cover
+    def _provenance(  # pragma: tensorflow cover
             self,
             run: dict[str, Any],
             seed: int,
@@ -291,7 +292,7 @@ class GANSampleGenerator(SampleGenerator):
         check_durations(events, generator=self.name)
         return drop_zero_durations(events, generator=self.name)
 
-    def _load_networks(self) -> dict[str, Any]:  # pragma: <3.14 cover
+    def _load_networks(self) -> dict[str, Any]:  # pragma: tensorflow cover
         """Return the networks with the weights of their checkpoints."""
         tensorflow = _import_tensorflow(self.name)
         dirpath = self._checkpoint_directory()
@@ -302,7 +303,7 @@ class GANSampleGenerator(SampleGenerator):
             _assign_weights(tensorflow, networks[network], dirpath / checkpoint, self.name)
         return networks
 
-    def _checkpoint_directory(self) -> Path:  # pragma: <3.14 cover
+    def _checkpoint_directory(self) -> Path:  # pragma: tensorflow cover
         """Return the directory of the checkpoints, downloading the published ones if needed."""
         if self.weights is None:
             dirpath = (
@@ -398,7 +399,7 @@ class GANSampleGenerator(SampleGenerator):
 
         return _Trial(times, locations, fixation_samples.tolist(), saccade_samples.tolist())
 
-    def _positions(  # pragma: <3.14 cover
+    def _positions(  # pragma: tensorflow cover
             self,
             trial: _Trial,
             rng: np.random.Generator,
@@ -420,7 +421,7 @@ class GANSampleGenerator(SampleGenerator):
 
         return np.concatenate(parts)
 
-    def _velocities(  # pragma: <3.14 cover
+    def _velocities(  # pragma: tensorflow cover
             self,
             network: str,
             n_samples: int,
@@ -431,13 +432,13 @@ class GANSampleGenerator(SampleGenerator):
         latent = rng.standard_normal((math.ceil(n_samples / window), LATENT_SIZE))
         return self._windows(network, latent).reshape(-1, 2)[:n_samples]
 
-    def _windows(self, network: str, latent: np.ndarray) -> np.ndarray:  # pragma: <3.14 cover
+    def _windows(self, network: str, latent: np.ndarray) -> np.ndarray:  # pragma: tensorflow cover
         """Return the windows of velocities the network generates from the latent vectors."""
         networks = self.networks or {}
         windows = networks[network](latent.astype(np.float32), training=False).numpy()
         return windows.astype(float)
 
-    def _saccade(  # pragma: <3.14 cover
+    def _saccade(  # pragma: tensorflow cover
             self,
             n_samples: int,
             target: np.ndarray,
@@ -477,7 +478,7 @@ def _check_count(value: Any, name: str) -> int:
     return int(value)
 
 
-def _turned(path: np.ndarray, target: np.ndarray) -> np.ndarray:  # pragma: <3.14 cover
+def _turned(path: np.ndarray, target: np.ndarray) -> np.ndarray:  # pragma: tensorflow cover
     """Return the path from the origin turned so that its end points towards the target."""
     lengths = np.linalg.norm(path[-1]) * np.linalg.norm(target)
     if not lengths:
@@ -492,7 +493,7 @@ def _turned(path: np.ndarray, target: np.ndarray) -> np.ndarray:  # pragma: <3.1
     return min(turns, key=lambda turned: np.linalg.norm(turned[-1] - target))
 
 
-def _cache_directory() -> Path:  # pragma: <3.14 cover
+def _cache_directory() -> Path:  # pragma: tensorflow cover
     """Return the user's cache directory, as the XDG specification, Windows and macOS define it."""
     if os.environ.get('XDG_CACHE_HOME'):
         return Path(os.environ['XDG_CACHE_HOME'])
@@ -514,13 +515,13 @@ def _import_tensorflow(generator: str) -> Any:
             'or newer yet, so the generator needs Python 3.13 or older',
         )
 
-    try:  # pragma: <3.14 cover
+    try:  # pragma: tensorflow cover
         return import_optional_dependency('tensorflow', 'tensorflow')
-    except ImportError as error:  # pragma: <3.14 cover
+    except ImportError as error:  # pragma: tensorflow cover
         raise ImportError(f'{_prefix(generator)}{error}') from error
 
 
-def _build_network(tensorflow: Any, window: int) -> Any:  # pragma: <3.14 cover
+def _build_network(tensorflow: Any, window: int) -> Any:  # pragma: tensorflow cover
     """Return the generator network of SP-EyeGAN for windows of the given number of samples."""
     layers = tensorflow.keras.layers
     inputs = layers.Input(shape=(LATENT_SIZE,))
@@ -536,7 +537,7 @@ def _build_network(tensorflow: Any, window: int) -> Any:  # pragma: <3.14 cover
     return tensorflow.keras.Model(inputs, outputs)
 
 
-def _assign_weights(  # pragma: <3.14 cover
+def _assign_weights(  # pragma: tensorflow cover
         tensorflow: Any,
         network: Any,
         prefix: Path,

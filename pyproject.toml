@@ -131,6 +131,9 @@ source = [
 ]
 
 [tool.coverage.report]
+# Code marked with the pragma tensorflow cover needs TensorFlow, which only the gan tox env
+# installs. That env sets COVERAGE_EXCLUDE_TENSORFLOW to a pattern that matches nothing.
+exclude_also = ['${COVERAGE_EXCLUDE_TENSORFLOW-pragma: tensorflow cover}']
 skip_covered = true
 show_missing = true
 
