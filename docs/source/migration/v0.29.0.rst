@@ -264,9 +264,10 @@ Supplied offsets declare their convention
 =========================================
 
 ``offsets=`` stays as an alternative to ``durations=`` when constructing
-:py:class:`~pymovements.Events`, and an ``offset`` column in a frame stays allowed. Both now need
-``offsets_inclusive=``, because the constructor never guesses the convention. There are two
-readings:
+:py:class:`~pymovements.Events`, and an ``offset`` column in a frame stays allowed. Whenever
+offsets are supplied in one of these two ways, ``offsets_inclusive=`` has to be given as well,
+because the constructor never guesses the convention. Frames with only ``onset`` and ``duration``
+need no convention. There are two readings:
 
 .. list-table::
    :header-rows: 1
