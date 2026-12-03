@@ -118,7 +118,7 @@ class GeometricalSampleGenerator(SampleGenerator):
     >>> events = pm.Events(pl.DataFrame({
     ...     'name': ['fixation', 'fixation'],
     ...     'onset': [0, 300],
-    ...     'offset': [250, 560],
+    ...     'duration': [250, 260],
     ...     'location': [[0.0, 0.0], [10.0, 0.0]],
     ... }))
     >>> generator = pm.synthetic.GeometricalSampleGenerator(sampling_rate=1000)
