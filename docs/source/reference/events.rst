@@ -3,7 +3,8 @@
 Events
 ======
 
-All events have a starting time (onset) and an ending time (offset, inclusive).
+All events have a starting time (onset) and a duration. Where a producer supplies an ending time
+(offset), it is inclusive.
 
 
 .. currentmodule:: pymovements
