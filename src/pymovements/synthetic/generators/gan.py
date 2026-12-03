@@ -52,11 +52,20 @@ from pymovements.synthetic._utils import drop_zero_durations
 from pymovements.synthetic._utils import fixation_locations
 from pymovements.synthetic._utils import per_trial
 from pymovements.synthetic._utils import sample_times
+from pymovements.synthetic.generator import PROVENANCE_KEY
 from pymovements.synthetic.generator import SampleGenerator
 from pymovements.synthetic.registry import register_generator
 
 #: The commit of the SP-EyeGAN repository the published weights are downloaded from.
 SP_EYEGAN_COMMIT = 'd33ce0c1264a86a7dfd8eb641c85cd6fdbabd21b'
+
+#: The checkpoint files of the published weights at that commit, with an MD5 each.
+SP_EYEGAN_CHECKSUMS = {
+    'fixation_model_text.data-00000-of-00001': 'd03bd2cdf92d9817f141d2c11170195d',
+    'fixation_model_text.index': '2f734329eecd6b7eef4ecd3220e43f77',
+    'saccade_model_text.data-00000-of-00001': '76695ca0257c05f14ba3c4a1cb478765',
+    'saccade_model_text.index': '7d3a593f4e1a936800e89c1b3e45c3b4',
+}
 
 #: The samples one network output spans, per network, and the name of its checkpoint.
 NETWORKS = {'fixation': (100, 'fixation_model_text'), 'saccade': (30, 'saccade_model_text')}
@@ -101,8 +110,9 @@ class GANSampleGenerator(SampleGenerator):
     rejected, as it would go missing from the output. The networks were trained at 1000 Hz on the
     left eye, so that is the only rate, and they need the ``tensorflow`` extra. Without
     ``weights``, the published weights are downloaded on the first run to
-    ``~/.cache/pymovements/synthetic/sp-eyegan/<commit>`` and verified. A run is reproduced exactly
-    only on the same TensorFlow build and hardware.
+    ``~/.cache/pymovements/synthetic/sp-eyegan/<commit>`` and verified, and the provenance record
+    names their commit and checksums. A run is reproduced exactly only on the same TensorFlow build
+    and hardware.
 
     Attributes
     ----------
@@ -249,6 +259,19 @@ class GANSampleGenerator(SampleGenerator):
             time_unit='ms',
         )
 
+    def _provenance(  # pragma: <3.14 cover
+            self,
+            run: dict[str, Any],
+            seed: int,
+    ) -> dict[str, Any]:
+        """Return the provenance record, with the commit and checksums of published weights."""
+        record = super()._provenance(run, seed)
+        record[PROVENANCE_KEY]['published_weights'] = (
+            {'commit': SP_EYEGAN_COMMIT, 'md5': dict(SP_EYEGAN_CHECKSUMS)}
+            if self.weights is None else None
+        )
+        return record
+
     def _check_events(self, events: Events) -> Events:
         """Return the events to render, without those of zero duration, rejecting other types."""
         if not isinstance(events, Events):
@@ -285,13 +308,7 @@ class GANSampleGenerator(SampleGenerator):
                 Path.home() / '.cache' / 'pymovements' / 'synthetic' / 'sp-eyegan'
                 / SP_EYEGAN_COMMIT
             )
-            # The checkpoint files of the published weights, with an MD5 each.
-            for filename, md5 in (
-                ('fixation_model_text.data-00000-of-00001', 'd03bd2cdf92d9817f141d2c11170195d'),
-                ('fixation_model_text.index', '2f734329eecd6b7eef4ecd3220e43f77'),
-                ('saccade_model_text.data-00000-of-00001', '76695ca0257c05f14ba3c4a1cb478765'),
-                ('saccade_model_text.index', '7d3a593f4e1a936800e89c1b3e45c3b4'),
-            ):
+            for filename, md5 in SP_EYEGAN_CHECKSUMS.items():
                 WebSource(
                     url=(
                         f'https://raw.githubusercontent.com/aeye-lab/sp-eyegan/{SP_EYEGAN_COMMIT}/'

@@ -274,6 +274,23 @@ def test_published_weights_are_downloaded_once_and_move_like_a_fixation(
 
 @pytest.mark.network
 @pytest.mark.usefixtures('tensorflow', 'home')
+def test_provenance_records_the_published_weights(make_fixations):
+    """A replay on a version that downloads other weights can be told apart by the record."""
+    gaze = GANSampleGenerator().generate(events=make_fixations([100], [[0.0, 0.0]]), seed=1)
+
+    assert gaze.metadata['synthetic']['published_weights'] == {
+        'commit': 'd33ce0c1264a86a7dfd8eb641c85cd6fdbabd21b',
+        'md5': {
+            'fixation_model_text.data-00000-of-00001': 'd03bd2cdf92d9817f141d2c11170195d',
+            'fixation_model_text.index': '2f734329eecd6b7eef4ecd3220e43f77',
+            'saccade_model_text.data-00000-of-00001': '76695ca0257c05f14ba3c4a1cb478765',
+            'saccade_model_text.index': '7d3a593f4e1a936800e89c1b3e45c3b4',
+        },
+    }
+
+
+@pytest.mark.network
+@pytest.mark.usefixtures('tensorflow', 'home')
 def test_published_saccade_ends_within_the_tolerance_of_the_next_location(
         make_located_events, positions_of,
 ):
