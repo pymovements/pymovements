@@ -48,6 +48,7 @@ from pymovements.events import EventDetectionLibrary
 from pymovements.events import Events
 from pymovements.events._utils.selection import resolve_sampling_rate
 from pymovements.events.events import _carry_detected_entries
+from pymovements.events.events import _resolve_offset_convention
 from pymovements.gaze.experiment import Experiment
 from pymovements.gaze.quality import DataQualityReport
 from pymovements.gaze.quality import run_report
@@ -1623,7 +1624,10 @@ class Gaze:
         :py:attr:`~pymovements.Events.metadata` first, the experiment second. The same rate sets
         the tolerance of the sample selection. The column written by the ``offset`` measure
         gets its convention entry, ``metadata[<column>] = {'inclusive': ...}``, with the
-        ``inclusive`` value used.
+        ``inclusive`` value used. The ``duration`` measure reads the convention of the
+        ``offset`` column from its entry when the keyword arguments give no
+        ``offsets_inclusive``, so a bare ``'duration'`` recomputes the durations of a frame with
+        a declared ``offset`` column.
 
         A property whose column already exists overwrites it with a warning. For the ``offset``
         measure the entry is rewritten as well. With ``name``, only the matching events are
@@ -1648,8 +1652,10 @@ class Gaze:
             If an event measure is called without one of its required keyword arguments.
         ValueError
             If an event measure needs a sampling rate and neither the keyword arguments, the
-            events metadata nor the experiment give one, or if ``name`` restricts the ``offset``
-            measure to some events while the existing column carries another convention or none.
+            events metadata nor the experiment give one, if the ``duration`` measure finds no
+            ``offset`` column or no convention for it, if ``offsets_inclusive`` differs from the
+            ``offset`` entry, or if ``name`` restricts the ``offset`` measure to some events
+            while the existing column carries another convention or none.
         """
         if len(self.events) == 0:
             warn(
@@ -1660,7 +1666,7 @@ class Gaze:
         identifiers = self.trial_columns if self.trial_columns is not None else []
         sampling_rate = resolve_sampling_rate(self.events, self.experiment)
 
-        measures = measures_with_kwargs(event_properties)
+        measures = self._resolve_duration_conventions(measures_with_kwargs(event_properties))
         event_measures: list[str | tuple[str, dict[str, Any]]] = [
             measure for measure in measures if measure[0] in EVENT_MEASURES
         ]
@@ -1728,6 +1734,59 @@ class Gaze:
             )
             self._write_event_properties(results.select(sample_columns), mask)
         self.events.metadata.update(entries)
+
+    def _resolve_duration_conventions(
+            self,
+            measures: list[tuple[str, dict[str, Any]]],
+    ) -> list[tuple[str, dict[str, Any]]]:
+        """Return the measures with the convention of each ``duration`` measure resolved.
+
+        The measures apply in the given order, so a ``duration`` measure reads the ``offset``
+        column as an earlier ``offset`` measure in the same call leaves it, else as the frame
+        holds it. Its convention comes from ``offsets_inclusive`` when given, else from the
+        ``inclusive`` value of that earlier measure or from the ``offset`` entry of the events
+        metadata, as on the :py:class:`~pymovements.Events` constructor.
+
+        Parameters
+        ----------
+        measures: list[tuple[str, dict[str, Any]]]
+            The measures with their keyword arguments, in the order they apply.
+
+        Returns
+        -------
+        list[tuple[str, dict[str, Any]]]
+            The measures, with ``offsets_inclusive`` set on every ``duration`` measure.
+
+        Raises
+        ------
+        ValueError
+            If a ``duration`` measure finds no ``offset`` column, if neither the keyword nor the
+            entry declares its convention, or if the two differ.
+        """
+        columns = self.events.columns
+        metadata = self.events.metadata
+        resolved = []
+        for measure_name, measure_kwargs in measures:
+            if measure_name == 'offset' and 'inclusive' in measure_kwargs:
+                columns = ['offset']
+                metadata = {'offset': {'inclusive': measure_kwargs['inclusive']}}
+            elif measure_name == 'duration':
+                if 'offset' not in columns:
+                    raise ValueError(
+                        "the 'duration' measure derives the duration from the 'offset' column, "
+                        'which the events frame does not have.',
+                    )
+                inclusive, _ = _resolve_offset_convention(
+                    measure_kwargs.get('offsets_inclusive'), metadata=metadata, columns=columns,
+                )
+                if inclusive is None:
+                    raise ValueError(
+                        "the convention of the 'offset' column is undeclared. Pass "
+                        "offsets_inclusive or set metadata['offset'] = {'inclusive': ...}.",
+                    )
+                measure_kwargs = {**measure_kwargs, 'offsets_inclusive': inclusive}
+            resolved.append((measure_name, measure_kwargs))
+        return resolved
 
     def _write_event_properties(
             self,
