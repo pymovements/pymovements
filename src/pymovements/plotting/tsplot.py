@@ -32,6 +32,8 @@ from pymovements._utils.column_nesting import get_nested_columns
 from pymovements._utils.column_nesting import unnest_list_columns
 from pymovements._utils.time import duration_to_ms
 from pymovements._utils.time import event_times_to_ms
+from pymovements.events._utils.selection import resolve_sampling_rate
+from pymovements.events._utils.selection import selection_end
 from pymovements.plotting._matplotlib import prepare_figure
 
 if TYPE_CHECKING:
@@ -109,9 +111,11 @@ def tsplot(
     title: str | None
         Figure title. (default: None)
     show_events: bool
-        Whether to plot events as shaded areas. Event spans are colored by event name and
-        their labels are registered, so calling ``fig.legend()`` on the returned figure
-        shows one entry per event name. (default: False)
+        Whether to plot events as shaded areas. A span covers the samples of its event: it runs
+        from the onset to ``onset + duration``, ending half a sampling interval earlier when a
+        sampling rate is known, taken from the events metadata first and the experiment second.
+        Event spans are colored by event name and their labels are registered, so calling
+        ``fig.legend()`` on the returned figure shows one entry per event name. (default: False)
     gap_factor: float | None
         Tolerance for detecting temporal gaps as a multiple of the nominal sample step. A step
         larger than ``gap_factor`` times the nominal step counts as a gap. Must be at least 1.
@@ -239,16 +243,26 @@ def tsplot(
     ylims = _compute_ylims(arr, zero_centered_yaxis=zero_centered_yaxis)
 
     if show_events:
-        # Convert onset and duration to milliseconds so the shaded spans line up
-        # with the millisecond time axis. Each span covers [onset, onset + duration).
+        # Convert onset and duration to milliseconds so the shaded spans line up with the
+        # millisecond time axis. Each span covers the half-open sample selection of its event,
+        # which the selection helper bounds in microseconds.
         events = event_times_to_ms(gaze.events.frame)
         palette = plt.colormaps['tab10'].colors
         event_colors = {
             name: palette[i % len(palette)]
             for i, name in enumerate(sorted(events['name'].unique()))
         }
-        # An event without a duration covers no time.
-        event_rows = events.drop_nulls(['onset', 'duration']).rows(named=True)
+        sampling_rate = resolve_sampling_rate(gaze.events, gaze.experiment)
+        end = selection_end(
+            pl.col('onset') * 1000, pl.col('duration') * 1000, sampling_rate=sampling_rate,
+        ) / 1000
+        # An event without a duration covers no time, a duration of zero selects no samples,
+        # so its span has no extent.
+        event_rows = (
+            events.drop_nulls(['onset', 'duration'])
+            .with_columns(pl.max_horizontal(end, pl.col('onset')).alias('end'))
+            .rows(named=True)
+        )
     else:
         event_colors = {}
         event_rows = []
@@ -308,7 +322,7 @@ def tsplot(
             for event in event_rows:
                 event_name = event['name']
                 ax.axvspan(
-                    event['onset'], event['onset'] + event['duration'],
+                    event['onset'], event['end'],
                     alpha=0.5,
                     label=event_name if event_name in add_to_legend else None,
                     color=event_colors[event_name],
