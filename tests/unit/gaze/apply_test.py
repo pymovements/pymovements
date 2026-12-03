@@ -112,7 +112,7 @@ from pymovements.synthetic import step_function
                 position=np.zeros((2, 100)),
                 events=pm.Events(
                     name=['fixation', 'saccade', 'unclassified'],
-                    onsets=[0, 50, 40],
+                    onsets=[0, 50, 41],
                     offsets=[40, 100, 49],
                     offsets_inclusive=True,
                     sampling_rate=1000,
