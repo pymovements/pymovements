@@ -76,6 +76,39 @@ def duration(*, offsets_inclusive: bool, sampling_rate: float | None = None) -> 
     ------
     ValueError
         If ``offsets_inclusive`` is ``True`` and no ``sampling_rate`` is given.
+
+    Examples
+    --------
+    Two events on a 1 kHz grid whose offsets are the timestamps of their last samples. Under the
+    inclusive convention the duration is one sampling interval longer than the span from onset
+    to offset. Under the exclusive convention the offsets are read as the end of each event, so
+    the durations come out one interval short:
+
+    >>> import polars as pl
+    >>> from pymovements.measure.events import duration
+    >>> events = pl.DataFrame(
+    ...     {'onset': [0, 10_000], 'offset': [4_000, 12_000]},
+    ... ).cast(pl.Duration('us'))
+    >>> events.with_columns(duration(offsets_inclusive=True, sampling_rate=1000))
+    shape: (2, 3)
+    ┌──────────────┬──────────────┬──────────────┐
+    │ onset        ┆ offset       ┆ duration     │
+    │ ---          ┆ ---          ┆ ---          │
+    │ duration[μs] ┆ duration[μs] ┆ duration[μs] │
+    ╞══════════════╪══════════════╪══════════════╡
+    │ 0µs          ┆ 4ms          ┆ 5ms          │
+    │ 10ms         ┆ 12ms         ┆ 3ms          │
+    └──────────────┴──────────────┴──────────────┘
+    >>> events.with_columns(duration(offsets_inclusive=False))
+    shape: (2, 3)
+    ┌──────────────┬──────────────┬──────────────┐
+    │ onset        ┆ offset       ┆ duration     │
+    │ ---          ┆ ---          ┆ ---          │
+    │ duration[μs] ┆ duration[μs] ┆ duration[μs] │
+    ╞══════════════╪══════════════╪══════════════╡
+    │ 0µs          ┆ 4ms          ┆ 4ms          │
+    │ 10ms         ┆ 12ms         ┆ 2ms          │
+    └──────────────┴──────────────┴──────────────┘
     """
     result = pl.col('offset') - pl.col('onset')
     if offsets_inclusive:
@@ -119,6 +152,39 @@ def offset(*, inclusive: bool, sampling_rate: float | None = None) -> pl.Expr:
     ------
     ValueError
         If ``inclusive`` is ``True`` and no ``sampling_rate`` is given.
+
+    Examples
+    --------
+    A 5 ms event and an event of zero duration on a 1 kHz grid. The inclusive offset is the
+    timestamp of the last sample. An event of zero duration has no last sample, so its inclusive
+    offset is null. The exclusive offset is the end of the event, which for zero duration is the
+    onset:
+
+    >>> import polars as pl
+    >>> from pymovements.measure.events import offset
+    >>> events = pl.DataFrame(
+    ...     {'onset': [0, 10_000], 'duration': [5_000, 0]},
+    ... ).cast(pl.Duration('us'))
+    >>> events.with_columns(offset(inclusive=True, sampling_rate=1000))
+    shape: (2, 3)
+    ┌──────────────┬──────────────┬──────────────┐
+    │ onset        ┆ duration     ┆ offset       │
+    │ ---          ┆ ---          ┆ ---          │
+    │ duration[μs] ┆ duration[μs] ┆ duration[μs] │
+    ╞══════════════╪══════════════╪══════════════╡
+    │ 0µs          ┆ 5ms          ┆ 4ms          │
+    │ 10ms         ┆ 0µs          ┆ null         │
+    └──────────────┴──────────────┴──────────────┘
+    >>> events.with_columns(offset(inclusive=False))
+    shape: (2, 3)
+    ┌──────────────┬──────────────┬──────────────┐
+    │ onset        ┆ duration     ┆ offset       │
+    │ ---          ┆ ---          ┆ ---          │
+    │ duration[μs] ┆ duration[μs] ┆ duration[μs] │
+    ╞══════════════╪══════════════╪══════════════╡
+    │ 0µs          ┆ 5ms          ┆ 5ms          │
+    │ 10ms         ┆ 0µs          ┆ 10ms         │
+    └──────────────┴──────────────┴──────────────┘
     """
     end = pl.col('onset') + pl.col('duration')
     if not inclusive:
