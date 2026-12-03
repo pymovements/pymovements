@@ -1106,7 +1106,7 @@ class Gaze:
             self,
             resampling_rate: float,
             columns: str | list[str] = 'all',
-            fill_null_strategy: str = 'interpolate_linear',
+            fill_null_strategy: str | None = 'interpolate_linear',
     ) -> None:
         """Resample :py:attr:`~.Gaze.samples` to a new sampling rate by timestamps in time column.
 
@@ -1121,9 +1121,11 @@ class Gaze:
             The columns to apply the fill null strategy. Specify a single column name or a list of
             column names. If 'all' is specified, the fill null strategy is applied to all columns.
             (default: 'all')
-        fill_null_strategy: str
+        fill_null_strategy: str | None
             The strategy to fill null values of the resampled DataFrame. Supported strategies
-            are: 'forward', 'backward', 'interpolate_linear', 'interpolate_nearest'.
+            are: 'forward', 'backward', 'interpolate_linear', 'interpolate_nearest'. If None, no
+            values are filled: rows added by resampling and pre-existing missing samples stay
+            null.
             (default: 'interpolate_linear')
 
         Examples
@@ -3033,6 +3035,54 @@ class Gaze:
 
         return eye_components
 
+    @staticmethod
+    def _missing_position_hint(available_columns: list[str]) -> str:
+        """Build the recovery hint for a missing position column.
+
+        Parameters
+        ----------
+        available_columns: list[str]
+            Column names of the samples frame.
+
+        Returns
+        -------
+        str
+            Hint sentence to append to the missing column error message.
+        """
+        if 'pixel' in available_columns:
+            return ' Use pix2deg() to compute position from pixel coordinates.'
+        return (
+            ' No pixel column is available to compute position from.'
+            ' Specify position_columns or pixel_columns when creating the Gaze.'
+        )
+
+    @staticmethod
+    def _missing_velocity_hint(available_columns: list[str]) -> str:
+        """Build the recovery hint for a missing velocity column.
+
+        Parameters
+        ----------
+        available_columns: list[str]
+            Column names of the samples frame.
+
+        Returns
+        -------
+        str
+            Hint sentence to append to the missing column error message.
+        """
+        if 'position' in available_columns:
+            return ' Use pos2vel() to compute velocity from the position column.'
+        if 'pixel' in available_columns:
+            return (
+                ' Use pix2deg() and then pos2vel() to compute velocity'
+                ' from pixel coordinates.'
+            )
+        return (
+            ' No position or pixel column is available to compute velocity from.'
+            ' Specify velocity_columns, position_columns, or pixel_columns'
+            ' when creating the Gaze.'
+        )
+
     def _fill_event_detection_kwargs(
             self,
             method: Callable[..., Events],
@@ -3067,9 +3117,10 @@ class Gaze:
         # Automatically infer eye to use for event detection.
         if 'positions' in method_args:
             if 'position' not in samples.columns:
+                hint = self._missing_position_hint(samples.columns)
                 raise polars.exceptions.ColumnNotFoundError(
                     f'Column \'position\' not found.'
-                    f' Available columns are: {samples.columns}',
+                    f' Available columns are: {samples.columns}.{hint}',
                 )
 
             if eye_components is None:
@@ -3081,9 +3132,10 @@ class Gaze:
 
         if 'velocities' in method_args:
             if 'velocity' not in samples.columns:
+                hint = self._missing_velocity_hint(samples.columns)
                 raise polars.exceptions.ColumnNotFoundError(
                     f'Column \'velocity\' not found.'
-                    f' Available columns are: {samples.columns}',
+                    f' Available columns are: {samples.columns}.{hint}',
                 )
 
             if eye_components is None:
@@ -3097,7 +3149,7 @@ class Gaze:
             if 'pixel' not in samples.columns:
                 raise polars.exceptions.ColumnNotFoundError(
                     f'Column \'pixel\' not found.'
-                    f' Available columns are: {samples.columns}',
+                    f' Available columns are: {samples.columns}.',
                 )
 
             if eye_components is None:
@@ -3111,7 +3163,7 @@ class Gaze:
             if 'pupil' not in samples.columns:
                 raise polars.exceptions.ColumnNotFoundError(
                     f'Column \'pupil\' not found.'
-                    f' Available columns are: {samples.columns}',
+                    f' Available columns are: {samples.columns}.',
                 )
             pupil_series = samples.get_column('pupil')
             if isinstance(pupil_series.dtype, polars.List):
