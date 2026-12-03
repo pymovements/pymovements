@@ -1347,6 +1347,43 @@ def test_drop_event_properties_raises_exception(
 
 
 @pytest.mark.parametrize(
+    ('event_properties', 'join_on', 'expected_columns'),
+    [
+        pytest.param(
+            pl.DataFrame({'name': ['fixation', 'saccade'], 'peak_velocity': [1.0, 2.0]}),
+            'name',
+            {'peak_velocity': [1.0, 2.0]},
+            id='single_key',
+        ),
+        pytest.param(
+            pl.DataFrame({
+                'trial': [1, 2],
+                'name': ['fixation', 'fixation'],
+                'dispersion': [0.5, 1.5],
+            }),
+            ['trial', 'name'],
+            {'dispersion': [0.5, None]},
+            id='two_keys',
+        ),
+        pytest.param(
+            pl.DataFrame({'name': ['fixation'], 'amplitude': [3.0], 'dispersion': [0.5]}),
+            'name',
+            {'amplitude': [3.0, None], 'dispersion': [0.5, None]},
+            id='left_join_keeps_unmatched_events',
+        ),
+    ],
+)
+def test_add_event_properties_joins_expected_columns(event_properties, join_on, expected_columns):
+    events = Events(name=['fixation', 'saccade'], onsets=[0, 10], offsets=[5, 12], trials=[1, 1])
+
+    events.add_event_properties(event_properties, join_on=join_on)
+
+    assert_frame_equal(
+        events.frame.select(expected_columns.keys()), pl.DataFrame(expected_columns),
+    )
+
+
+@pytest.mark.parametrize(
     'locations, expected_x, expected_y',
     [
         pytest.param(
