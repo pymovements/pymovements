@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable
+from collections.abc import Sequence
 from typing import Any
 from warnings import warn
 
@@ -47,13 +48,13 @@ _END_IDX = '__pymovements_end_idx'
 
 
 def measures_with_kwargs(
-        measures: str | tuple[str, dict[str, Any]] | list[str | tuple[str, dict[str, Any]]],
+        measures: str | tuple[str, dict[str, Any]] | Sequence[str | tuple[str, dict[str, Any]]],
 ) -> list[tuple[str, dict[str, Any]]]:
     """Normalize a measure specification to a list of names with keyword arguments.
 
     Parameters
     ----------
-    measures: str | tuple[str, dict[str, Any]] | list[str | tuple[str, dict[str, Any]]]
+    measures: str | tuple[str, dict[str, Any]] | Sequence[str | tuple[str, dict[str, Any]]]
         A measure name, a tuple of a name and its keyword arguments, or a list of either.
 
     Returns
@@ -79,7 +80,7 @@ class EventProcessor:
 
     Parameters
     ----------
-    measures: str | tuple[str, dict[str, Any]] | list[str | tuple[str, dict[str, Any]]]
+    measures: str | tuple[str, dict[str, Any]] | Sequence[str | tuple[str, dict[str, Any]]]
         List of event measures, each a name or a tuple of a name and its keyword arguments.
     sampling_rate: float | None
         Sampling rate in Hz, passed to each measure that accepts ``sampling_rate`` and whose
@@ -94,8 +95,7 @@ class EventProcessor:
 
     def __init__(
             self,
-            measures: str | tuple[str, dict[str, Any]]
-            | list[str | tuple[str, dict[str, Any]]],
+            measures: str | tuple[str, dict[str, Any]] | Sequence[str | tuple[str, dict[str, Any]]],
             sampling_rate: float | None = None,
     ):
         measures_parsed = measures_with_kwargs(measures)
@@ -140,7 +140,7 @@ class EventSamplesProcessor:
 
     Parameters
     ----------
-    measures: str | tuple[str, dict[str, Any]] | list[str | tuple[str, dict[str, Any]]]
+    measures: str | tuple[str, dict[str, Any]] | Sequence[str | tuple[str, dict[str, Any]]]
         List of sample measures, each a name or a tuple of a name and its keyword arguments.
     sampling_rate: float | None
         Sampling rate in Hz, passed to each measure that accepts ``sampling_rate`` and whose
@@ -156,8 +156,7 @@ class EventSamplesProcessor:
 
     def __init__(
             self,
-            measures: str | tuple[str, dict[str, Any]]
-            | list[str | tuple[str, dict[str, Any]]],
+            measures: str | tuple[str, dict[str, Any]] | Sequence[str | tuple[str, dict[str, Any]]],
             sampling_rate: float | None = None,
     ):
         measures_parsed = measures_with_kwargs(measures)
@@ -462,8 +461,7 @@ def _assign_samples_by_range(
 
 
 def _check_measures(
-        measures: str | tuple[str, dict[str, Any]] | list[str]
-        | list[str | tuple[str, dict[str, Any]]],
+        measures: str | tuple[str, dict[str, Any]] | Sequence[str | tuple[str, dict[str, Any]]],
 ) -> None:
     """Validate event properties."""
     if isinstance(measures, str):
