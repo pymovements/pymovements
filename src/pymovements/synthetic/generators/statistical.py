@@ -146,7 +146,7 @@ class StatisticalSampleGenerator(SampleGenerator):
     >>> events = pm.Events(
     ...     name=['fixation', 'saccade', 'fixation'],
     ...     onsets=[0, 200, 240],
-    ...     offsets=[200, 240, 500],
+    ...     durations=[200, 40, 260],
     ... )
     >>> generator = pm.synthetic.StatisticalSampleGenerator(
     ...     sampling_rate=1000, saccade_peak_velocity=(300, 450),

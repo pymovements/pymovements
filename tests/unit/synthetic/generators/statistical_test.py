@@ -65,6 +65,7 @@ def _events(*segments):
         onsets=onsets,
         offsets=offsets,
         time_unit='ms',
+        offsets_inclusive=False,
     )
 
 
@@ -225,6 +226,7 @@ def test_event_of_zero_duration_does_not_depend_on_the_row_order():
             'offset': [400, 200, 200],
         }),
         time_unit='ms',
+        offsets_inclusive=False,
     )
     generator = StatisticalSampleGenerator(sampling_rate=1000.0, **WITHOUT_JITTER)
 
@@ -236,6 +238,7 @@ def test_event_of_zero_duration_does_not_depend_on_the_row_order():
 def test_samples_start_at_the_first_onset():
     events = Events(
         name=['fixation', 'saccade'], onsets=[500, 700], offsets=[700, 740], time_unit='ms',
+        offsets_inclusive=False,
     )
 
     gaze = StatisticalSampleGenerator(sampling_rate=1000.0).generate(events=events, seed=42)
@@ -249,6 +252,7 @@ def test_keeps_sub_millisecond_times():
     events = Events(
         name=['fixation', 'saccade'], onsets=[0.5, 250.25], offsets=[250.25, 300.75],
         time_unit='ms',
+        offsets_inclusive=False,
     )
 
     gaze = StatisticalSampleGenerator(sampling_rate=2000.0).generate(events=events, seed=42)
@@ -633,6 +637,7 @@ def test_noise_percentage_holds_across_short_trials():
         }),
         trial_columns='trial',
         time_unit='ms',
+        offsets_inclusive=False,
     )
     generator = StatisticalSampleGenerator(
         sampling_rate=1000.0,
@@ -680,6 +685,7 @@ def test_generates_each_trial_separately(trials, trial_columns):
             'offset': [250, 300, 200],
         }),
         trial_columns=trial_columns,
+        offsets_inclusive=False,
     )
 
     gaze = StatisticalSampleGenerator(sampling_rate=1000.0).generate(events=events, seed=42)
@@ -702,6 +708,7 @@ def test_orders_unsorted_events_within_each_trial():
         }),
         trial_columns='trial',
         time_unit='ms',
+        offsets_inclusive=False,
     )
     generator = StatisticalSampleGenerator(
         sampling_rate=1000.0, profile_sampling_rate=1000.0, **WITHOUT_JITTER,
@@ -723,6 +730,7 @@ def test_does_not_fill_the_time_between_trials():
     events = Events(
         name=['fixation'] * 2, onsets=[0, 5000], offsets=[250, 5300], trials=[1, 2],
         time_unit='ms',
+        offsets_inclusive=False,
     )
 
     gaze = StatisticalSampleGenerator(sampling_rate=1000.0).generate(events=events, seed=42)
@@ -1002,7 +1010,10 @@ def test_statistical_raises_error(hyperparameters, exception, msg_substrings):
     ('events', 'msg_substrings'),
     [
         pytest.param(
-            Events(name=['fixation'] * 2, onsets=[0, 300], offsets=[250, 560], time_unit='ms'),
+            Events(
+                name=['fixation'] * 2, onsets=[0, 300], offsets=[250, 560], time_unit='ms',
+                offsets_inclusive=False,
+            ),
             ('statistical', 'gap', '250.0', '300.0', 'bridge_gaps'),
             id='gap_between_events',
         ),
@@ -1010,12 +1021,16 @@ def test_statistical_raises_error(hyperparameters, exception, msg_substrings):
             Events(
                 name=['fixation', 'saccade'], onsets=[0.0, 250.75], offsets=[250.5, 300.0],
                 time_unit='ms',
+                offsets_inclusive=False,
             ),
             ('statistical', 'gap', '250.5 ms', '250.75 ms', 'saccade'),
             id='sub_millisecond_gap',
         ),
         pytest.param(
-            Events(name=['fixation'] * 2, onsets=[0, 200], offsets=[250, 500], time_unit='ms'),
+            Events(
+                name=['fixation'] * 2, onsets=[0, 200], offsets=[250, 500], time_unit='ms',
+                offsets_inclusive=False,
+            ),
             ('statistical', 'overlap'),
             id='overlapping_events',
         ),
@@ -1042,7 +1057,7 @@ def test_statistical_raises_error(hyperparameters, exception, msg_substrings):
             id='gap_is_read_from_the_duration',
         ),
         pytest.param(
-            Events(name=[], onsets=[], offsets=[], time_unit='ms'),
+            Events(name=[], onsets=[], offsets=[], time_unit='ms', offsets_inclusive=False),
             ('statistical', 'empty'),
             id='empty_events',
         ),
@@ -1061,6 +1076,7 @@ def test_statistical_raises_error(hyperparameters, exception, msg_substrings):
                 }),
                 trial_columns='trial',
                 time_unit='ms',
+                offsets_inclusive=False,
             ),
             ('statistical', "{'trial': 2}", 'duration of zero', 'drop the trial'),
             id='trial_of_only_events_of_zero_duration',
@@ -1095,6 +1111,7 @@ def test_statistical_raises_error(hyperparameters, exception, msg_substrings):
                 onsets=[0, 200, 200],
                 offsets=[200, 150, 400],
                 time_unit='ms',
+                offsets_inclusive=False,
             ),
             ('statistical', 'saccade', '200.0 ms', '-50.0 ms', 'negative', 'drop it'),
             id='event_of_negative_duration',
@@ -1106,6 +1123,7 @@ def test_statistical_raises_error(hyperparameters, exception, msg_substrings):
                 }),
                 trial_columns='time',
                 time_unit='ms',
+                offsets_inclusive=False,
             ),
             ('statistical', "['time']", 'generated', 'rename'),
             id='trial_column_named_time',
@@ -1117,6 +1135,7 @@ def test_statistical_raises_error(hyperparameters, exception, msg_substrings):
                 }),
                 trial_columns='velocity_norm',
                 time_unit='ms',
+                offsets_inclusive=False,
             ),
             ('statistical', "['velocity_norm']", 'generated', 'rename'),
             id='trial_column_named_velocity_norm',
@@ -1183,6 +1202,7 @@ def test_trial_column_named_like_a_gaze_column_raises_error(trial_column):
         pl.DataFrame({trial_column: [1], 'name': ['fixation'], 'onset': [0], 'offset': [200]}),
         trial_columns=trial_column,
         time_unit='ms',
+        offsets_inclusive=False,
     )
 
     with pytest.raises(ValueError) as excinfo:
