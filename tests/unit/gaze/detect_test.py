@@ -2183,6 +2183,32 @@ def test_gaze_detect_existing_exclusive_events_raise_naming_clear():
         gaze.detect(dummy_detect_inclusive_offsets)
 
 
+def test_gaze_detect_existing_inclusive_events_keep_the_entry():
+    gaze = _velocity_gaze(
+        experiment=pm.Experiment(sampling_rate=1000),
+        events=pm.Events(
+            name='fixation', onsets=[0], offsets=[10], offsets_inclusive=True, sampling_rate=1000,
+        ),
+    )
+
+    gaze.detect(dummy_detect_inclusive_offsets)
+
+    assert gaze.events.metadata == {'sampling_rate': 1000, 'offset': {'inclusive': True}}
+    assert gaze.events.frame.height == 2
+
+
+def test_gaze_detect_carries_the_declared_offset_entry_onto_events_without_offsets():
+    gaze = _velocity_gaze(
+        experiment=pm.Experiment(sampling_rate=1000),
+        events=pm.Events(name='fixation', onsets=[0], durations=[10], sampling_rate=1000),
+    )
+
+    gaze.detect(dummy_detect_inclusive_offsets)
+
+    assert gaze.events.metadata == {'sampling_rate': 1000, 'offset': {'inclusive': True}}
+    assert gaze.events.frame['offset'].is_null().to_list() == [True, False]
+
+
 @pytest.mark.parametrize(
     ('trial', 'trials'),
     [
