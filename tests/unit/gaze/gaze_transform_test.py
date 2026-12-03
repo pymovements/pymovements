@@ -1853,6 +1853,7 @@ def test_gaze_transform_error_with_missing_input_column_is_passed_on_unchanged(e
     )
 
     def failing_transform(*, column: str | None = None) -> pl.Expr:
+        del column  # only declared so that the transform names an input column
         return pl.col('pixel').str.to_uppercase()
 
     with pytest.raises(pl.exceptions.PolarsError) as excinfo:
