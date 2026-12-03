@@ -105,8 +105,8 @@ keep their previous order.
 
 .. _migration_0_29_time_columns:
 
-Time columns are polars Duration
-================================
+Time columns become Duration columns
+====================================
 
 Before v0.29.0, ``time`` in :py:class:`~pymovements.Gaze` and ``onset``, ``offset`` and
 ``duration`` in :py:class:`~pymovements.Events` were ``Float64`` columns holding milliseconds by
