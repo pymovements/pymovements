@@ -206,9 +206,11 @@ Detected and parsed frames no longer carry an ``offset`` column. The minimal sch
    # before v0.29.0: ['name', 'onset', 'offset', 'duration']
    # from v0.29.0:   ['onset', 'duration', 'name']
 
-Code that read ``events.frame['offset']`` from a detected or parsed frame takes the ``offset``
-event measure instead. ``inclusive=True`` reproduces the stored offsets of earlier versions, the
-timestamp of the last sample, and needs the sampling rate.
+Detected and parsed frames no longer hold an ``offset`` column. If your code reads
+``events.frame['offset']``, call :py:meth:`~pymovements.Gaze.compute_event_properties` with the
+``offset`` measure before that read, or add the column on the frame with
+:py:func:`~pymovements.measure.events.offset`. ``inclusive=True`` reproduces the stored offsets of
+earlier versions, the timestamp of the last sample, and needs the sampling rate.
 
 .. code-block:: python
 
