@@ -1683,10 +1683,12 @@ class Gaze:
             if sample_measures else None
         )
         event_columns = [
-            measure.meta.output_name() for measure in getattr(event_processor, 'measures', [])
+            measure.meta.output_name()
+            for measure in (event_processor.measures if event_processor is not None else [])
         ]
         sample_columns = [
-            measure.meta.output_name() for measure in getattr(sample_processor, 'measures', [])
+            measure.meta.output_name()
+            for measure in (sample_processor.measures if sample_processor is not None else [])
         ]
 
         # An offset column holds one convention, so the offset measure under name requires the
