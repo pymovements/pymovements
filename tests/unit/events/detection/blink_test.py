@@ -920,8 +920,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'minimum_gap': 5,
             },
             Events(
-                name='blink', onsets=[20], offsets=[342],
-                offsets_inclusive=True, sampling_rate=500,
+                name='blink', onsets=[20], durations=[324],
+                sampling_rate=500,
             ),
             id='gap_in_time_unit_absorbed_at_500hz',
         ),
@@ -940,8 +940,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'minimum_gap': 3,
             },
             Events(
-                name='blink', onsets=[20, 184], offsets=[178, 342],
-                offsets_inclusive=True, sampling_rate=500,
+                name='blink', onsets=[20, 184], durations=[160, 160],
+                sampling_rate=500,
             ),
             id='gap_in_time_unit_kept_at_500hz',
         ),
