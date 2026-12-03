@@ -19,8 +19,6 @@
 # SOFTWARE.
 """Provides functionality for generating synthetic eye gaze data."""
 from pymovements.synthetic.bridge_gaps import bridge_gaps
-from pymovements.synthetic.generate import generate_events
-from pymovements.synthetic.generate import generate_samples
 from pymovements.synthetic.generator import EventGenerator
 from pymovements.synthetic.generator import SampleGenerator
 from pymovements.synthetic.generators import GeometricalSampleGenerator
@@ -41,8 +39,6 @@ __all__ = [
     'GeometricalSampleGenerator',
     'StatisticalSampleGenerator',
     'register_generator',
-    'generate_events',
-    'generate_samples',
     'bridge_gaps',
     'step_function',
 ]
