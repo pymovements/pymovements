@@ -274,6 +274,12 @@ def test_undeclared_sampling_rate_raises_input_contract_error():
             ('sampling_rate_consistency', '500.0 Hz', '1000.0 Hz'),
             id='samples_at_another_rate',
         ),
+        pytest.param(
+            {'time': [0.0, 1.06, 2.12], 'x': [0.0, 1.0, 2.0], 'y': [0.0, 1.0, 2.0]},
+            {'position_columns': ['x', 'y']},
+            ('sampling_rate_consistency', '943.4 Hz', 'tolerance: 5%'),
+            id='median_interval_more_than_5_percent_off',
+        ),
     ],
 )
 def test_declared_generator_rejects_output_against_its_declaration(
@@ -312,6 +318,26 @@ def test_declared_generator_accepts_pixels_as_positions(
     gaze = PixelOutput(sampling_rate=1000.0).generate(events=contiguous_events, seed=42)
 
     assert gaze.samples['pixel'].to_list() == [[0.0, 0.0], [1.0, 1.0]]
+
+
+def test_declared_generator_accepts_slightly_irregular_times(
+        declared_sample_generator, contiguous_events,
+):
+    """The rate check compares the median interval, here 1.03 ms, so jitter within 5 % passes."""
+    class JitteredOutput(declared_sample_generator):
+        def _generate(self, *, rng, events):  # pylint: disable=unused-argument
+            return Gaze(
+                samples=pl.DataFrame({
+                    'time': [0.0, 1.04, 1.96, 3.0, 4.02], 'x': [0.0] * 5, 'y': [0.0] * 5,
+                }),
+                time_column='time',
+                time_unit='ms',
+                position_columns=['x', 'y'],
+            )
+
+    gaze = JitteredOutput(sampling_rate=1000.0).generate(events=contiguous_events, seed=42)
+
+    assert gaze.samples['position'].to_list() == [[0.0, 0.0]] * 5
 
 
 def test_undeclared_generator_returns_its_output_unchecked(noise_sample_generator):

@@ -216,7 +216,9 @@ def check_output(
     """Reject samples that break the generator's declaration, before they are returned.
 
     The times are checked with the checks of ``Gaze.validate``, so a generated recording meets
-    what is asked of a recorded one.
+    what is asked of a recorded one. Any result other than a pass fails here, a warning too, as
+    the generator sets its own times. The rate check warns only when the median interval is more
+    than 5 % off the experiment's rate, so jitter passes and samples at another rate fail.
 
     Parameters
     ----------
