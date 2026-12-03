@@ -274,7 +274,8 @@ def pos2vel(
     Samples whose window reaches past either end of the series are never left empty: 'smooth'
     uses the 'neighbors' difference for the second and the second to last sample and half the
     'preceding' difference for the first and the last sample, 'neighbors' and 'preceding' set
-    them to zero, and 'savitzky_golay' evaluates the polynomial fit of the edge window there.
+    them to zero, and 'savitzky_golay' follows the forwarded ``mode``, whose default ``interp``
+    evaluates the polynomial fit of the edge window there.
 
     Parameters
     ----------
