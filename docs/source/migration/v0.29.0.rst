@@ -16,7 +16,7 @@ closes with the deprecations outside the schema change.
 
    * - What changes
      - Where to look
-   * - Python 3.11, polars 2, numpy 2, the ``datasets`` and ``pandas`` extras
+   * - Python 3.11, polars 2, numpy 2, the ``rdata``, ``excel`` and ``pandas`` extras
      - :ref:`migration_0_29_requirements`
    * - ``time``, ``onset`` and ``duration`` are ``polars.Duration`` columns
      - :ref:`migration_0_29_time_columns`
@@ -63,23 +63,37 @@ Requirements and extras
      - 1.42.1 or newer
      - 2.0 or newer
    * - numpy
-     - 1.x
+     - 1.22.4 or newer
      - 2.0 or newer
-   * - matplotlib, pandas, pyarrow, scikit-learn, scipy
-     - earlier releases
-     - the first releases built against numpy 2
+   * - matplotlib
+     - 3.8.0 or newer
+     - 3.8.4 or newer
+   * - pandas
+     - 2.1.4 or newer
+     - 2.2.2 or newer
+   * - pyarrow
+     - 11.0.0 or newer
+     - 16.0.0 or newer
+   * - scikit-learn
+     - 1.2 or newer
+     - 1.4.2 or newer
+   * - scipy
+     - 1.8.0 or newer
+     - 1.13.0 or newer
 
-pyreadr, fastexcel and pandas are no longer installed with pymovements. The ``datasets`` extra
-holds pyreadr and fastexcel, which the four MECO datasets and ChineseReading need for their
-``.rda`` and ``.xlsx`` files. The ``pandas`` extra holds pandas, which only
+pyreadr, fastexcel and pandas are no longer installed with pymovements. The ``rdata`` extra holds
+pyreadr, which :ref:`MECOL1W1`, :ref:`MECOL1W2`, :ref:`MECOL2W1` and :ref:`MECOL2W2` need for
+their ``.rda`` files. The ``excel`` extra holds fastexcel, which :ref:`ChineseReading` needs for
+its ``.xlsx`` files. The ``pandas`` extra holds pandas, which only
 :py:func:`~pymovements.gaze.from_pandas` needs. Without the extra the call raises an
 ``ImportError`` that names the install command. ``import pymovements`` and every other feature work
-without them, and ``pymovements[all]`` includes both. The extras are listed in
+without them, and ``pymovements[all]`` includes all three. The extras are listed in
 :doc:`/user-guide/getting-started/installation`.
 
 .. code-block:: bash
 
-   pip install 'pymovements[datasets]'
+   pip install 'pymovements[rdata]'
+   pip install 'pymovements[excel]'
    pip install 'pymovements[pandas]'
 
 polars 2 orders the output of ``read_csv`` by its ``columns`` argument. A dataset definition that
