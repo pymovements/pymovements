@@ -1483,7 +1483,7 @@ def test_segmentation2events_requires_sampling_rate():
 
 
 def test_segmentation2events_rejects_non_positive_sampling_rate():
-    with pytest.raises(ValueError, match='sampling_rate must be positive'):
+    with pytest.raises(ValueError, match='sampling_rate must be a finite positive number'):
         segmentation2events(np.array([0, 1, 0]), name='blink', sampling_rate=0)
 
 

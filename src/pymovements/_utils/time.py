@@ -20,6 +20,9 @@
 """Provides helpers for handling time columns backed by ``polars.Duration``."""
 from __future__ import annotations
 
+import math
+from numbers import Real
+
 import numpy as np
 import polars as pl
 
@@ -255,11 +258,17 @@ def sampling_interval_ms(sampling_rate: float) -> float:
     Raises
     ------
     ValueError
-        If the sampling rate is not positive.
+        If the sampling rate is not a number, or not a finite positive one.
     """
-    if not sampling_rate > 0:
-        raise ValueError(f'sampling_rate must be positive, but is {sampling_rate}.')
-    return 1000 / sampling_rate
+    # bool is a Real, so True would pass as a sampling rate of 1 Hz.
+    if isinstance(sampling_rate, bool) or not isinstance(sampling_rate, Real):
+        raise ValueError(f'sampling_rate must be a number, but is {sampling_rate!r}.')
+    rate = float(sampling_rate)
+    if not math.isfinite(rate) or rate <= 0:
+        raise ValueError(
+            f'sampling_rate must be a finite positive number, but is {sampling_rate}.',
+        )
+    return 1000 / rate
 
 
 def sampling_interval_us(sampling_rate: float) -> int:
@@ -281,7 +290,7 @@ def sampling_interval_us(sampling_rate: float) -> int:
     Raises
     ------
     ValueError
-        If the sampling rate is not positive.
+        If the sampling rate is not a number, or not a finite positive one.
     """
     return round(sampling_interval_ms(sampling_rate) * 1000)
 

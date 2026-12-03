@@ -149,7 +149,7 @@ class TestEveryDetector:
     def test_raises_on_non_positive_sampling_rate(
             self, detector, build_kwargs, event_samples, sampling_rate,
     ):  # pylint: disable=unused-argument
-        with pytest.raises(ValueError, match='sampling_rate must be positive'):
+        with pytest.raises(ValueError, match='sampling_rate must be a finite positive number'):
             detector(**build_kwargs(np.arange(3)), sampling_rate=sampling_rate)
 
     def test_event_duration_reaches_one_nominal_interval_past_the_last_sample(
