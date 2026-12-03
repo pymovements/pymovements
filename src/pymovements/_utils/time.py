@@ -20,6 +20,8 @@
 """Provides helpers for handling time columns backed by ``polars.Duration``."""
 from __future__ import annotations
 
+from datetime import timedelta
+
 import numpy as np
 import polars as pl
 
@@ -284,6 +286,62 @@ def sampling_interval_us(sampling_rate: float) -> int:
         If the sampling rate is not positive.
     """
     return round(sampling_interval_ms(sampling_rate) * 1000)
+
+
+def duration_threshold_to_ms(
+        value: float | timedelta | np.timedelta64 | pl.Expr,
+        name: str,
+) -> float:
+    """Return a duration threshold in milliseconds.
+
+    Plain numbers are taken as milliseconds and returned unchanged. A
+    :py:class:`datetime.timedelta` or :py:class:`numpy.timedelta64` is converted by its physical
+    unit. A polars expression is evaluated and must yield a duration, as ``pl.duration(...)``
+    does.
+
+    Parameters
+    ----------
+    value: float | timedelta | np.timedelta64 | pl.Expr
+        The threshold as a number of milliseconds, a timedelta or a polars duration expression.
+    name: str
+        The parameter name, used in error messages.
+
+    Returns
+    -------
+    float
+        The threshold in milliseconds. Numbers are returned as given.
+
+    Raises
+    ------
+    TypeError
+        If ``value`` is neither a number, a timedelta nor a polars expression, or if the
+        expression does not evaluate to a duration.
+    ValueError
+        If ``value`` is a ``numpy.timedelta64`` not-a-time.
+    """
+    if isinstance(value, np.timedelta64):
+        if np.isnat(value):
+            raise ValueError(f'{name} must not be NaT')
+        return float(value / np.timedelta64(1, 'ms'))
+    # numpy registers timedelta64 as an integer type, so the number check comes after it.
+    if isinstance(value, (int, float)):
+        return value
+    if isinstance(value, (np.integer, np.floating)):
+        return value.item()
+    if isinstance(value, pl.Expr):
+        evaluated = pl.select(value).item()
+        if not isinstance(evaluated, timedelta):
+            raise TypeError(
+                f'{name} expression must evaluate to a duration but evaluates to '
+                f'{type(evaluated).__name__}: {evaluated}',
+            )
+        value = evaluated
+    if isinstance(value, timedelta):
+        return value / timedelta(milliseconds=1)
+    raise TypeError(
+        f'{name} must be a number, a timedelta or a polars duration expression but is of type '
+        f'{type(value).__name__}: {value}',
+    )
 
 
 def durations_to_ms(frame: pl.DataFrame) -> pl.DataFrame:

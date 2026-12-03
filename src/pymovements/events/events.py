@@ -25,6 +25,7 @@ import math
 import warnings
 from collections.abc import Sequence
 from copy import deepcopy
+from datetime import timedelta
 from numbers import Real
 from typing import Any
 from typing import Literal
@@ -40,6 +41,7 @@ from pymovements._utils.column_nesting import unnest_list_columns
 from pymovements._utils.html import repr_html
 from pymovements._utils.nulls import row_is_null
 from pymovements._utils.sources import merge_sources
+from pymovements._utils.time import duration_threshold_to_ms
 from pymovements._utils.time import normalize_duration_to_us
 from pymovements._utils.time import numeric_to_duration_us
 from pymovements._utils.time import sampling_interval_us
@@ -2406,7 +2408,7 @@ class Events:
     def merge_subsequent_close_events(
             self,
             name: str = 'fixation',
-            max_gap: int | float = 50,
+            max_gap: float | timedelta | np.timedelta64 | polars.Expr = 50,
             verbose: bool = False,
     ) -> None:
         """Merge subsequent events if they are separated by a gap smaller than a threshold.
@@ -2416,10 +2418,12 @@ class Events:
         name: str
             The name of the events to be merged. (default: 'fixation')
 
-        max_gap: int | float
-            The maximum gap (in ms) between subsequent fixation events to be merged. The gap
-            runs from the end of an event, its onset plus its duration, to the onset of the
-            next one, so adjacent events have a gap of 0. (default: 50)
+        max_gap: float | timedelta | np.timedelta64 | polars.Expr
+            The maximum gap between subsequent fixation events to be merged. A plain number is in
+            milliseconds. A :py:class:`datetime.timedelta`, a :py:class:`numpy.timedelta64` or a
+            polars duration expression such as ``pl.duration(milliseconds=50)`` is converted to
+            milliseconds. The gap runs from the end of an event, its onset plus its duration, to
+            the onset of the next one, so adjacent events have a gap of 0. (default: 50)
 
         verbose: bool
             If ``True``, print the number of events merged and the resulting number of events.
@@ -2452,6 +2456,7 @@ class Events:
         This combined all the smaller events into a single event with longer duration.
 
         """
+        max_gap = duration_threshold_to_ms(max_gap, 'max_gap')
         # Step 1: Filter events of the specified type and sort by onset
         events = self.frame.filter(polars.col('name') == name).sort('onset')
         # set aside other events to merge them back later

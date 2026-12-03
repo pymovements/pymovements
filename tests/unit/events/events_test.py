@@ -1851,3 +1851,27 @@ def test_events_drop_nulls_empty_subset_is_noop():
     )
     events.drop_nulls(subset=[])
     assert events.frame['onset'].dt.total_milliseconds().to_list() == [0, 1]
+
+
+@pytest.mark.parametrize(
+    'max_gap',
+    [
+        pytest.param(timedelta(milliseconds=10, microseconds=600), id='timedelta'),
+        pytest.param(np.timedelta64(10600, 'us'), id='timedelta64'),
+        pytest.param(pl.duration(milliseconds=10, microseconds=600), id='polars_duration'),
+    ],
+)
+def test_merge_subsequent_close_events_accepts_duration_max_gap(max_gap):
+    # The gap is 10.6 ms, exactly the threshold, so a wrong unit would leave the events apart.
+    events = Events(
+        pl.DataFrame({'name': ['fixation'] * 2, 'onset': [0.0, 20.6], 'duration': [10.0, 9.4]}),
+    )
+    expected = Events(
+        pl.DataFrame({'name': ['fixation'] * 2, 'onset': [0.0, 20.6], 'duration': [10.0, 9.4]}),
+    )
+    expected.merge_subsequent_close_events('fixation', max_gap=10.6)
+
+    events.merge_subsequent_close_events('fixation', max_gap=max_gap)
+
+    assert expected.frame.height == 1
+    assert_frame_equal(events.frame, expected.frame)

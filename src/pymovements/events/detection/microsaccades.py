@@ -21,11 +21,13 @@
 from __future__ import annotations
 
 from collections.abc import Sized
+from datetime import timedelta
 
 import numpy
 import polars
 
 from pymovements._utils import checks
+from pymovements._utils.time import duration_threshold_to_ms
 from pymovements._utils.time import normalize_timesteps
 from pymovements._utils.time import sampling_interval_ms
 from pymovements.events._utils.filters import filter_candidates_remove_nans
@@ -38,7 +40,7 @@ from pymovements.transforms.numpy import consecutive
 def microsaccades(
         velocities: list[list[float]] | list[tuple[float, float]] | numpy.ndarray | polars.Series,
         timesteps: list[int] | list[float] | numpy.ndarray | polars.Series | None = None,
-        minimum_duration: int = 6,
+        minimum_duration: float | timedelta | numpy.timedelta64 | polars.Expr = 6,
         threshold: numpy.ndarray | tuple[float, float] | str = 'engbert2015',
         threshold_factor: float = 6,
         minimum_threshold: float = 1e-10,
@@ -66,10 +68,12 @@ def microsaccades(
         Corresponding continuous 1D timestep time series. Fractional (float) timesteps are
         accepted. If None, the timesteps are built from ``sampling_rate`` as a grid in milliseconds
         starting at ``0``. (default: None)
-    minimum_duration: int
-        Minimum saccade duration. The duration is specified in the units used in ``timesteps``;
-        for a ``polars.Duration`` timesteps series the unit is milliseconds. If ``timesteps`` is
-        None, the unit is milliseconds. (default: 6)
+    minimum_duration: float | timedelta | numpy.timedelta64 | polars.Expr
+        Minimum saccade duration. A plain number is in the units used in ``timesteps``, which
+        are milliseconds for a ``polars.Duration`` timesteps series and for ``timesteps=None``.
+        A :py:class:`datetime.timedelta`, a :py:class:`numpy.timedelta64` or a polars duration
+        expression such as ``pl.duration(milliseconds=6)`` is converted to milliseconds.
+        (default: 6)
     threshold: numpy.ndarray | tuple[float, float] | str
         If tuple of floats then use this as explicit elliptic threshold. If str, then use
         a data-driven velocity threshold method. Refer to
@@ -235,6 +239,7 @@ def microsaccades(
     └──────────────┴──────────────┴──────────────┘
 
     """
+    minimum_duration = duration_threshold_to_ms(minimum_duration, 'minimum_duration')
     if isinstance(velocities, polars.Series):
         if not isinstance(velocities.dtype, polars.List):
             raise TypeError(f'velocities dtype must be List but is {velocities.dtype}')

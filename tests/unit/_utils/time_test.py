@@ -1,0 +1,81 @@
+# Copyright (c) 2022-2026 The pymovements Project Authors
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+"""Tests for the time helpers."""
+from __future__ import annotations
+
+from datetime import timedelta
+from numbers import Real
+
+import numpy as np
+import polars as pl
+import pytest
+
+from pymovements._utils.time import duration_threshold_to_ms
+
+
+@pytest.mark.parametrize(
+    ('value', 'expected'),
+    [
+        pytest.param(100, 100, id='int_passes_through'),
+        pytest.param(12.5, 12.5, id='float_passes_through'),
+        pytest.param(np.int64(100), 100, id='numpy_int_passes_through'),
+        pytest.param(timedelta(milliseconds=100), 100.0, id='timedelta_ms'),
+        pytest.param(timedelta(seconds=1, microseconds=500), 1000.5, id='timedelta_mixed'),
+        pytest.param(np.timedelta64(100, 'ms'), 100.0, id='timedelta64_ms'),
+        pytest.param(np.timedelta64(2500, 'us'), 2.5, id='timedelta64_us'),
+        pytest.param(np.timedelta64(1500, 'ns'), 0.0015, id='timedelta64_ns'),
+        pytest.param(np.timedelta64(2, 's'), 2000.0, id='timedelta64_s'),
+        pytest.param(pl.duration(milliseconds=100), 100.0, id='polars_duration_ms'),
+        pytest.param(pl.duration(seconds=1, microseconds=500), 1000.5, id='polars_duration_mixed'),
+    ],
+)
+def test_duration_threshold_to_ms_returns(value, expected):
+    result = duration_threshold_to_ms(value, 'threshold')
+
+    assert result == expected
+    assert isinstance(result, Real)
+
+
+@pytest.mark.parametrize(
+    ('value', 'exception', 'msg_substrings'),
+    [
+        pytest.param('100', TypeError, ('threshold', 'number', 'str'), id='str'),
+        pytest.param(None, TypeError, ('threshold', 'number', 'NoneType'), id='none'),
+        pytest.param([100], TypeError, ('threshold', 'number', 'list'), id='list'),
+        pytest.param(
+            pl.lit(100),
+            TypeError,
+            (
+                'threshold',
+                'duration',
+                'int',
+            ),
+            id='non_duration_expr',
+        ),
+        pytest.param(np.timedelta64('NaT', 'ms'), ValueError, ('threshold', 'NaT'), id='nat'),
+    ],
+)
+def test_duration_threshold_to_ms_raises(value, exception, msg_substrings):
+    with pytest.raises(exception) as excinfo:
+        duration_threshold_to_ms(value, 'threshold')
+
+    msg, = excinfo.value.args
+    for msg_substring in msg_substrings:
+        assert msg_substring in msg
