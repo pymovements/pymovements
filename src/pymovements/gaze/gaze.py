@@ -1648,16 +1648,15 @@ class Gaze:
         UnknownMeasure
             If ``event_properties`` includes an unknown measure. See :ref:`sample-measures` and
             :ref:`event-measures` for an overview of supported measures.
-        RuntimeError
-            If specified event name ``name`` is missing from ``events``.
         TypeError
             If an event measure is called without one of its required keyword arguments.
         ValueError
             If an event measure needs a sampling rate and neither the keyword arguments, the
             events metadata nor the experiment give one, if the ``duration`` measure finds no
             ``offset`` column or no convention for it, if ``offsets_inclusive`` differs from the
-            ``offset`` entry, or if ``name`` restricts the ``offset`` measure to some events
-            while the existing column carries another convention or none.
+            ``offset`` entry or from an earlier ``offset`` measure, if an ``offset`` entry is not a
+            dict with a bool ``inclusive`` value, or if ``name`` restricts the ``offset`` measure
+            to some events while the existing column carries another convention or none.
         """
         if len(self.events) == 0:
             warn(
