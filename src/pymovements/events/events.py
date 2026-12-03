@@ -42,6 +42,7 @@ from pymovements._utils.nulls import row_is_null
 from pymovements._utils.sources import merge_sources
 from pymovements._utils.time import normalize_duration_to_us
 from pymovements._utils.time import numeric_to_duration_us
+from pymovements._utils.time import sampling_interval_us
 from pymovements.events.correction import fixation_correction
 from pymovements.measure.reading import compute_reading_measures
 from pymovements.measure.reading import ReadingMeasures
@@ -76,39 +77,42 @@ def _resolve_offset_convention(
         *,
         metadata: dict[str, Any],
         columns: Sequence[str],
+        column: str = 'offset',
 ) -> tuple[bool | None, Literal['keyword', 'entry']]:
-    """Resolve the convention of ``offset`` from the keyword or the metadata entry.
+    """Resolve the convention of an offset column from the keyword or the metadata entry.
 
     Parameters
     ----------
     offsets_inclusive: bool | None
-        The ``offsets_inclusive`` keyword, compared against the ``offset`` entry.
+        The ``offsets_inclusive`` keyword, compared against the entry of the column.
     metadata: dict[str, Any]
-        The metadata holding the ``offset`` entry, if any.
+        The metadata holding the entry of the column, if any.
     columns: Sequence[str]
-        The columns of the events frame, to say whether ``offset`` is among them.
+        The columns of the events frame, to say whether the column is among them.
+    column: str
+        The name of the offset column, which keys its entry. (default: 'offset')
 
     Returns
     -------
     tuple[bool | None, Literal['keyword', 'entry']]
-        The convention and where it comes from: the keyword when given, else the ``offset``
-        entry, whose convention is ``None`` when the entry is absent.
+        The convention and where it comes from: the keyword when given, else the entry of the
+        column, whose convention is ``None`` when the entry is absent.
 
     Raises
     ------
     ValueError
-        If the ``offset`` entry is not a dict, if its ``inclusive`` value is neither a bool nor
-        ``None``, or if the keyword differs from the ``offset`` entry.
+        If the entry is not a dict, if its ``inclusive`` value is neither a bool nor ``None``,
+        or if the keyword differs from the entry.
     """
-    entry = metadata.get('offset')
+    entry = metadata.get(column)
     if entry is not None and not isinstance(entry, dict):
         raise ValueError(
-            f"the metadata entry metadata['offset'] must be a dict, but is {entry!r}.",
+            f"the metadata entry metadata['{column}'] must be a dict, but is {entry!r}.",
         )
     entry_inclusive = entry.get('inclusive') if entry is not None else None
     if entry_inclusive is not None and not isinstance(entry_inclusive, bool):
         raise ValueError(
-            "the metadata entry metadata['offset']['inclusive'] must be a bool, "
+            f"the metadata entry metadata['{column}']['inclusive'] must be a bool, "
             f'but is {entry_inclusive!r}.',
         )
     if (
@@ -116,12 +120,12 @@ def _resolve_offset_convention(
             and offsets_inclusive != entry_inclusive
     ):
         no_column_note = (
-            '' if 'offset' in columns
-            else ", and the events frame has no 'offset' column"
+            '' if column in columns
+            else f", and the events frame has no '{column}' column"
         )
         raise ValueError(
             f'offsets_inclusive={offsets_inclusive} differs from the metadata entry '
-            f"metadata['offset'] = {{'inclusive': {entry_inclusive}}}{no_column_note}. "
+            f"metadata['{column}'] = {{'inclusive': {entry_inclusive}}}{no_column_note}. "
             'Correct the entry or drop the keyword.',
         )
     if offsets_inclusive is not None:
@@ -1077,8 +1081,7 @@ class Events:
 
         sampling_interval = None
         if sampling_rate is not None:
-            # Rounded to microseconds like numeric time input, so residuals compare exactly.
-            sampling_interval = round(1_000_000 / sampling_rate)
+            sampling_interval = sampling_interval_us(sampling_rate)
 
         if not durations_supplied or durations_from_offsets:
             if offsets_inclusive and sampling_interval is None:

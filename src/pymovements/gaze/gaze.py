@@ -46,7 +46,9 @@ from pymovements._utils.time import durations_to_ms
 from pymovements._utils.time import time_column_to_duration_us
 from pymovements.events import EventDetectionLibrary
 from pymovements.events import Events
+from pymovements.events._utils.selection import resolve_sampling_rate
 from pymovements.events.events import _carry_detected_entries
+from pymovements.events.events import _resolve_offset_convention
 from pymovements.gaze.experiment import Experiment
 from pymovements.gaze.quality import DataQualityReport
 from pymovements.gaze.quality import run_report
@@ -59,7 +61,10 @@ from pymovements.gaze.validation import check_time_monotone
 from pymovements.gaze.validation import check_trial_columns_dtype
 from pymovements.gaze.validation import check_trial_columns_exist
 from pymovements.gaze.validation import CheckResult
+from pymovements.measure.events.measures import EVENT_MEASURES
+from pymovements.measure.events.processing import EventProcessor
 from pymovements.measure.events.processing import EventSamplesProcessor
+from pymovements.measure.events.processing import measures_with_kwargs
 from pymovements.measure.reading import ReadingMeasures
 from pymovements.measure.samples.library import SampleMeasureLibrary
 from pymovements.stimulus import TextStimulus
@@ -1101,7 +1106,7 @@ class Gaze:
             self,
             resampling_rate: float,
             columns: str | list[str] = 'all',
-            fill_null_strategy: str = 'interpolate_linear',
+            fill_null_strategy: str | None = 'interpolate_linear',
     ) -> None:
         """Resample :py:attr:`~.Gaze.samples` to a new sampling rate by timestamps in time column.
 
@@ -1116,9 +1121,11 @@ class Gaze:
             The columns to apply the fill null strategy. Specify a single column name or a list of
             column names. If 'all' is specified, the fill null strategy is applied to all columns.
             (default: 'all')
-        fill_null_strategy: str
+        fill_null_strategy: str | None
             The strategy to fill null values of the resampled DataFrame. Supported strategies
-            are: 'forward', 'backward', 'interpolate_linear', 'interpolate_nearest'.
+            are: 'forward', 'backward', 'interpolate_linear', 'interpolate_nearest'. If None, no
+            values are filled: rows added by resampling and pre-existing missing samples stay
+            null.
             (default: 'interpolate_linear')
 
         Examples
@@ -1603,12 +1610,36 @@ class Gaze:
         """Calculate event properties for given events.
 
         The calculated event properties are added as columns to
-        :py:attr:`~pymovements.Gaze.events`.
+        :py:attr:`~pymovements.Gaze.events`. Each property is an event measure
+        (:ref:`event-measures`), computed from the columns of the events frame, or a sample
+        measure (:ref:`sample-measures`), computed from the samples of each event. A name found
+        in both registries resolves to the event measure. The event measures run first, so a
+        recomputed ``duration`` is the one the sample measures select by.
+
+        A sample measure selects the samples in the half-open interval from the onset to
+        ``onset + duration``. With a sampling rate the interval ends half a sampling interval
+        early, so a sample that arrives slightly early stays out of the preceding event. Events
+        with a ``null`` or ``0`` duration keep their rows with null properties.
+
+        A measure that accepts ``sampling_rate`` receives the rate of the events when the
+        keyword arguments give none: the ``sampling_rate`` entry of
+        :py:attr:`~pymovements.Events.metadata` first, the experiment second. The same rate sets
+        the tolerance of the sample selection. The column written by the ``offset`` measure
+        gets its convention entry, ``metadata[<column>] = {'inclusive': ...}``, with the
+        ``inclusive`` value used. The ``duration`` measure reads the convention of the
+        ``offset`` column from its entry when the keyword arguments give no
+        ``offsets_inclusive``, so a bare ``'duration'`` recomputes the durations of a frame with
+        a declared ``offset`` column.
+
+        A property whose column already exists overwrites it with a warning. For the ``offset``
+        measure the entry is rewritten as well. With ``name``, only the matching events are
+        computed, and the other events keep their existing value, or get null in a new column.
 
         Parameters
         ----------
         event_properties: str | tuple[str, dict[str, Any]] | list[str | tuple[str, dict[str, Any]]]
-            The event properties to compute.
+            The event properties to compute, each a measure name or a tuple of a name and its
+            keyword arguments.
         name: str | None
             Process only events that match the name. (default: None)
 
@@ -1617,8 +1648,15 @@ class Gaze:
         UnknownMeasure
             If ``event_properties`` includes an unknown measure. See :ref:`sample-measures` and
             :ref:`event-measures` for an overview of supported measures.
-        RuntimeError
-            If specified event name ``name`` is missing from ``events``.
+        TypeError
+            If an event measure is called without one of its required keyword arguments.
+        ValueError
+            If an event measure needs a sampling rate and neither the keyword arguments, the
+            events metadata nor the experiment give one, if the ``duration`` measure finds no
+            ``offset`` column or no convention for it, if ``offsets_inclusive`` differs from the
+            ``offset`` entry or from an earlier ``offset`` measure, if an ``offset`` entry is not a
+            dict with a bool ``inclusive`` value, or if ``name`` restricts the ``offset`` measure
+            to some events while the existing column carries another convention or none.
         """
         if len(self.events) == 0:
             warn(
@@ -1627,23 +1665,180 @@ class Gaze:
             )
 
         identifiers = self.trial_columns if self.trial_columns is not None else []
+        sampling_rate = resolve_sampling_rate(self.events, self.experiment)
 
-        processor = EventSamplesProcessor(event_properties)
-        results = processor.process(
-            self.events.frame, self.samples, identifiers=identifiers, name=name,
+        measures = self._resolve_duration_conventions(measures_with_kwargs(event_properties))
+        event_measures = [measure for measure in measures if measure[0] in EVENT_MEASURES]
+        sample_measures = [measure for measure in measures if measure[0] not in EVENT_MEASURES]
+        # Building the processors checks every measure before any column is written.
+        event_processor = (
+            EventProcessor(event_measures, sampling_rate=sampling_rate) if event_measures else None
         )
+        sample_processor = (
+            EventSamplesProcessor(sample_measures, sampling_rate=sampling_rate)
+            if sample_measures else None
+        )
+        event_columns = [
+            measure.meta.output_name()
+            for measure in (event_processor.measures if event_processor is not None else [])
+        ]
+        sample_columns = [
+            measure.meta.output_name()
+            for measure in (sample_processor.measures if sample_processor is not None else [])
+        ]
 
-        join_on = identifiers + ['name', 'onset', 'offset']
-        column_intersection = set(self.events.columns) & set(results.columns)
-        overwrite_columns = list(column_intersection - set(join_on))
+        # An offset column holds one convention, so the offset measure under name requires the
+        # existing column to be declared with the requested one.
+        entries = {}
+        for (measure_name, measure_kwargs), column in zip(event_measures, event_columns):
+            if measure_name != 'offset':
+                continue
+            if name is not None and column in self.events.columns:
+                declared, _ = _resolve_offset_convention(
+                    None, metadata=self.events.metadata, columns=self.events.columns,
+                    column=column,
+                )
+                if declared != measure_kwargs['inclusive']:
+                    existing = (
+                        f"metadata['{column}'] = {{'inclusive': {declared}}}"
+                        if declared is not None
+                        else f"the existing '{column}' column is undeclared"
+                    )
+                    raise ValueError(
+                        f"{existing}, but inclusive={measure_kwargs['inclusive']!r} is "
+                        f'requested for the {name!r} events only, which would mix '
+                        f"conventions in one column. Drop name to recompute '{column}' for "
+                        'every event.',
+                    )
+            entries[column] = {'inclusive': measure_kwargs['inclusive']}
+
+        overwrite_columns = [
+            column for column in (*event_columns, *sample_columns)
+            if column in self.events.columns
+        ]
         if overwrite_columns:
             warn(
                 'The following columns already exist in event and will be overwritten: '
                 f'{overwrite_columns}',
             )
-            self.events.drop(overwrite_columns)
-        if results.height:
-            self.events.add_event_properties(results, join_on=join_on)
+
+        mask = polars.col('name').str.contains(f'^{name}$') if name is not None else None
+        # The event measures are written first, so a recomputed duration is the one the sample
+        # measures select by. Their convention entries land with their columns.
+        if event_processor is not None:
+            selected = self.events.frame if mask is None else self.events.frame.filter(mask)
+            self._write_event_properties(event_processor.process(selected), mask)
+            self.events.metadata.update(entries)
+        if sample_processor is not None:
+            results = sample_processor.process(
+                self.events.frame, self.samples, identifiers=identifiers, name=name,
+            )
+            self._write_event_properties(results.select(sample_columns), mask)
+
+    def _resolve_duration_conventions(
+            self,
+            measures: list[tuple[str, dict[str, Any]]],
+    ) -> list[tuple[str, dict[str, Any]]]:
+        """Return the measures with the convention of each ``duration`` measure resolved.
+
+        The measures apply in the given order, so a ``duration`` measure reads the ``offset``
+        column as an earlier ``offset`` measure in the same call leaves it, else as the frame
+        holds it. Its convention comes from ``offsets_inclusive`` when given, else from the
+        ``inclusive`` value of that earlier measure or from the ``offset`` entry of the events
+        metadata, as on the :py:class:`~pymovements.Events` constructor.
+
+        Parameters
+        ----------
+        measures: list[tuple[str, dict[str, Any]]]
+            The measures with their keyword arguments, in the order they apply.
+
+        Returns
+        -------
+        list[tuple[str, dict[str, Any]]]
+            The measures, with ``offsets_inclusive`` set on every ``duration`` measure.
+
+        Raises
+        ------
+        ValueError
+            If a ``duration`` measure finds no ``offset`` column, if neither the keyword, an
+            earlier ``offset`` measure nor the entry declares its convention, or if the keyword
+            differs from the earlier measure or from the entry.
+        """
+        columns = self.events.columns
+        earlier_inclusive: bool | None = None
+        resolved = []
+        for measure_name, measure_kwargs in measures:
+            if measure_name == 'offset' and 'inclusive' in measure_kwargs:
+                columns = ['offset']
+                earlier_inclusive = measure_kwargs['inclusive']
+            elif measure_name == 'duration':
+                if 'offset' not in columns:
+                    raise ValueError(
+                        "the 'duration' measure derives the duration from the 'offset' column, "
+                        'which the events frame does not have.',
+                    )
+                inclusive = measure_kwargs.get('offsets_inclusive')
+                if earlier_inclusive is not None:
+                    if inclusive is not None and inclusive != earlier_inclusive:
+                        raise ValueError(
+                            f'offsets_inclusive={inclusive} differs from '
+                            f'inclusive={earlier_inclusive} of the offset measure earlier in '
+                            'this call. Match the two or drop the keyword.',
+                        )
+                    inclusive = earlier_inclusive
+                else:
+                    inclusive, _ = _resolve_offset_convention(
+                        inclusive, metadata=self.events.metadata, columns=columns,
+                    )
+                if inclusive is None:
+                    raise ValueError(
+                        "the convention of the 'offset' column is undeclared. Pass "
+                        "offsets_inclusive or set metadata['offset'] = {'inclusive': ...}.",
+                    )
+                measure_kwargs = {**measure_kwargs, 'offsets_inclusive': inclusive}
+            resolved.append((measure_name, measure_kwargs))
+        return resolved
+
+    def _write_event_properties(
+            self,
+            results: polars.DataFrame,
+            mask: polars.Expr | None,
+    ) -> None:
+        """Write the columns of ``results`` into the events frame, row by row.
+
+        ``results`` holds one row per event that ``mask`` selects, in the order of the events
+        frame. Rows outside the mask keep their existing value, or get null in a new column.
+
+        Parameters
+        ----------
+        results: polars.DataFrame
+            The computed columns, one row per selected event.
+        mask: polars.Expr | None
+            The expression selecting the events, or ``None`` for every event.
+        """
+        frame = self.events.frame
+        if mask is None:
+            self.events.frame = frame.with_columns(results.get_columns())
+            return
+
+        row = '__pymovements_row'
+        new = {column: f'__pymovements_new_{column}' for column in results.columns}
+        added_columns = [column for column in new if column not in frame.columns]
+        indexed = frame.with_row_index(row)
+        results = results.rename(new).with_columns(indexed.filter(mask)[row])
+        self.events.frame = (
+            indexed
+            .join(results, on=row, how='left')
+            .sort(row)
+            .with_columns(
+                polars.when(mask)
+                .then(polars.col(new_column))
+                .otherwise(polars.col(column) if column in frame.columns else None)
+                .alias(column)
+                for column, new_column in new.items()
+            )
+            .select(*frame.columns, *added_columns)
+        )
 
     def measure_samples(
             self,
@@ -2849,6 +3044,54 @@ class Gaze:
 
         return eye_components
 
+    @staticmethod
+    def _missing_position_hint(available_columns: list[str]) -> str:
+        """Build the recovery hint for a missing position column.
+
+        Parameters
+        ----------
+        available_columns: list[str]
+            Column names of the samples frame.
+
+        Returns
+        -------
+        str
+            Hint sentence to append to the missing column error message.
+        """
+        if 'pixel' in available_columns:
+            return ' Use pix2deg() to compute position from pixel coordinates.'
+        return (
+            ' No pixel column is available to compute position from.'
+            ' Specify position_columns or pixel_columns when creating the Gaze.'
+        )
+
+    @staticmethod
+    def _missing_velocity_hint(available_columns: list[str]) -> str:
+        """Build the recovery hint for a missing velocity column.
+
+        Parameters
+        ----------
+        available_columns: list[str]
+            Column names of the samples frame.
+
+        Returns
+        -------
+        str
+            Hint sentence to append to the missing column error message.
+        """
+        if 'position' in available_columns:
+            return ' Use pos2vel() to compute velocity from the position column.'
+        if 'pixel' in available_columns:
+            return (
+                ' Use pix2deg() and then pos2vel() to compute velocity'
+                ' from pixel coordinates.'
+            )
+        return (
+            ' No position or pixel column is available to compute velocity from.'
+            ' Specify velocity_columns, position_columns, or pixel_columns'
+            ' when creating the Gaze.'
+        )
+
     def _fill_event_detection_kwargs(
             self,
             method: Callable[..., Events],
@@ -2883,9 +3126,10 @@ class Gaze:
         # Automatically infer eye to use for event detection.
         if 'positions' in method_args:
             if 'position' not in samples.columns:
+                hint = self._missing_position_hint(samples.columns)
                 raise polars.exceptions.ColumnNotFoundError(
                     f'Column \'position\' not found.'
-                    f' Available columns are: {samples.columns}',
+                    f' Available columns are: {samples.columns}.{hint}',
                 )
 
             if eye_components is None:
@@ -2897,9 +3141,10 @@ class Gaze:
 
         if 'velocities' in method_args:
             if 'velocity' not in samples.columns:
+                hint = self._missing_velocity_hint(samples.columns)
                 raise polars.exceptions.ColumnNotFoundError(
                     f'Column \'velocity\' not found.'
-                    f' Available columns are: {samples.columns}',
+                    f' Available columns are: {samples.columns}.{hint}',
                 )
 
             if eye_components is None:
@@ -2913,7 +3158,7 @@ class Gaze:
             if 'pixel' not in samples.columns:
                 raise polars.exceptions.ColumnNotFoundError(
                     f'Column \'pixel\' not found.'
-                    f' Available columns are: {samples.columns}',
+                    f' Available columns are: {samples.columns}.',
                 )
 
             if eye_components is None:
@@ -2927,7 +3172,7 @@ class Gaze:
             if 'pupil' not in samples.columns:
                 raise polars.exceptions.ColumnNotFoundError(
                     f'Column \'pupil\' not found.'
-                    f' Available columns are: {samples.columns}',
+                    f' Available columns are: {samples.columns}.',
                 )
             pupil_series = samples.get_column('pupil')
             if isinstance(pupil_series.dtype, polars.List):
