@@ -481,8 +481,10 @@ them, and both take a column name or a polars expression.
    # from v0.29.0, the defaults already name the schema columns
    gaze.measure_events_ratio('fixation')
 
-The ratio functions no longer add one interval to the event durations, since the durations
-already cover every sample.
+With ``duration`` the ratio functions no longer add one interval to the event durations, since
+the durations already cover every sample. The deprecated ``offset_column`` still reads an inclusive
+offset and adds the interval as before, so a call that keeps it yields the same ratios as earlier
+versions.
 
 
 .. _migration_0_29_other_deprecations:
