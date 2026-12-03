@@ -470,7 +470,7 @@ def from_asc(
     events: bool
         Flag indicating if events should be parsed from the asc file. The duration of each event
         is the one reported in the file, and the sampling rate of the recording is written to the
-        events metadata. (default: False)
+        events metadata when the file or ``experiment`` gives one. (default: False)
     parse_offset: bool
         If ``True``, the end timestamps of the parsed events are kept as an ``offset`` column.
         An end timestamp is the last sample of an event, so the column is declared inclusive and
