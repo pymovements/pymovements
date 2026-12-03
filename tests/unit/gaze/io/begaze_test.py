@@ -339,6 +339,17 @@ def test_from_begaze_events_without_sampling_rate_raise(make_text_file):
         from_begaze(filepath)
 
 
+def test_from_begaze_without_events_and_sampling_rate_keeps_events_empty(make_text_file):
+    body = BEGAZE_EVENTS.replace('## Sample Rate:\t500\n', '').replace('\tInfo', '')
+    body = body.replace('\tFixation', '').replace('\tSaccade', '')
+    filepath = make_text_file('begaze_samples.txt', header='', body=body, encoding='ascii')
+
+    gaze = from_begaze(filepath)
+
+    assert gaze.events.frame.height == 0
+    assert 'sampling_rate' not in gaze.events.metadata
+
+
 def test_from_begaze_events_with_non_numeric_sampling_rate_raise(make_text_file):
     body = BEGAZE_EVENTS.replace('## Sample Rate:\t500\n', '## Sample Rate:\tn/a\n')
     filepath = make_text_file('begaze_events.txt', header='', body=body, encoding='ascii')
