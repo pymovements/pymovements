@@ -18,11 +18,13 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 """Test the resample transformation function."""
+import numpy as np
 import polars as pl
 import pytest
 from polars.testing import assert_frame_equal
 
 from pymovements.transforms import resample
+from pymovements.transforms.resample import _nearest_by_time
 
 
 @pytest.mark.parametrize(
@@ -915,3 +917,84 @@ def test_resample_raises_error(kwargs, exception, msg_substrings):
     msg, = excinfo.value.args
     for msg_substring in msg_substrings:
         assert msg_substring.lower() in msg.lower()
+
+
+@pytest.mark.parametrize('rate', [1000, 2000, 4000])
+@pytest.mark.parametrize(
+    'strategy',
+    ['forward', 'backward', 'interpolate_linear', 'interpolate_nearest'],
+)
+def test_off_grid_samples_contribute_to_resampling(rate, strategy):
+    """An off-grid impulse contributes to each strategy on multiple grids."""
+    times = np.array([0., 1.1, 2.])
+    x = np.array([0., 100., 0.])
+    grid = np.linspace(0., 2., 2 * rate // 1000 + 1)
+    df = pl.DataFrame({'time': times, 'x': x, 'other': ['start', 'off-grid', 'end']})
+
+    if strategy == 'forward':
+        expected = x[np.searchsorted(times, grid, side='right') - 1]
+    elif strategy == 'backward':
+        expected = x[np.searchsorted(times, grid)]
+    elif strategy == 'interpolate_nearest':
+        expected = x[2 - np.abs(times[::-1] - grid[:, None]).argmin(axis=1)]
+    else:
+        expected = np.interp(grid, times, x)
+
+    result = resample(df, resampling_rate=rate, fill_null_strategy=strategy, columns='x')
+    assert result['time'].to_list() == pytest.approx(grid)
+    assert result['x'].to_list() == pytest.approx(expected)
+    assert result['other'].to_list() == ['start', *([None] * (len(grid) - 2)), 'end']
+
+
+@pytest.mark.parametrize(
+    'strategy',
+    ['forward', 'backward', 'interpolate_linear', 'interpolate_nearest'],
+)
+def test_off_grid_duration_preserves_original_numeric_nulls(strategy):
+    """Only added rows are filled; existing nulls in nested numeric columns stay null."""
+    df = pl.DataFrame({
+        'time': pl.Series([0, 550, 1000, 2000], dtype=pl.Duration('us')),
+        'pixel': [[0., 0.], [100., 100.], [None, 50.], [0., 0.]],
+    })
+    result = resample(
+        df, resampling_rate=2000, fill_null_strategy=strategy, n_components=2,
+    )
+    assert result['time'].dt.total_microseconds().to_list() == [0, 500, 1000, 1500, 2000]
+    assert result['pixel'].list.get(0)[2] is None
+    assert result['pixel'].list.get(1)[2] == 50.
+
+
+def test_off_grid_nearest_tie_uses_later_observation():
+    """Use elapsed distance, preserving the established nearest tie rule."""
+    df = pl.DataFrame({'time': [0., 0.25, 0.75, 1.], 'x': [0., 5., 9., 0.]})
+
+    result = resample(df, resampling_rate=2000, fill_null_strategy='interpolate_nearest')
+
+    assert result['x'].to_list() == [0., 9., 0.]
+
+
+def test_off_grid_no_filling_keeps_only_exact_values():
+    """Without a fill strategy, off-grid observations are not carried over."""
+    df = pl.DataFrame({'time': [0., 1.1, 2.], 'x': [0., 100., 0.]})
+
+    result = resample(df, resampling_rate=2000, fill_null_strategy=None)
+
+    assert result['x'].to_list() == [0., None, None, None, 0.]
+
+
+def test_off_grid_final_observation_does_not_extend_grid():
+    """A final off-grid observation anchors interpolation but adds no output row."""
+    df = pl.DataFrame({'time': [10_300, 11_400], 'x': [0., 100.]})
+    df = df.with_columns(pl.col('time').cast(pl.Duration('us')))
+
+    result = resample(df, resampling_rate=1000)
+
+    assert result['time'].dt.total_microseconds().to_list() == [10_300, 11_300]
+    assert result['x'].to_list() == pytest.approx([0., 100 / 1.1])
+
+
+def test_nearest_by_time_without_observations():
+    """A typed series without any observations remains null."""
+    series = pl.Series('x', [None, None], dtype=pl.Float64)
+
+    assert _nearest_by_time(series, np.array([0, 500])).to_list() == [None, None]
