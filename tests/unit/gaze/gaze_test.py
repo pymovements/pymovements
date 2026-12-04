@@ -1626,7 +1626,7 @@ def test_gaze_split_without_event_columns_returns_sample_groups():
         trial_columns='block',
     )
 
-    with pytest.warns(UserWarning, match="No events can be assigned to the sample groups"):
+    with pytest.warns(UserWarning, match='No events can be assigned to the sample groups'):
         splits = gaze.split(by='block')
 
     assert [split.samples['block'].to_list() for split in splits] == [[1], [2]]
