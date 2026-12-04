@@ -26,7 +26,6 @@ between follows the mapping step in section 3.7 of :cite:p:`FuhlKasneci2018`.
 """
 from __future__ import annotations
 
-import dataclasses
 import importlib
 import math
 import numbers
@@ -58,8 +57,7 @@ LOCATION_COLUMN = 'location'
 
 
 @register_generator
-@dataclasses.dataclass
-class GeometricalSampleGenerator(SampleGenerator):
+class GeometricalSampleGenerator(SampleGenerator, kw_only=False):
     """Generates gaze positions that hold each fixation's location and move between them.
 
     Conditioned on fixations with a ``location``, every sample inside a fixation takes its
