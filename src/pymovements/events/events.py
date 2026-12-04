@@ -1949,6 +1949,7 @@ class Events:
             algorithm_kwargs: dict[str, Any] | None = None,
             fixation_name: str = 'fixation',
             character_level: bool = False,
+            exclude: polars.Series | polars.Expr | None = None,
             inplace: bool = True,
     ) -> Events | None:
         """Correct vertical drift of fixation locations.
@@ -1995,6 +1996,17 @@ class Events:
             Set to True when the stimulus AOIs are finer than words, e.g. one row per
             character. The AOIs are then aggregated to one location per word via the
             stimulus' ``word_column``, which must be configured. (default: False)
+        exclude: polars.Series | polars.Expr | None
+            Boolean series aligned with :py:attr:`~pymovements.Events.frame` or
+            expression evaluated against it, selecting fixation rows to exclude from
+            correction, e.g. a final fixation dot at the end of a stimulus page. The mask
+            applies to fixation rows only and leaves rows of other event names unaffected.
+            Excluded fixations do not take part in line assignment, algorithm fitting,
+            ensemble votes or trial-level algorithm selection. They keep their original
+            locations, get a null ``correction_algorithm`` and a null original-location
+            bookkeeping value, and stay in the frame in their original row order. A trial
+            whose fixations are all excluded is left unchanged without raising an error.
+            (default: None)
         inplace: bool
             If ``True``, mutate this object and return None. If ``False``, return a new
             :py:class:`~pymovements.Events` object with corrected fixation locations,
@@ -2106,6 +2118,7 @@ class Events:
             fixation_name=fixation_name,
             character_level=character_level,
             word_column=aois.word_column,
+            exclude=exclude,
         )
         # The corrected fixations are derived from the stimulus file as well.
         if inplace:
