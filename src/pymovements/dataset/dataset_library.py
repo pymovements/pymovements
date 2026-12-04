@@ -24,6 +24,7 @@ from copy import deepcopy
 from importlib import resources
 from pathlib import Path
 from typing import TypeVar
+from warnings import warn
 
 import yaml
 
@@ -50,22 +51,28 @@ class DatasetLibrary:
         Parameters
         ----------
         definition: type[DatasetDefinition] | Path | str
-            The :py:class:`~pymovements.DatasetDefinition` to add to the library.
+            A :py:class:`~pymovements.DatasetDefinition` class or a path to a YAML definition.
 
         Notes
         -----
-        Definition can be:
-            * A DatasetDefinition class
-            * A DatasetDefinition instance
-            * A Path to a YAML file
-            * A string path to a YAML file
+        The library emits a UserWarning before replacing an existing definition with the
+        same name.
         """
         if isinstance(definition, (str, Path)):
-            # Load from YAML file
-            yaml_def = DatasetDefinition.from_yaml(definition)
-            cls.definitions[yaml_def.name] = yaml_def
+            new_definition = DatasetDefinition.from_yaml(definition)
+            name = new_definition.name
         else:
-            cls.definitions[definition.name] = definition()
+            new_definition = definition()
+            name = definition.name
+
+        if name in cls.definitions:
+            warn(
+                f'Dataset {name!r} already exists in DatasetLibrary and will be replaced.',
+                UserWarning,
+                stacklevel=2,
+            )
+
+        cls.definitions[name] = new_definition
 
     @classmethod
     def get(cls, name: str) -> DatasetDefinition:
