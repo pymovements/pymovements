@@ -225,7 +225,8 @@ def load_event_files(
         Convention of the ``offset`` column of the saved files, forwarded to
         :py:class:`~pymovements.Events` per file: ``True`` if the offset is the last sample
         of the event, ``False`` if it is the first sample after it. ``None`` leaves the
-        convention to the ``offset`` entry of the metadata. (default: None)
+        convention to the ``offset`` entry of the metadata. A saved ``offset`` column without
+        an entry raises. (default: None)
     durations_from_offsets: bool
         If ``True``, replace the saved durations by the ones derived from the offsets under
         the declared convention, forwarded to :py:class:`~pymovements.Events` per file.
@@ -574,7 +575,7 @@ def load_precomputed_reading_measure_file(
         precomputed_reading_measure_df = pl.read_csv(file.path, **read_kwargs)
     elif file_path_suffix in r_extensions:
         if 'r_dataframe_key' in load_kwargs:
-            pyreadr = import_optional_dependency('pyreadr', extra='datasets')
+            pyreadr = import_optional_dependency('pyreadr', extra='rdata')
             precomputed_r = pyreadr.read_r(file.path)
             # convert to polars DataFrame because read_r has no .clone().
             precomputed_reading_measure_df = pl.DataFrame(
@@ -586,8 +587,8 @@ def load_precomputed_reading_measure_file(
         read_kwargs = load_kwargs.pop('read_excel_kwargs', {})
         if read_kwargs.get('engine', 'calamine') == 'calamine':
             # polars imports fastexcel itself, this call only raises the pymovements install hint
-            # for the datasets extra and enforces its minimum version.
-            import_optional_dependency('fastexcel', extra='datasets')
+            # for the excel extra and enforces its minimum version.
+            import_optional_dependency('fastexcel', extra='excel')
         precomputed_reading_measure_df = pl.read_excel(file.path, **read_kwargs)
     else:
         raise ValueError(
@@ -683,7 +684,7 @@ def load_precomputed_event_file(
         precomputed_event_df = pl.read_csv(file.path, **read_kwargs)
     elif file_path_suffix in r_extensions:
         if 'r_dataframe_key' in load_kwargs:
-            pyreadr = import_optional_dependency('pyreadr', extra='datasets')
+            pyreadr = import_optional_dependency('pyreadr', extra='rdata')
             precomputed_r = pyreadr.read_r(file.path)
             # convert to polars DataFrame because read_r has no .clone().
             precomputed_event_df = pl.DataFrame(

@@ -47,10 +47,9 @@ def duration_to_ms(column: str | pl.Series | pl.Expr) -> pl.Series | pl.Expr:
 
 
 def event_times_to_ms(frame: pl.DataFrame) -> pl.DataFrame:
-    """Convert the ``onset`` and ``offset`` columns of an events frame to fractional milliseconds.
+    """Convert the ``onset`` and ``duration`` columns of an events frame to fractional milliseconds.
 
-    A frame without an ``offset`` column gets one derived as ``onset + duration``. Numeric time
-    columns are returned as they are.
+    Numeric time columns are returned as they are.
 
     Parameters
     ----------
@@ -60,14 +59,12 @@ def event_times_to_ms(frame: pl.DataFrame) -> pl.DataFrame:
     Returns
     -------
     pl.DataFrame
-        The dataframe with ``onset`` and ``offset`` present and, for ``polars.Duration``
-        columns, expressed as fractional milliseconds.
+        The dataframe with ``onset`` and ``duration`` expressed as fractional milliseconds for
+        ``polars.Duration`` columns.
     """
-    if 'offset' not in frame.columns:
-        frame = frame.with_columns((pl.col('onset') + pl.col('duration')).alias('offset'))
     if not isinstance(frame.schema['onset'], pl.Duration):
         return frame
-    return frame.with_columns(duration_to_ms(pl.col('onset', 'offset')))
+    return frame.with_columns(duration_to_ms(pl.col('onset', 'duration')))
 
 
 def numeric_to_duration_us(column: str | pl.Expr, time_unit: str) -> pl.Expr:
@@ -263,6 +260,30 @@ def sampling_interval_ms(sampling_rate: float) -> float:
     if not sampling_rate > 0:
         raise ValueError(f'sampling_rate must be positive, but is {sampling_rate}.')
     return 1000 / sampling_rate
+
+
+def sampling_interval_us(sampling_rate: float) -> int:
+    """Return the nominal interval between two samples in whole microseconds.
+
+    This is the interval the ``polars.Duration('us')`` time columns of an events frame carry,
+    rounded once so that every derivation from it agrees.
+
+    Parameters
+    ----------
+    sampling_rate: float
+        The sampling rate in Hz.
+
+    Returns
+    -------
+    int
+        The nominal sampling interval ``1_000_000 / sampling_rate``, rounded to microseconds.
+
+    Raises
+    ------
+    ValueError
+        If the sampling rate is not positive.
+    """
+    return round(sampling_interval_ms(sampling_rate) * 1000)
 
 
 def durations_to_ms(frame: pl.DataFrame) -> pl.DataFrame:
