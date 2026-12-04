@@ -28,6 +28,7 @@ from functools import partial
 import numpy as np
 import polars as pl
 
+from pymovements.events.correction._utils import Axis
 from pymovements.events.correction._utils import locations_to_lists
 from pymovements.events.correction._utils import map_locations
 from pymovements.events.correction._utils import to_line_values
@@ -39,6 +40,7 @@ def regress(
     k_bounds: tuple[float, float] = (-0.1, 0.1),
     o_bounds: tuple[float, float] = (-50, 50),
     s_bounds: tuple[float, float] = (1, 20),
+    line_axis: Axis = 'y',
     location: str | pl.Expr = 'location',
 ) -> pl.Expr:
     """Fit linear regression parameters (slope, offset, std) to align fixations to lines.
@@ -58,6 +60,9 @@ def regress(
         Offset bounds. (default: (-50, 50))
     s_bounds: tuple[float, float]
         Standard deviation bounds. (default: (1, 20))
+    line_axis: Axis
+        Axis along which text lines are stacked: 'y' for horizontal text, 'x' for
+        vertical text. (default: 'y')
     location: str | pl.Expr
         Column name or expression of [x, y] fixation locations. The returned expression
         operates on the full fixation sequence of a single trial, so it must be evaluated
@@ -96,6 +101,7 @@ def regress(
     core = partial(
         _regress_core,
         line_values=line_values,
+        line_axis=line_axis,
         k_bounds=k_bounds,
         o_bounds=o_bounds,
         s_bounds=s_bounds,
@@ -107,6 +113,7 @@ def _regress_core(
     locations: pl.Series,
     *,
     line_values: list[float],
+    line_axis: Axis,
     k_bounds: tuple[float, float],
     o_bounds: tuple[float, float],
     s_bounds: tuple[float, float],
@@ -115,6 +122,8 @@ def _regress_core(
     scipy_optimize = importlib.import_module('scipy.optimize')
 
     x_values, y_values = locations_to_lists(locations)
+    if line_axis == 'x':
+        x_values, y_values = y_values, x_values
     densities_of = partial(
         _line_log_densities,
         x_values=x_values,

@@ -26,12 +26,14 @@ from functools import partial
 import polars as pl
 
 from pymovements.events.correction._dynamic_time_warping import dynamic_time_warping_points
+from pymovements.events.correction._utils import Axis
 from pymovements.events.correction._utils import map_locations
 
 
 def warp(
     word_locations: pl.Series,
     *,
+    line_axis: Axis = 'y',
     location: str | pl.Expr = 'location',
 ) -> pl.Expr:
     """Dynamic Time Warping alignment between fixation sequence and word positions.
@@ -46,6 +48,9 @@ def warp(
     word_locations: pl.Series
         Series of [x, y] word center coordinates, where y is the line position of the
         word's line.
+    line_axis: Axis
+        Axis along which text lines are stacked: 'y' for horizontal text, 'x' for
+        vertical text. (default: 'y')
     location: str | pl.Expr
         Column name or expression of [x, y] fixation locations. The returned expression
         operates on the full fixation sequence of a single trial, so it must be evaluated
@@ -57,13 +62,19 @@ def warp(
         Expression computing the corrected y-coordinates.
     """
     word_points = word_locations.cast(pl.List(pl.Float64)).to_list()
-    core = partial(_warp_core, word_points=word_points)
+    core = partial(_warp_core, word_points=word_points, line_axis=line_axis)
     return map_locations(location, core, 'y_warp')
 
 
-def _warp_core(locations: pl.Series, *, word_points: list[list[float]]) -> pl.Series:
+def _warp_core(
+    locations: pl.Series,
+    *,
+    word_points: list[list[float]],
+    line_axis: Axis,
+) -> pl.Series:
     """Align the fixation sequence of a single trial to the word positions via DTW."""
-    word_y_values = [point[1] for point in word_points]
+    line_index = 0 if line_axis == 'x' else 1
+    word_y_values = [point[line_index] for point in word_points]
     fixation_points = locations.cast(pl.List(pl.Float64)).to_list()
     _, dtw_path = dynamic_time_warping_points(fixation_points, word_points)
     corrected_y = [
