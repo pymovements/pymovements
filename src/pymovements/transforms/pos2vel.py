@@ -40,6 +40,10 @@ def pos2vel(
 ) -> pl.Expr:
     """Compute velocitiy data from positional data.
 
+    Samples whose window reaches past either end of the series are null for ``preceding``,
+    ``neighbors``, ``fivepoint`` and ``smooth``, while ``savitzky_golay`` fills them according
+    to ``padding``.
+
     Parameters
     ----------
     sampling_rate: float
