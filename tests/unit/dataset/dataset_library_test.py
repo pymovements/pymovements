@@ -58,6 +58,37 @@ def test_add_two_definitions():
     assert definition2 == CustomDatasetDefinition2()
 
 
+@pytest.mark.parametrize('source_format', ['class', 'path', 'string'])
+def test_add_duplicate_definition_warns_and_replaces(source_format, tmp_path, monkeypatch):
+    monkeypatch.setattr(DatasetLibrary, 'definitions', {})
+    original = tmp_path / 'original.yaml'
+    original.write_text('name: ExampleDataset\ndescription: Original\n', encoding='utf-8')
+    DatasetLibrary.add(original)
+    assert DatasetLibrary.get('ExampleDataset').description == 'Original'
+
+    if source_format == 'class':
+        class ReplacementDefinition(DatasetDefinition):
+            name = 'ExampleDataset'
+
+            def __init__(self):
+                super().__init__(name=self.name, description='Replacement')
+
+        replacement = ReplacementDefinition
+    else:
+        replacement_path = tmp_path / 'replacement.yaml'
+        replacement_path.write_text(
+            'name: ExampleDataset\ndescription: Replacement\n', encoding='utf-8',
+        )
+        replacement = str(replacement_path) if source_format == 'string' else replacement_path
+
+    with pytest.warns(UserWarning, match='ExampleDataset.*already exists') as warnings:
+        DatasetLibrary.add(replacement)
+
+    assert len(warnings) == 1
+    assert Path(warnings[0].filename) == Path(__file__)
+    assert DatasetLibrary.get('ExampleDataset').description == 'Replacement'
+
+
 def test_raise_value_error_get_non_existent_dataset():
     with pytest.raises(KeyError) as exc_info:
         DatasetLibrary.get('NonExistent')
@@ -77,7 +108,6 @@ def test_register_definition_class():
     class CustomDatasetDefinition(DatasetDefinition):
         name: str = 'CustomDatasetDefinition3'
 
-    DatasetLibrary.add(CustomDatasetDefinition)
     definition = DatasetLibrary.get('CustomDatasetDefinition3')
 
     assert definition == CustomDatasetDefinition()
