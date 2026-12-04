@@ -22,6 +22,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from datetime import date
 from datetime import timedelta
 
 import numpy as np
@@ -1090,22 +1091,6 @@ def test_gaze_split_as_dict(gaze, by, expected_splits):
 
         pytest.param(
             Gaze(
-                samples=pl.from_dict({'x': [0], 'y': [1], 'task': ['A']}),
-                pixel_columns=['x', 'y'],
-                events=Events(
-                    pl.DataFrame(
-                        {'trial': [1], 'name': ['saccade'], 'onset': [0], 'duration': [1]},
-                    ),
-                ),
-            ),
-            'task',
-            pl.exceptions.ColumnNotFoundError,
-            '"task" not found',
-            id='columns_missing_from_events_has_samples',
-        ),
-
-        pytest.param(
-            Gaze(
                 samples=pl.from_dict(
                     {'x': [0, 2], 'y': [1, 3], 'task': [b'\x00\x10', None]},
                 ),
@@ -1538,6 +1523,116 @@ def test_gaze_dataframe_split_events_by_list():
     split_gaze = gaze.split(by)
     assert len(split_gaze) == 4
     assert all(gaze.events.frame.n_unique(by) == 1 for gaze in split_gaze)
+
+
+def test_gaze_split_matches_events_by_available_columns():
+    gaze = Gaze(
+        samples=pl.DataFrame({
+            'pixel': [[0, 0]] * 4,
+            'session': [1, 1, 1, 1],
+            'block': [1, 2, 2, 2],
+            'trial': [1, 2, 3, None],
+        }),
+        events=Events(
+            pl.DataFrame({
+                'name': ['fixation', 'saccade', 'blink', 'fixation'],
+                'onset': [0, 2, 4, 6],
+                'duration': [1, 1, 1, 1],
+                'session': [1, 1, 1, 1],
+                'trial': [1, 2, None, 4],
+            }),
+            trial_columns=['session', 'trial'],
+            sampling_rate=1000,
+        ),
+    )
+
+    with pytest.warns(UserWarning, match=r"missing split columns \['block'\]") as warnings:
+        splits = gaze.split(by=['session', 'block', 'trial'], as_dict=True)
+
+    assert len(warnings) == 1
+    assert list(splits) == [(1, 1, 1), (1, 2, None), (1, 2, 2), (1, 2, 3), (1, None, 4)]
+    events = splits[1, 1, 1].events
+    assert_frame_equal(events.frame, gaze.events.frame.filter(pl.col('trial') == 1))
+    assert events.trial_columns == gaze.events.trial_columns
+    assert events.metadata == gaze.events.metadata
+    assert events is not gaze.events
+    assert splits[1, 2, 2].events.frame['name'].to_list() == ['saccade']
+    assert splits[1, 2, None].events.frame['name'].to_list() == ['blink']
+    assert not splits[1, 2, 3].events
+    event_only = splits[1, None, 4]
+    assert_frame_equal(event_only.samples, gaze.samples.clear())
+    assert_frame_equal(event_only.events.frame, gaze.events.frame.filter(pl.col('trial') == 4))
+    assert event_only.metadata['block'] is None
+    assert len(gaze.events) == 4
+
+
+def test_gaze_split_events_only_by_available_columns():
+    gaze = Gaze(
+        events=Events(name='fixation', onsets=[0, 2], durations=[1, 1], trials=[2, 1]),
+    )
+
+    with pytest.warns(UserWarning, match=r"missing split columns \['block'\]"):
+        splits = gaze.split(by=['block', 'trial'], as_dict=True)
+
+    assert list(splits) == [(None, 1), (None, 2)]
+    for key, split in splits.items():
+        assert_frame_equal(split.samples, gaze.samples)
+        assert_frame_equal(split.events.frame, gaze.events.frame.filter(pl.col('trial') == key[1]))
+
+
+def test_gaze_split_pads_an_unmatched_date_key():
+    sample_date = date(2025, 1, 1)
+    gaze = Gaze(
+        samples=pl.DataFrame({'pixel': [[0, 0]], 'date': [sample_date], 'trial': [1]}),
+        events=Events(name='fixation', onsets=[0], durations=[1], trials=[2]),
+    )
+
+    with pytest.warns(UserWarning, match=r"missing split columns \['date'\]"):
+        splits = gaze.split(by=['date', 'trial'], as_dict=True)
+
+    assert list(splits) == [(sample_date, 1), (None, 2)]
+    assert_frame_equal(splits[None, 2].samples, gaze.samples.clear())
+    assert_frame_equal(splits[None, 2].events.frame, gaze.events.frame)
+
+
+def test_gaze_split_raises_for_ambiguous_event_key():
+    gaze = Gaze(
+        samples=pl.DataFrame({'pixel': [[0, 0]] * 2, 'block': [1, 2], 'trial': [1, 1]}),
+        events=Events(name='fixation', onsets=[0], durations=[1], trials=[1]),
+    )
+
+    with pytest.warns(UserWarning, match=r"missing split columns \['block'\]"), pytest.raises(
+        ValueError, match=r"Event key \(1,\) for \['trial'\] matches multiple sample groups",
+    ):
+        gaze.split(by=['block', 'trial'])
+
+
+def test_gaze_split_checks_dtypes_of_available_event_columns():
+    gaze = Gaze(
+        samples=pl.DataFrame({'pixel': [[0, 0]], 'block': [1], 'trial': [1]}),
+        events=Events(name='fixation', onsets=[0], durations=[1], trials=[True]),
+    )
+
+    with pytest.warns(UserWarning, match=r"missing split columns \['block'\]"), pytest.raises(
+        TypeError, match='"by" column dtypes do not match between samples and events',
+    ):
+        gaze.split(by=['block', 'trial'])
+
+
+def test_gaze_split_without_event_columns_returns_sample_groups():
+    gaze = Gaze(
+        samples=pl.DataFrame({'pixel': [[0, 0]] * 2, 'block': [1, 2]}),
+        events=Events(name='fixation', onsets=[0], durations=[1]),
+        trial_columns='block',
+    )
+
+    with pytest.warns(UserWarning, match="No events can be assigned to the sample groups"):
+        splits = gaze.split(by='block')
+
+    assert [split.samples['block'].to_list() for split in splits] == [[1], [2]]
+    assert all(not split.events for split in splits)
+    assert all(split.events.frame.schema['block'] == pl.Int64 for split in splits)
+    assert len(gaze.events) == 1
 
 
 @pytest.mark.parametrize(
