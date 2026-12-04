@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import warnings
+from datetime import timedelta
 from typing import Any
 from typing import overload
 
@@ -28,6 +29,7 @@ import numpy
 import polars
 
 from pymovements._utils import checks
+from pymovements._utils.time import duration_threshold_to_ms
 from pymovements._utils.time import normalize_timesteps
 from pymovements._utils.time import sampling_interval_ms
 from pymovements.events.detection.library import register_event_detection
@@ -693,7 +695,7 @@ def _collapse_states(
         states: numpy.ndarray,
         timesteps: numpy.ndarray,
         fixation_state: int = 0,
-        min_duration: int = 0,
+        min_duration: float = 0,
         *,
         sampling_interval: float,
 ) -> tuple[numpy.ndarray, numpy.ndarray]:
@@ -717,7 +719,7 @@ def _collapse_states(
         The state label that represents fixation periods.
         All other states are ignored. (default: 0, commonly used for fixation).
 
-    min_duration: int
+    min_duration: float
         Minimum fixation duration. The duration should be the same unit as the timesteps array.
 
     sampling_interval: float
@@ -1063,7 +1065,7 @@ def _validate_hmm_parameters_dict(hmm_parameters_dict: dict) -> dict[str, numpy.
 def ihmm(
         velocities: list[list[float]] | list[tuple[float, float]] | numpy.ndarray | polars.Series,
         timesteps: list[int] | numpy.ndarray | polars.Series | None = None,
-        minimum_duration: int = 100,
+        minimum_duration: float | timedelta | numpy.timedelta64 | polars.Expr = 100,
         mu: list[float] | numpy.ndarray | None = None,
         sigma: list[float] | numpy.ndarray | None = None,
         init_state: list[float] | numpy.ndarray | None = None,
@@ -1102,11 +1104,12 @@ def ihmm(
         are built from ``sampling_rate`` as a grid in milliseconds starting at ``0``.
         (default: None)
 
-    minimum_duration: int
-        Minimum fixation duration. The duration is specified in the units used in ``timesteps``;
-        for a ``polars.Duration`` timesteps series the unit is milliseconds. If ``timesteps`` is
-        None, the unit is milliseconds. Must be an integer, so with float-valued ``timesteps``
-        only whole-unit thresholds can be expressed.
+    minimum_duration: float | timedelta | numpy.timedelta64 | polars.Expr
+        Minimum fixation duration. A plain number is in the units used in ``timesteps``, which
+        are milliseconds for a ``polars.Duration`` timesteps series and for ``timesteps=None``.
+        A :py:class:`datetime.timedelta`, a :py:class:`numpy.timedelta64` or a polars duration
+        expression such as ``pl.duration(milliseconds=100)`` is converted to milliseconds, which
+        presumes millisecond ``timesteps``.
         (default: 100)
 
     mu : list[float] | numpy.ndarray | None
@@ -1211,7 +1214,7 @@ def ihmm(
     TypeError
         If velocities is a polars Series whose dtype is not List.
         If timesteps is neither a Duration series nor of a numeric dtype.
-        If minimum_duration is not an integer.
+        If minimum_duration is neither a number, a timedelta nor a polars duration expression.
     ValueError
         If sampling_rate is not positive.
         If velocities does not have shape (T, 2).
@@ -1359,11 +1362,7 @@ def ihmm(
         timesteps, length=len(velocities), sampling_rate=sampling_rate,
     )
 
-    if not isinstance(minimum_duration, (int, numpy.integer)):
-        raise TypeError(
-            'minimum_duration must be of type int'
-            f' but is of type {type(minimum_duration)}',
-        )
+    minimum_duration = duration_threshold_to_ms(minimum_duration, 'minimum_duration')
     if minimum_duration <= 0:
         raise ValueError('minimum_duration must be greater than 0')
 

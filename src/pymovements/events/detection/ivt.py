@@ -20,10 +20,13 @@
 """Provides the implementation of the I-VT algorithm."""
 from __future__ import annotations
 
+from datetime import timedelta
+
 import numpy
 import polars
 
 from pymovements._utils import checks
+from pymovements._utils.time import duration_threshold_to_ms
 from pymovements._utils.time import normalize_timesteps
 from pymovements._utils.time import sampling_interval_ms
 from pymovements.events._utils.filters import filter_candidates_remove_nans
@@ -37,7 +40,7 @@ from pymovements.transforms.numpy import norm
 def ivt(
         velocities: list[list[float]] | list[tuple[float, float]] | numpy.ndarray | polars.Series,
         timesteps: list[int] | list[float] | numpy.ndarray | polars.Series | None = None,
-        minimum_duration: int = 100,
+        minimum_duration: float | timedelta | numpy.timedelta64 | polars.Expr = 100,
         velocity_threshold: float = 20.0,
         include_nan: bool = False,
         name: str = 'fixation',
@@ -63,10 +66,13 @@ def ivt(
         Corresponding continuous 1D timestep time series. Fractional (float) timesteps are
         accepted. If None, the timesteps are built from ``sampling_rate`` as a grid in milliseconds
         starting at ``0``. (default: None)
-    minimum_duration: int
-        Minimum fixation duration. The duration is specified in the units used in ``timesteps``;
-        for a ``polars.Duration`` timesteps series the unit is milliseconds. If ``timesteps`` is
-        None, the unit is milliseconds. (default: 100)
+    minimum_duration: float | timedelta | numpy.timedelta64 | polars.Expr
+        Minimum fixation duration. A plain number is in the units used in ``timesteps``, which
+        are milliseconds for a ``polars.Duration`` timesteps series and for ``timesteps=None``.
+        A :py:class:`datetime.timedelta`, a :py:class:`numpy.timedelta64` or a polars duration
+        expression such as ``pl.duration(milliseconds=100)`` is converted to milliseconds, which
+        presumes millisecond ``timesteps``.
+        (default: 100)
     velocity_threshold: float
         Threshold for a point to be classified as a fixation. If the
         velocity is below the threshold, the point is classified as a fixation. (default: 20.0)
@@ -227,7 +233,25 @@ def ivt(
     ╞══════════════╪══════════════╪══════════════╡
     │ 9ms          ┆ 191ms        ┆ fixation_ivt │
     └──────────────┴──────────────┴──────────────┘
+
+    A duration threshold can also be a ``timedelta`` or a polars duration literal:
+
+    >>> import polars as pl
+    >>> gaze.detect(
+    ...     'ivt', minimum_duration=pl.duration(milliseconds=50), velocity_threshold=30,
+    ...     name='fixation_dur',
+    ... )
+    >>> gaze.events.filter_by_name('fixation_dur')
+    shape: (1, 3)
+    ┌──────────────┬──────────────┬──────────────┐
+    │ onset        ┆ duration     ┆ name         │
+    │ ---          ┆ ---          ┆ ---          │
+    │ duration[μs] ┆ duration[μs] ┆ str          │
+    ╞══════════════╪══════════════╪══════════════╡
+    │ 9ms          ┆ 191ms        ┆ fixation_dur │
+    └──────────────┴──────────────┴──────────────┘
     """
+    minimum_duration = duration_threshold_to_ms(minimum_duration, 'minimum_duration')
     if isinstance(velocities, polars.Series):
         if not isinstance(velocities.dtype, polars.List):
             raise TypeError(f'velocities dtype must be List but is {velocities.dtype}')

@@ -20,10 +20,13 @@
 """Provides the implementation for I-DT algorithm."""
 from __future__ import annotations
 
+from datetime import timedelta
+
 import numpy
 import polars
 
 from pymovements._utils import checks
+from pymovements._utils.time import duration_threshold_to_ms
 from pymovements._utils.time import normalize_timesteps
 from pymovements._utils.time import sampling_interval_ms
 from pymovements.events._utils.filters import events_split_nans
@@ -55,7 +58,7 @@ def dispersion(positions: list[list[float]] | numpy.ndarray) -> float:
 def idt(
         positions: list[list[float]] | list[tuple[float, float]] | numpy.ndarray | polars.Series,
         timesteps: list[int] | list[float] | numpy.ndarray | polars.Series | None = None,
-        minimum_duration: float = 100,
+        minimum_duration: float | timedelta | numpy.timedelta64 | polars.Expr = 100,
         dispersion_threshold: float = 1.0,
         include_nan: bool = False,
         name: str = 'fixation',
@@ -86,12 +89,15 @@ def idt(
         Corresponding continuous 1D timestep time series. Fractional (float) timesteps are
         accepted. If None, the timesteps are built from ``sampling_rate`` as a grid in milliseconds
         starting at ``0``. (default: None)
-    minimum_duration: float
+    minimum_duration: float | timedelta | numpy.timedelta64 | polars.Expr
         Minimum fixation duration. Each sample covers the interval to its successor, so a
         fixation is measured from its first sample to the sample after its last one. The last
-        sample covers the nominal interval of ``sampling_rate``. The duration is specified in
-        the units used in ``timesteps``. For a ``polars.Duration`` timesteps series the unit is
-        milliseconds. If ``timesteps`` is None, the unit is milliseconds. (default: 100)
+        sample covers the nominal interval of ``sampling_rate``. A plain number is in the units
+        used in ``timesteps``, which are milliseconds for a ``polars.Duration`` timesteps series
+        and for ``timesteps=None``. A :py:class:`datetime.timedelta`, a
+        :py:class:`numpy.timedelta64` or a polars duration expression such as
+        ``pl.duration(milliseconds=100)`` is converted to milliseconds, which presumes
+        millisecond ``timesteps``. (default: 100)
     dispersion_threshold: float
         Threshold for dispersion for a group of consecutive samples to be identified as fixation.
         (default: 1.0)
@@ -255,6 +261,7 @@ def idt(
     │ 150ms        ┆ 50ms         ┆ fixation_idt │
     └──────────────┴──────────────┴──────────────┘
     """
+    minimum_duration = duration_threshold_to_ms(minimum_duration, 'minimum_duration')
     if isinstance(positions, polars.Series):
         if not isinstance(positions.dtype, polars.List):
             raise TypeError(f'positions dtype must be List but is {positions.dtype}')

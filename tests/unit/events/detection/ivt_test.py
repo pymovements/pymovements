@@ -20,6 +20,8 @@
 """Test functionality of the IVT algorithm."""
 from __future__ import annotations
 
+from datetime import timedelta
+
 import numpy as np
 import polars as pl
 import pytest
@@ -497,4 +499,23 @@ def test_ivt_detects_fixations_polars(kwargs, expected):
 
     events = ivt(velocities=velocities, **kwargs)
 
+    assert_frame_equal(events.frame, expected.frame)
+
+
+@pytest.mark.parametrize(
+    'minimum_duration',
+    [
+        pytest.param(timedelta(milliseconds=100), id='timedelta'),
+        pytest.param(np.timedelta64(100, 'ms'), id='timedelta64'),
+        pytest.param(pl.duration(milliseconds=100), id='polars_duration'),
+    ],
+)
+def test_ivt_accepts_duration_minimum_duration(minimum_duration):
+    # A 100 ms fixation at 1000 Hz sits exactly on the threshold, so a wrong unit would drop it.
+    velocities = np.zeros((100, 2))
+
+    events = ivt(velocities, minimum_duration=minimum_duration, sampling_rate=1000)
+    expected = ivt(velocities, minimum_duration=100, sampling_rate=1000)
+
+    assert expected.frame.height == 1
     assert_frame_equal(events.frame, expected.frame)

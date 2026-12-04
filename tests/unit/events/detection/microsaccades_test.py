@@ -18,6 +18,8 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 """Test all functions in pymovements.events.microsaccades."""
+from datetime import timedelta
+
 import numpy as np
 import polars as pl
 import pytest
@@ -530,3 +532,26 @@ def test_compute_threshold(params, expected):
     else:
         result = compute_threshold(arr=v, **params)
         assert np.allclose(result, expected['value'])
+
+
+@pytest.mark.parametrize(
+    'minimum_duration',
+    [
+        pytest.param(timedelta(milliseconds=10), id='timedelta'),
+        pytest.param(np.timedelta64(10, 'ms'), id='timedelta64'),
+        pytest.param(pl.duration(milliseconds=10), id='polars_duration'),
+    ],
+)
+def test_microsaccades_accepts_duration_minimum_duration(minimum_duration):
+    # A 10 ms saccade at 1000 Hz sits exactly on the threshold, so a wrong unit would drop it.
+    velocities = step_function(
+        length=100, steps=[40, 50], values=[(9, 9), (0, 0)], start_value=(0, 0),
+    )
+
+    events = microsaccades(
+        velocities, minimum_duration=minimum_duration, threshold=1e-5, sampling_rate=1000,
+    )
+    expected = microsaccades(velocities, minimum_duration=10, threshold=1e-5, sampling_rate=1000)
+
+    assert expected.frame.height == 1
+    assert_frame_equal(events.frame, expected.frame)
