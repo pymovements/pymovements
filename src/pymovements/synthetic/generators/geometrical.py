@@ -57,7 +57,7 @@ LOCATION_COLUMN = 'location'
 
 
 @register_generator
-class GeometricalSampleGenerator(SampleGenerator):
+class GeometricalSampleGenerator(SampleGenerator, kw_only=False):
     """Generates gaze positions that hold each fixation's location and move between them.
 
     Conditioned on fixations with a ``location``, every sample inside a fixation takes its

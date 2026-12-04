@@ -55,7 +55,7 @@ EVENT_TYPES = ('fixation', 'saccade', 'smooth_pursuit')
 
 
 @register_generator
-class StatisticalSampleGenerator(SampleGenerator):
+class StatisticalSampleGenerator(SampleGenerator, kw_only=False):
     """Generates velocity norms from parametrised profiles of fixations, saccades and pursuits.
 
     Conditioned on a gap-free event sequence, each event gets a velocity profile, built at

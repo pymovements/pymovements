@@ -22,6 +22,7 @@ import dataclasses
 import inspect
 import json
 import math
+from types import new_class
 from typing import Annotated
 from typing import ClassVar
 
@@ -494,8 +495,12 @@ def test_abstract_subclass_without_annotations_is_a_dataclass():
     assert dataclasses.is_dataclass(AbstractSubGenerator)
 
 
+def test_event_generator_base_remains_undecorated():
+    assert not dataclasses.is_dataclass(EventGenerator)
+
+
 def test_class_keywords_are_passed_to_dataclass():
-    class NonComparingGenerator(EventGenerator, eq=False):
+    class NonComparingGenerator(EventGenerator, eq=False, repr=False):
         name = 'non_comparing'
         scale: float = 1.0
 
@@ -503,17 +508,31 @@ def test_class_keywords_are_passed_to_dataclass():
             raise AssertionError('_generate must not run')
 
     assert NonComparingGenerator(scale=1.0) != NonComparingGenerator(scale=1.0)
+    assert NonComparingGenerator.__repr__ is object.__repr__
+
+
+def test_init_class_keyword_disables_dataclass_constructor():
+    class NoInitGenerator(EventGenerator, init=False):
+        name = 'no_init'
+        scale: float = 1.0
+
+        def _generate(self, *, rng, **run):
+            raise AssertionError('_generate must not run')
+
+    assert NoInitGenerator.__init__ is object.__init__
 
 
 def test_subclass_of_frozen_generator_stays_frozen():
-    class FrozenGenerator(EventGenerator, frozen=True):
+    # Mypy treats the fieldless EventGenerator base as a non-frozen dataclass.
+    class FrozenGenerator(EventGenerator, frozen=True):  # type: ignore[misc]
         name = 'frozen'
         scale: float = 1.0
 
         def _generate(self, *, rng, **run):
             raise AssertionError('_generate must not run')
 
-    class FrozenSubclass(FrozenGenerator):
+    # Runtime class creation inherits the frozen setting of its dataclass base.
+    class FrozenSubclass(FrozenGenerator):  # type: ignore[misc]
         extra: float = 2.0
 
     generator = FrozenSubclass(scale=1.0, extra=3.0)
@@ -521,18 +540,25 @@ def test_subclass_of_frozen_generator_stays_frozen():
         generator.extra = 4.0
 
 
-@pytest.mark.parametrize(('generator', 'init', 'run'), LEVELS)
-def test_explicit_dataclass_decorator_still_works(request, generator, init, run):
-    base_class = request.getfixturevalue(generator)
+@pytest.mark.parametrize('option', ['slots', 'weakref_slot'])
+def test_generator_class_keywords_reject_slot_options(option):
+    with pytest.raises(TypeError, match=rf'{option}=True'):
+        new_class('SlottedGenerator', (EventGenerator,), {option: True})
 
-    @dataclasses.dataclass
-    class ExplicitlyDecoratedGenerator(base_class):
-        extra: float = 2.0
 
-    instance = ExplicitlyDecoratedGenerator(**init, extra=3.0)
-    assert instance.to_dict()['extra'] == 3.0
-    generated = instance.generate(seed=42, **run)
-    assert generated.metadata['synthetic']['hyperparameters']['extra'] == 3.0
+@pytest.mark.parametrize(
+    'generator',
+    [pm.synthetic.GeometricalSampleGenerator, pm.synthetic.StatisticalSampleGenerator],
+)
+def test_builtin_samples_preserve_positional_parameters(generator):
+    parameters = inspect.signature(generator).parameters
+
+    assert parameters['sampling_rate'].kind is inspect.Parameter.KEYWORD_ONLY
+    assert all(
+        parameter.kind is inspect.Parameter.POSITIONAL_OR_KEYWORD
+        for name, parameter in parameters.items()
+        if name != 'sampling_rate'
+    )
 
 
 class _ClassVariant:

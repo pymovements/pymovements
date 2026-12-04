@@ -28,13 +28,14 @@ import secrets
 from collections.abc import Callable
 from typing import Any
 from typing import ClassVar
+from typing import dataclass_transform
 from typing import Generic
 from typing import Literal
+from typing import TYPE_CHECKING
 from typing import TypeVar
 from warnings import warn
 
 import numpy as np
-from typing_extensions import dataclass_transform
 
 from pymovements._version import __version__
 from pymovements.events.events import Events
@@ -63,12 +64,18 @@ class _Generator(abc.ABC, Generic[OutputT]):
     # Each level declares the abstract method; concrete generators narrow its run parameters.
     _generate: Callable[..., OutputT]
 
-    def __init_subclass__(cls, **dataclass_kwargs: Any) -> None:
-        """Apply ``dataclasses.dataclass`` to every generator subclass automatically."""
+    if TYPE_CHECKING:
+        # Concrete subclasses receive these fields during their dataclass transformation.
+        __dataclass_fields__: ClassVar[dict[str, dataclasses.Field[Any]]]
+
+    def __init_subclass__(cls, *, _auto_dataclass: bool = True, **dataclass_kwargs: Any) -> None:
+        """Apply dataclass options to a generator subclass."""
         super().__init_subclass__()
-        # Leave EventGenerator undecorated so subclasses can opt into frozen=True.
-        if cls.__module__ == __name__ and cls.__name__ == 'EventGenerator':
+        if not _auto_dataclass:
             return
+        if dataclass_kwargs.get('slots') or dataclass_kwargs.get('weakref_slot'):
+            raise TypeError('Generator dataclasses do not support slots=True or weakref_slot=True')
+
         dataclass_kwargs.setdefault('kw_only', True)
         if 'frozen' not in dataclass_kwargs and any(
             getattr(getattr(base, '__dataclass_params__', None), 'frozen', False)
@@ -276,7 +283,8 @@ class _Generator(abc.ABC, Generic[OutputT]):
         }
 
 
-class EventGenerator(_Generator[Events]):
+# The fieldless abstract base must leave direct subclasses free to opt into frozen=True.
+class EventGenerator(_Generator[Events], _auto_dataclass=False):
     """Base class for generators that produce an event sequence.
 
     An event generator decides which events occur and how long they last, for example a sequence
@@ -285,6 +293,16 @@ class EventGenerator(_Generator[Events]):
     ``rng`` are the generator's run parameters, such as a duration or an event sequence to
     complete. ``name`` is written without a type annotation, since an annotated ``name`` becomes a
     dataclass field and a hyperparameter.
+
+    The base class applies the dataclass transformation when creating each subclass.
+    Fields are keyword-only by default. Configure dataclass options as class keywords,
+    for example ``class MyGenerator(EventGenerator, frozen=True)``. Remove any explicit
+    ``@dataclasses.dataclass`` decorator and move its options to the class definition.
+    An explicit decorator runs after the automatic transformation and can change field
+    metadata without updating the generated methods. ``slots=True`` and ``weakref_slot=True``
+    raise ``TypeError`` because these options require replacing the class.
+    Subclasses of frozen generators inherit freezing. Some type checkers may require an
+    override because the runtime inherits freezing independently of the dataclass defaults.
 
     Attributes
     ----------
@@ -343,6 +361,8 @@ class SampleGenerator(_Generator[Gaze]):
 
     A sample generator turns its conditioning input into gaze samples at its sampling rate.
     Subclasses are dataclasses whose fields, with ``sampling_rate``, are their hyperparameters.
+    Pass dataclass options as class keywords, as described in
+    :py:class:`~pymovements.synthetic.EventGenerator`.
     They set ``name``, without a type annotation as for event generators, and put their logic in
     ``_generate``, whose keyword arguments besides ``rng`` are the generator's run parameters. A
     run parameter named ``events`` is copied before ``_generate`` receives it, and that copy is
