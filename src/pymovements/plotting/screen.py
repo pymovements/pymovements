@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     import matplotlib.pyplot as plt
 
 SUPPORTED_ORIGINS = ('upper left', 'center')
+_SCREEN_EXTENT_ATTR = '_pymovements_screen_extent'
 
 
 def make_screen_axes(
@@ -126,5 +127,6 @@ def make_screen_axes(
         ax.set_ylim(height_px, 0)
 
     ax.set_aspect('equal', adjustable='box')
+    setattr(ax, _SCREEN_EXTENT_ATTR, (*ax.get_xlim(), *ax.get_ylim()))
 
     return fig, ax
