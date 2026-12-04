@@ -42,6 +42,8 @@ closes with the deprecations outside the schema change.
      - :ref:`migration_0_29_deprecations`
    * - ``verbose`` on ``map_to_aois`` and the ``annotate_events`` default are deprecated
      - :ref:`migration_0_29_other_deprecations`
+   * - Extra keyword arguments on ``from_csv`` and ``from_ipc`` are removed
+     - :ref:`migration_0_29_removals`
 
 
 .. _migration_0_29_requirements:
@@ -507,3 +509,25 @@ Both are deprecated in v0.29.0 and change in v0.34.0.
    * - the default of ``annotate_events`` on :py:meth:`~pymovements.Dataset.measure_reading`
      - Pass ``annotate_events=True`` to keep adding the AOI columns to the events of the dataset,
        or ``False`` to leave them untouched. The default changes to ``False`` in v0.34.0.
+
+
+.. _migration_0_29_removals:
+
+Removed parameters
+==================
+
+Keyword arguments that :py:func:`~pymovements.gaze.from_csv` and
+:py:func:`~pymovements.gaze.from_ipc` passed through to polars are removed as scheduled since
+v0.24.0. Both functions now reject unknown keyword arguments.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - Removed
+     - What to do
+   * - extra keyword arguments on :py:func:`~pymovements.gaze.from_csv`
+     - Pass them as ``read_csv_kwargs``, a dictionary handed to :py:func:`polars.read_csv`. A
+       ``schema_overrides`` entry that was passed this way goes to ``column_schema_overrides``.
+   * - extra keyword arguments on :py:func:`~pymovements.gaze.from_ipc`
+     - Pass them as ``read_ipc_kwargs``, a dictionary handed to :py:func:`polars.read_ipc`.
