@@ -28,8 +28,6 @@ from __future__ import annotations
 
 import dataclasses
 import importlib
-import math
-import numbers
 from typing import ClassVar
 
 import numpy as np
@@ -41,6 +39,7 @@ from pymovements.synthetic._utils import _prefix
 from pymovements.synthetic._utils import check_durations
 from pymovements.synthetic._utils import check_name
 from pymovements.synthetic._utils import drop_zero_durations
+from pymovements.synthetic._utils import fixation_locations
 from pymovements.synthetic._utils import per_trial
 from pymovements.synthetic._utils import sample_times
 from pymovements.synthetic.generator import SampleGenerator
@@ -51,10 +50,6 @@ from pymovements.synthetic.value_range import RangeLike
 
 #: The event types the generator can render. Everything that is not a fixation is interpolated.
 EVENT_TYPES = ('fixation', 'saccade')
-
-#: The event column the fixation locations are read from, as the ``location`` event property
-#: computes it.
-LOCATION_COLUMN = 'location'
 
 
 @register_generator
@@ -223,34 +218,6 @@ class GeometricalSampleGenerator(SampleGenerator):
             time_unit='ms',
         )
 
-    def _locations(self, fixations: pl.DataFrame) -> np.ndarray:
-        """Return the locations of the fixations, rejecting any that is not two finite numbers."""
-        if LOCATION_COLUMN not in fixations.columns:
-            raise ValueError(
-                f"{_prefix(self.name)}the events need a '{LOCATION_COLUMN}' column holding the "
-                'position of each fixation, for example from the location event property, but '
-                f'the columns are: {fixations.columns}',
-            )
-
-        locations = fixations[LOCATION_COLUMN].to_list()
-        for location in locations:
-            if not isinstance(location, list) or len(location) != 2:
-                raise ValueError(
-                    f"{_prefix(self.name)}every fixation needs a '{LOCATION_COLUMN}' of two "
-                    f'components, but one has: {location}',
-                )
-            if not all(
-                isinstance(value, numbers.Real) and not isinstance(value, bool)
-                and math.isfinite(value)
-                for value in location
-            ):
-                raise ValueError(
-                    f"{_prefix(self.name)}both components of a '{LOCATION_COLUMN}' must be a "
-                    f'finite number, but one fixation has: {location}',
-                )
-
-        return np.array(locations, dtype=float).reshape(-1, 2)
-
     def _synthesize_trial(
             self,
             trial: pl.DataFrame,
@@ -277,7 +244,7 @@ class GeometricalSampleGenerator(SampleGenerator):
                 'no location to follow',
             )
 
-        locations = self._locations(trial.filter(is_fixation))
+        locations = fixation_locations(trial.filter(is_fixation), generator=self.name)
 
         # Rounding can put a sample just below the onset or end it falls on, so events are compared
         # with a margin far below their precision of a microsecond.

@@ -152,6 +152,35 @@ def drop_zero_durations(events: Events, *, generator: str | None = None) -> Even
     return rendered
 
 
+def fixation_locations(fixations: pl.DataFrame, *, generator: str | None = None) -> np.ndarray:
+    """Return the locations of the fixations, rejecting any that is not two finite numbers."""
+    if 'location' not in fixations.columns:
+        raise ValueError(
+            f"{_prefix(generator)}the events need a 'location' column holding the position of "
+            'each fixation, for example from the location event property, but the columns '
+            f'are: {fixations.columns}',
+        )
+
+    locations = fixations['location'].to_list()
+    for location in locations:
+        if not isinstance(location, list) or len(location) != 2:
+            raise ValueError(
+                f"{_prefix(generator)}every fixation needs a 'location' of two components, "
+                f'but one has: {location}',
+            )
+        if not all(
+            isinstance(value, numbers.Real) and not isinstance(value, bool)
+            and math.isfinite(value)
+            for value in location
+        ):
+            raise ValueError(
+                f"{_prefix(generator)}both components of a 'location' must be a finite "
+                f'number, but one fixation has: {location}',
+            )
+
+    return np.array(locations, dtype=float).reshape(-1, 2)
+
+
 def per_trial(
         events: Events,
         synthesize: Callable[[pl.DataFrame], pl.DataFrame],
