@@ -294,7 +294,7 @@ def test_bridge_gaps_raises_error(events, max_gap, exception, msg_substrings):
 
 def test_overlap_raises_no_input_contract_error():
     """An overlap breaks no generator's contract here, since bridge_gaps is no generator."""
-    events = Events(name=['fixation'] * 2, onsets=[0, 200], offsets=[250, 560])
+    events = Events(name=['fixation'] * 2, onsets=[0, 200], durations=[250, 360])
 
     with pytest.raises(ValueError) as excinfo:
         bridge_gaps(events)

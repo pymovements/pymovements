@@ -130,7 +130,7 @@ def test_declared_generator_rejects_events_before_generating(
 
 
 def test_declared_generator_rejects_empty_events(declared_sample_generator):
-    events = Events(name=[], onsets=[], offsets=[], time_unit='ms')
+    events = Events(name=[], onsets=[], durations=[], time_unit='ms')
 
     with pytest.raises(InputContractError) as excinfo:
         declared_sample_generator(sampling_rate=1000.0).generate(events=events, seed=42)
