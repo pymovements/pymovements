@@ -12,6 +12,10 @@ Synthetic
 
     EventGenerator
     SampleGenerator
+    SampleGeneratorCapabilities
+    SignalRepresentation
+    InputContractError
+    OutputContractError
     EventGeneratorRegistry
     SampleGeneratorRegistry
     Range
