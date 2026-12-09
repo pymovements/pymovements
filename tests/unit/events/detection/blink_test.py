@@ -987,6 +987,28 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
             ),
             id='gap_in_time_unit_absorbed_at_2000hz',
         ),
+        pytest.param(
+            # Two NaN blinks at 90 Hz with a 3-sample gap. Region 1: samples 9..26, gap: samples
+            # 27..29, Region 2: samples 30..44. The gap of three sampling intervals divided by the
+            # interval lands just below 3 in floating point and still covers the 3-sample run, so
+            # both regions merge into 36 samples (100..500 ms).
+            {
+                'sampling_rate': 90,
+                'pupil': pl.concat([
+                    pl.repeat(500.0, 9, eager=True),
+                    pl.repeat(None, 18, dtype=pl.Float64, eager=True),
+                    pl.repeat(500.0, 3, eager=True),
+                    pl.repeat(None, 15, dtype=pl.Float64, eager=True),
+                    pl.repeat(500.0, 15, eager=True),
+                ]),
+                'minimum_gap': 3 * (1000 / 90),
+            },
+            Events(
+                name='blink', onsets=[100], durations=[400],
+                sampling_rate=90,
+            ),
+            id='gap_in_time_unit_absorbed_despite_float_rounding_at_90hz',
+        ),
     ],
 )
 def test_blink_detects_events(kwargs, expected):

@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import datetime
+import math
 from collections.abc import Sequence
 
 import numpy
@@ -220,8 +221,9 @@ def blink(
 
     # Stage 3: Combine blinks with less than minimum time gap in-between.
     if minimum_gap > 0:
+        minimum_gap_samples = minimum_gap / sampling_interval
         candidate_mask = _merge_blink_candidates(
-            candidate_mask, minimum_gap / sampling_interval, minimum_candidates_around_gap,
+            candidate_mask, minimum_gap_samples, minimum_candidates_around_gap,
         )
 
     # Group consecutive candidate_mask samples into events
@@ -278,7 +280,8 @@ def _merge_blink_candidates(
     candidate_mask: numpy.ndarray
         Boolean array of flagged samples.
     minimum_gap: float
-        Maximum length in samples of an unflagged run to absorb.
+        Maximum length in samples of an unflagged run to absorb. A run whose length equals this
+        value up to floating point rounding is absorbed.
     minimum_candidate_duration_to_absorb_gap: tuple[int, int]
         Minimum flagged samples required on each side.
 
@@ -299,7 +302,9 @@ def _merge_blink_candidates(
 
     for run in runs:
         run_len = len(run)
-        if run_len > minimum_gap:
+        # A gap given as a time can land just below a whole number of samples after the division
+        # by the sampling interval, so a run of that many samples counts as covered.
+        if run_len > minimum_gap and not math.isclose(run_len, minimum_gap):
             continue
 
         start = run[0]
