@@ -20,7 +20,7 @@
 """Provides the implementation of the I-VT algorithm."""
 from __future__ import annotations
 
-from datetime import timedelta
+import datetime
 
 import numpy
 import polars
@@ -40,7 +40,7 @@ from pymovements.transforms.numpy import norm
 def ivt(
         velocities: list[list[float]] | list[tuple[float, float]] | numpy.ndarray | polars.Series,
         timesteps: list[int] | list[float] | numpy.ndarray | polars.Series | None = None,
-        minimum_duration: float | timedelta | numpy.timedelta64 | polars.Expr = 100,
+        minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr = 100,
         velocity_threshold: float = 20.0,
         include_nan: bool = False,
         name: str = 'fixation',
@@ -66,7 +66,7 @@ def ivt(
         Corresponding continuous 1D timestep time series. Fractional (float) timesteps are
         accepted. If None, the timesteps are built from ``sampling_rate`` as a grid in milliseconds
         starting at ``0``. (default: None)
-    minimum_duration: float | timedelta | numpy.timedelta64 | polars.Expr
+    minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr
         Minimum fixation duration. A plain number is in the units used in ``timesteps``, which
         are milliseconds for a ``polars.Duration`` timesteps series and for ``timesteps=None``.
         A :py:class:`datetime.timedelta`, a :py:class:`numpy.timedelta64` or a polars duration

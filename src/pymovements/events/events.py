@@ -21,11 +21,11 @@
 # pylint: disable=too-many-lines
 from __future__ import annotations
 
+import datetime
 import math
 import warnings
 from collections.abc import Sequence
 from copy import deepcopy
-from datetime import timedelta
 from numbers import Real
 from typing import Any
 from typing import Literal
@@ -2408,7 +2408,7 @@ class Events:
     def merge_subsequent_close_events(
             self,
             name: str = 'fixation',
-            max_gap: float | timedelta | np.timedelta64 | polars.Expr = 50,
+            max_gap: float | datetime.timedelta | np.timedelta64 | polars.Expr = 50,
             verbose: bool = False,
     ) -> None:
         """Merge subsequent events if they are separated by a gap smaller than a threshold.
@@ -2418,7 +2418,7 @@ class Events:
         name: str
             The name of the events to be merged. (default: 'fixation')
 
-        max_gap: float | timedelta | np.timedelta64 | polars.Expr
+        max_gap: float | datetime.timedelta | np.timedelta64 | polars.Expr
             The maximum gap between subsequent fixation events to be merged. A plain number is in
             milliseconds. A :py:class:`datetime.timedelta`, a :py:class:`numpy.timedelta64` or a
             polars duration expression such as ``pl.duration(milliseconds=50)`` is converted to

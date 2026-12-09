@@ -20,7 +20,7 @@
 """Provides the implementation for I-DT algorithm."""
 from __future__ import annotations
 
-from datetime import timedelta
+import datetime
 
 import numpy
 import polars
@@ -58,7 +58,7 @@ def dispersion(positions: list[list[float]] | numpy.ndarray) -> float:
 def idt(
         positions: list[list[float]] | list[tuple[float, float]] | numpy.ndarray | polars.Series,
         timesteps: list[int] | list[float] | numpy.ndarray | polars.Series | None = None,
-        minimum_duration: float | timedelta | numpy.timedelta64 | polars.Expr = 100,
+        minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr = 100,
         dispersion_threshold: float = 1.0,
         include_nan: bool = False,
         name: str = 'fixation',
@@ -89,7 +89,7 @@ def idt(
         Corresponding continuous 1D timestep time series. Fractional (float) timesteps are
         accepted. If None, the timesteps are built from ``sampling_rate`` as a grid in milliseconds
         starting at ``0``. (default: None)
-    minimum_duration: float | timedelta | numpy.timedelta64 | polars.Expr
+    minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr
         Minimum fixation duration. Each sample covers the interval to its successor, so a
         fixation is measured from its first sample to the sample after its last one. The last
         sample covers the nominal interval of ``sampling_rate``. A plain number is in the units

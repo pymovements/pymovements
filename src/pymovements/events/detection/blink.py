@@ -20,8 +20,8 @@
 """Provides detection of blinks from the pupil signal."""
 from __future__ import annotations
 
+import datetime
 from collections.abc import Sequence
-from datetime import timedelta
 
 import numpy
 import polars
@@ -41,8 +41,8 @@ def blink(
         *,
         timesteps: list[int] | numpy.ndarray | polars.Series | None = None,
         delta: float | None = None,
-        minimum_duration: float | timedelta | numpy.timedelta64 | polars.Expr = 50,
-        maximum_duration: float | timedelta | numpy.timedelta64 | polars.Expr | None = 500,
+        minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr = 50,
+        maximum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr | None = 500,
         minimum_gap: float = 5,
         minimum_candidates_around_gap: tuple[int, int] | int = 2,
         name: str = 'blink',
@@ -83,14 +83,14 @@ def blink(
         auto-estimated as ``5 * numpy.nanpercentile(abs_diff, 95)`` from valid absolute
         differences.
         (default: None)
-    minimum_duration: float | timedelta | numpy.timedelta64 | polars.Expr
+    minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr
         Minimum blink duration. A plain number is in the units used in ``timesteps``, which are
         milliseconds for a ``polars.Duration`` timesteps series and for ``timesteps=None``. A
         :py:class:`datetime.timedelta`, a :py:class:`numpy.timedelta64` or a polars duration
         expression such as ``pl.duration(milliseconds=50)`` is converted to milliseconds, which
         presumes millisecond ``timesteps``.
         (default: 50)
-    maximum_duration: float | timedelta | numpy.timedelta64 | polars.Expr | None
+    maximum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr | None
         Maximum blink duration, in the same forms and units as ``minimum_duration``.
         Set to None to disable the upper bound.
         (default: 500)

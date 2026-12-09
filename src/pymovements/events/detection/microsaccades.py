@@ -20,8 +20,8 @@
 """Provides the implementation for the Engbert microsaccades algorithm."""
 from __future__ import annotations
 
+import datetime
 from collections.abc import Sized
-from datetime import timedelta
 
 import numpy
 import polars
@@ -40,7 +40,7 @@ from pymovements.transforms.numpy import consecutive
 def microsaccades(
         velocities: list[list[float]] | list[tuple[float, float]] | numpy.ndarray | polars.Series,
         timesteps: list[int] | list[float] | numpy.ndarray | polars.Series | None = None,
-        minimum_duration: float | timedelta | numpy.timedelta64 | polars.Expr = 6,
+        minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr = 6,
         threshold: numpy.ndarray | tuple[float, float] | str = 'engbert2015',
         threshold_factor: float = 6,
         minimum_threshold: float = 1e-10,
@@ -68,7 +68,7 @@ def microsaccades(
         Corresponding continuous 1D timestep time series. Fractional (float) timesteps are
         accepted. If None, the timesteps are built from ``sampling_rate`` as a grid in milliseconds
         starting at ``0``. (default: None)
-    minimum_duration: float | timedelta | numpy.timedelta64 | polars.Expr
+    minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr
         Minimum saccade duration. A plain number is in the units used in ``timesteps``, which
         are milliseconds for a ``polars.Duration`` timesteps series and for ``timesteps=None``.
         A :py:class:`datetime.timedelta`, a :py:class:`numpy.timedelta64` or a polars duration
