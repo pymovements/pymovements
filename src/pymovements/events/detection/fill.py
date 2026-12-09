@@ -20,7 +20,7 @@
 """Provides the implementation of the event fill function."""
 from __future__ import annotations
 
-from datetime import timedelta
+import datetime
 
 import numpy
 import polars
@@ -39,7 +39,7 @@ from pymovements.transforms.numpy import consecutive
 def fill(
         events: Events,
         timesteps: list[int] | numpy.ndarray | polars.Series,
-        minimum_duration: float | timedelta | numpy.timedelta64 | polars.Expr = 1,
+        minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr = 1,
         name: str = 'unclassified',
         *,
         sampling_rate: float,
@@ -58,7 +58,7 @@ def fill(
         interval after its last timestep can lose that last timestep. The event ``onset`` and
         ``duration`` values must be in the same unit as ``timesteps``. When ``events`` stores
         ``polars.Duration`` time columns, ``timesteps`` are expected to be in milliseconds.
-    minimum_duration: float | timedelta | numpy.timedelta64 | polars.Expr
+    minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr
         Minimum duration of a filled event. A plain number is in the units used in
         ``timesteps``, which are milliseconds for a ``polars.Duration`` timesteps series. A
         :py:class:`datetime.timedelta`, a :py:class:`numpy.timedelta64` or a polars duration

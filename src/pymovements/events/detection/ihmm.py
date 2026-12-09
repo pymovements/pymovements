@@ -20,8 +20,8 @@
 """Provides the implementation for I-HMM algorithm."""
 from __future__ import annotations
 
+import datetime
 import warnings
-from datetime import timedelta
 from typing import Any
 from typing import overload
 
@@ -1065,7 +1065,7 @@ def _validate_hmm_parameters_dict(hmm_parameters_dict: dict) -> dict[str, numpy.
 def ihmm(
         velocities: list[list[float]] | list[tuple[float, float]] | numpy.ndarray | polars.Series,
         timesteps: list[int] | numpy.ndarray | polars.Series | None = None,
-        minimum_duration: float | timedelta | numpy.timedelta64 | polars.Expr = 100,
+        minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr = 100,
         mu: list[float] | numpy.ndarray | None = None,
         sigma: list[float] | numpy.ndarray | None = None,
         init_state: list[float] | numpy.ndarray | None = None,
@@ -1104,7 +1104,7 @@ def ihmm(
         are built from ``sampling_rate`` as a grid in milliseconds starting at ``0``.
         (default: None)
 
-    minimum_duration: float | timedelta | numpy.timedelta64 | polars.Expr
+    minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr
         Minimum fixation duration. A plain number is in the units used in ``timesteps``, which
         are milliseconds for a ``polars.Duration`` timesteps series and for ``timesteps=None``.
         A :py:class:`datetime.timedelta`, a :py:class:`numpy.timedelta64` or a polars duration

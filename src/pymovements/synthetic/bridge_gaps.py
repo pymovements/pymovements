@@ -20,7 +20,7 @@
 """Provides gap bridging for event sequences."""
 from __future__ import annotations
 
-from datetime import timedelta
+import datetime
 
 import numpy as np
 import polars as pl
@@ -35,7 +35,7 @@ from pymovements.synthetic._utils import previous_end
 def bridge_gaps(
         events: Events,
         *,
-        max_gap: float | timedelta | np.timedelta64 | pl.Expr | None = None,
+        max_gap: float | datetime.timedelta | np.timedelta64 | pl.Expr | None = None,
 ) -> Events:
     """Return the events with each gap between two consecutive events filled by a saccade.
 
@@ -48,7 +48,7 @@ def bridge_gaps(
     ----------
     events: Events
         The events to bridge. They are not modified.
-    max_gap: float | timedelta | np.timedelta64 | pl.Expr | None
+    max_gap: float | datetime.timedelta | np.timedelta64 | pl.Expr | None
         The longest gap that is bridged, or ``None`` to bridge every gap. A plain number is in
         milliseconds. A :py:class:`datetime.timedelta`, a :py:class:`numpy.timedelta64` or a
         polars duration expression such as ``pl.duration(milliseconds=100)`` is converted to
