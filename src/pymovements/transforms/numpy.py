@@ -177,27 +177,28 @@ def pos2acc(
         mode: str = 'interp',
         cval: float = 0.0,
 ) -> np.ndarray:
-    """Compute velocity time series from 2-dimensional position time series.
+    """Compute acceleration time series from 2-dimensional position time series.
 
     Parameters
     ----------
     arr: list[float] | list[list[float]] | np.ndarray
         Continuous 2D position time series
     sampling_rate: float
-        Sampling rate of input time series.
+        Sampling rate of input time series in Hz.
     window_length: int
-        The window size to use. (default: 7)
+        The window size to use in number of samples. (default: 7)
     degree: int
         The degree of the polynomial to use. (default: 2)
     mode: str
         The padding mode to use. (default: 'interp')
     cval: float
-        A constant value for padding. (default: 0.0)
+        A constant value for padding, in the same unit as ``arr``. (default: 0.0)
 
     Returns
     -------
     np.ndarray
-        Velocity time series in input_unit / sec
+        Acceleration time series in input position units per second squared (e.g., deg/s^2 or
+        px/s^2).
 
     Examples
     --------
@@ -207,12 +208,12 @@ def pos2acc(
     ...    sampling_rate=1000,
     ...    window_length=5,
     ... )
-    array([[2000., 2000.],
-           [2000., 2000.],
-           [2000., 2000.],
-           [2000., 2000.],
-           [2000., 2000.],
-           [2000., 2000.]])
+    array([[2000000., 2000000.],
+           [2000000., 2000000.],
+           [2000000., 2000000.],
+           [2000000., 2000000.],
+           [2000000., 2000000.],
+           [2000000., 2000000.]])
     """
     scipy_signal = importlib.import_module('scipy.signal')
 
@@ -228,12 +229,14 @@ def pos2acc(
         )
 
     acc = np.zeros(arr.shape)
+    delta = 1 / sampling_rate
 
-    # transform to velocities
+    # transform to accelerations
     if arr.ndim == 1:
         acc = scipy_signal.savgol_filter(
             x=arr,
             deriv=2,
+            delta=delta,
             window_length=window_length,
             polyorder=degree,
             mode=mode,
@@ -245,12 +248,12 @@ def pos2acc(
             acc[:, channel_id] = scipy_signal.savgol_filter(
                 x=arr[:, channel_id],
                 deriv=2,
+                delta=delta,
                 window_length=window_length,
                 polyorder=degree,
                 mode=mode,
                 cval=cval,
             )
-    acc *= sampling_rate
 
     return acc
 
@@ -271,7 +274,7 @@ def pos2vel(
     arr: list[float] | list[list[float]] | np.ndarray
         Continuous 2D position time series
     sampling_rate: float
-        Sampling rate of input time series. (default: 1000)
+        Sampling rate of input time series in Hz. (default: 1000)
     method: str
         Following methods are available:
         * *smooth*: velocity is calculated from the difference of the mean values
@@ -287,7 +290,7 @@ def pos2vel(
     Returns
     -------
     np.ndarray
-        Velocity time series in input_unit / sec
+        Velocity time series in input position units per second (e.g., deg/s or px/s).
 
     Raises
     ------
@@ -405,7 +408,7 @@ def norm(arr: np.ndarray, axis: int | None = None) -> np.ndarray | Any:
     Returns
     -------
     np.ndarray | Any
-        Norm of input array.
+        Norm of input array, in the same unit as ``arr``.
 
     Raises
     ------
@@ -454,7 +457,7 @@ def split(
     arr: np.ndarray
         Input sequence of shape (N, L, C).
     window_size: int
-        size of subsequences
+        Size of subsequences in number of samples.
     keep_padded: bool
         If True, last subsequence (if not of length `window_size`) is kept in the output array and
         padded with np.nan. (default: True)

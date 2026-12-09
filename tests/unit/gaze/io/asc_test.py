@@ -20,11 +20,13 @@
 """Test read from eyelink asc files."""
 import io
 import re
+import warnings
 from datetime import timedelta
 
 import polars as pl
 import pytest
 from polars.testing import assert_frame_equal
+from polars.testing import assert_series_equal
 
 from pymovements import DatasetLibrary
 from pymovements import Experiment
@@ -783,6 +785,37 @@ def test_from_asc_attaches_calibration_grade_only_with_matching_header(
 @pytest.mark.filterwarnings('ignore:.*No eye tracker vendor found.*:UserWarning')
 @pytest.mark.filterwarnings('ignore:.*No eye tracker model found.*:UserWarning')
 @pytest.mark.filterwarnings('ignore:.*No eye tracker software version found.*:UserWarning')
+def test_from_asc_parses_calibration_grades(make_text_file):
+    body = (
+        'MSG	524874 RECCFG CR 1000 2 1 L\n'
+        'MSG	524874 GAZE_COORDS 0 0 1919 1079\n'
+        'MSG	524875 !CAL\n'
+        '>>>>>>> CALIBRATION (HV9,P-CR) FOR LEFT: <<<<<<<<<\n'
+        'MSG	524878 !CAL CALIBRATION HV9 L LEFT    GOOD\n'
+        'MSG	524885 !CAL\n'
+        '>>>>>>> CALIBRATION (HV5,P-CR) FOR RIGHT: <<<<<<<<<\n'
+        'MSG	524888 !CAL CALIBRATION HV5 R RIGHT    FAILED\n'
+    )
+    filepath = make_text_file(filename='cal_grades.asc', body=body)
+
+    gaze = from_asc(filepath)
+
+    assert gaze.calibrations.rows() == [
+        (timedelta(milliseconds=524_875), 9, 'left', 'P-CR', 'GOOD'),
+        (timedelta(milliseconds=524_885), 5, 'right', 'P-CR', 'FAILED'),
+    ]
+
+
+@pytest.mark.filterwarnings('ignore:.*No metadata.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No mount configuration.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No recording configuration.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No samples configuration.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No screen resolution.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No sampling rate found.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No tracked eye information found.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No eye tracker vendor found.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No eye tracker model found.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No eye tracker software version found.*:UserWarning')
 def test_from_asc_parses_validation_grades_and_full_scores(make_text_file):
     body = (
         'MSG	524874 RECCFG CR 1000 2 1 L\n'
@@ -797,12 +830,11 @@ def test_from_asc_parses_validation_grades_and_full_scores(make_text_file):
 
     gaze = from_asc(filepath)
 
-    assert gaze.validations.select(['eye', 'grade', 'accuracy_avg', 'accuracy_max']).rows() == [
-        ('right', 'GOOD', 0.5, 0.9),
-        ('left', 'ABORTED', None, None),
-        ('right', 'POOR', 12.37, 25.25),
+    assert gaze.validations.rows() == [
+        (timedelta(milliseconds=524_879), 9, 'right', 0.5, 0.9, 'GOOD'),
+        (timedelta(milliseconds=524_880), None, 'left', None, None, 'ABORTED'),
+        (timedelta(milliseconds=524_881), 9, 'right', 12.37, 25.25, 'POOR'),
     ]
-    assert gaze.validations['num_points'].to_list() == [9, None, 9]
 
 
 @pytest.mark.parametrize(
@@ -862,14 +894,12 @@ def test_from_asc_sets_public_val_interfaces(filename, make_example_file):
                     ],
                     'eye': ['left', 'left', 'left'],
                     'onset': [2154563, 2339227, 2339246],
-                    'offset': [2154695, 2339245, 2339290],
-                    'duration': [132, 18, 44],
+                    'duration': [133, 19, 45],
                 },
                 schema={
                     'name': pl.Utf8,
                     'eye': pl.Utf8,
                     'onset': pl.Duration('ms'),
-                    'offset': pl.Duration('ms'),
                     'duration': pl.Duration('ms'),
                 },
             ),
@@ -887,15 +917,13 @@ def test_from_asc_sets_public_val_interfaces(filename, make_example_file):
                     ],
                     'eye': ['left', 'left', 'left'],
                     'onset': [2154563, 2339227, 2339246],
-                    'offset': [2154695, 2339245, 2339290],
-                    'duration': [132, 18, 44],
+                    'duration': [132_500, 18_500, 44_500],
                 },
                 schema={
                     'name': pl.Utf8,
                     'eye': pl.Utf8,
                     'onset': pl.Duration('ms'),
-                    'offset': pl.Duration('ms'),
-                    'duration': pl.Duration('ms'),
+                    'duration': pl.Duration('us'),
                 },
             ),
             id='eyelink_asc_mono_2khz_with_events',
@@ -919,16 +947,12 @@ def test_from_asc_sets_public_val_interfaces(filename, make_example_file):
                     'onset': [
                         1408667, 1408667, 1408793, 1408787, 1408774, 1408778, 1408897, 1408899,
                     ],
-                    'offset': [
-                        1408773, 1408777, 1408872, 1408883, 1408896, 1408898, 1409025, 1409027,
-                    ],
-                    'duration': [106, 110, 79, 96, 122, 120, 128, 128],
+                    'duration': [107, 111, 80, 97, 123, 121, 129, 129],
                 },
                 schema={
                     'name': pl.Utf8,
                     'eye': pl.Utf8,
                     'onset': pl.Duration('ms'),
-                    'offset': pl.Duration('ms'),
                     'duration': pl.Duration('ms'),
                 },
             ),
@@ -946,6 +970,182 @@ def test_from_asc_example_file_has_expected_events(
         pl.col(pl.Duration('ms')).cast(pl.Duration('us')),
     )
     assert_frame_equal(gaze.events.frame, expected_event_frame, check_column_order=False)
+
+
+@pytest.mark.parametrize(
+    ('events', 'expected_names'),
+    [
+        pytest.param('blink', ['blink_eyelink'] * 2, id='single_type'),
+        pytest.param(['blink'], ['blink_eyelink'] * 2, id='single_type_list'),
+        pytest.param(
+            ['fixation', 'saccade'],
+            ['fixation_eyelink'] * 2 + ['saccade_eyelink'] * 2 + ['fixation_eyelink'] * 2,
+            id='two_types',
+        ),
+        pytest.param(
+            ['fixation', 'saccade', 'blink'],
+            ['fixation_eyelink'] * 2 + ['blink_eyelink'] * 2 + ['saccade_eyelink'] * 2
+            + ['fixation_eyelink'] * 2,
+            id='all_types',
+        ),
+    ],
+)
+def test_from_asc_parses_selected_event_types(events, expected_names, make_example_file):
+    filepath = make_example_file('eyelink_binocular_example.asc')
+    gaze = from_asc(filepath, events=events)
+    all_events = from_asc(filepath, events=True).events.frame
+
+    assert gaze.events.frame['name'].to_list() == expected_names
+    assert_frame_equal(
+        gaze.events.frame,
+        all_events.filter(pl.col('name').is_in(expected_names)),
+    )
+
+
+@pytest.mark.parametrize('events', [[], False])
+def test_from_asc_parses_no_events(events, make_example_file):
+    filepath = make_example_file('eyelink_binocular_example.asc')
+    gaze = from_asc(filepath, events=events)
+
+    assert gaze.events.frame.is_empty()
+
+
+@pytest.mark.parametrize('events', ['microsaccade', ['fixation', 'Blink']])
+def test_from_asc_unknown_event_type_raises(events, make_example_file):
+    filepath = make_example_file('eyelink_binocular_example.asc')
+
+    with pytest.raises(ValueError, match='unknown event types'):
+        from_asc(filepath, events=events)
+
+
+@pytest.mark.parametrize(
+    ('filename', 'expected_offsets', 'expected_sampling_rate'),
+    [
+        pytest.param(
+            'eyelink_monocular_example.asc',
+            [2154695, 2339245, 2339290],
+            1000.0,
+            id='eyelink_asc_mono',
+        ),
+        pytest.param(
+            'eyelink_monocular_2khz_example.asc',
+            [2154695, 2339245, 2339290],
+            2000.0,
+            id='eyelink_asc_mono_2khz',
+        ),
+        pytest.param(
+            'eyelink_binocular_example.asc',
+            [1408773, 1408777, 1408872, 1408883, 1408896, 1408898, 1409025, 1409027],
+            1000.0,
+            id='eyelink_asc_bino',
+        ),
+    ],
+)
+def test_from_asc_parse_offset_keeps_inclusive_offsets(
+        filename, expected_offsets, expected_sampling_rate, make_example_file,
+):
+    filepath = make_example_file(filename)
+    gaze_without_offsets = from_asc(filepath, events=True)
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings('error', message='.*contradict.*')
+        gaze = from_asc(filepath, events=True, parse_offset=True)
+
+    expected_offset = pl.Series(
+        'offset', expected_offsets, dtype=pl.Duration('ms'),
+    ).cast(pl.Duration('us'))
+    assert_series_equal(gaze.events.frame['offset'], expected_offset)
+    assert_series_equal(
+        gaze.events.frame['duration'], gaze_without_offsets.events.frame['duration'],
+    )
+    assert gaze.events.metadata['offset'] == {'inclusive': True}
+    assert gaze.events.metadata['sampling_rate'] == expected_sampling_rate
+
+
+def test_from_asc_without_parse_offset_stores_no_offset_entry(make_example_file):
+    filepath = make_example_file('eyelink_monocular_example.asc')
+    gaze = from_asc(filepath, events=True)
+
+    assert 'offset' not in gaze.events.frame.columns
+    assert 'offset' not in gaze.events.metadata
+    assert gaze.events.metadata['sampling_rate'] == 1000.0
+
+
+@pytest.mark.filterwarnings('ignore:.*No metadata.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No mount configuration.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No samples configuration.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No screen resolution.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No eye tracker vendor found.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No eye tracker model found.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No eye tracker software version found.*:UserWarning')
+def test_from_asc_parse_offset_end_timestamp_disagreeing_with_dur_raises(make_text_file):
+    body = (
+        'MSG\t999 RECCFG CR 1000 2 1 R\n'
+        'SAMPLES\tGAZE\tRIGHT\tRATE\t1000.00\tTRACKING\tCR\tFILTER\t2\n'
+        'SFIX R 1000\n'
+        'EFIX R 1000 1100 50 500.0 500.0 1000\n'
+    )
+    filepath = make_text_file(filename='dur_disagrees.asc', body=body)
+
+    gaze = from_asc(filepath, events=True)
+    assert gaze.events.frame['duration'].to_list() == [timedelta(milliseconds=50)]
+
+    with pytest.raises(ValueError, match='every row contradicts offsets_inclusive=True'):
+        from_asc(filepath, events=True, parse_offset=True)
+
+
+def test_from_asc_parse_offset_without_events_warns(make_example_file):
+    filepath = make_example_file('eyelink_monocular_example.asc')
+
+    with pytest.warns(UserWarning, match='parse_offset=True ignored: events=False'):
+        gaze = from_asc(filepath, parse_offset=True)
+
+    assert gaze.events.frame.height == 0
+
+
+@pytest.mark.filterwarnings('ignore:.*No metadata.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No mount configuration.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No recording configuration.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No samples configuration.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No screen resolution.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No sampling rate found.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No tracked eye information found.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No eye tracker vendor found.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No eye tracker model found.*:UserWarning')
+@pytest.mark.filterwarnings('ignore:.*No eye tracker software version found.*:UserWarning')
+def test_from_asc_parse_offset_without_sampling_rate_keeps_offset(make_text_file):
+    body = (
+        'SFIX R 1000\n'
+        'EFIX R 1000 1100 101 500.0 500.0 1000\n'
+    )
+    filepath = make_text_file(filename='no_rate.asc', body=body)
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings('error', message='.*contradict.*')
+        gaze = from_asc(filepath, events=True, parse_offset=True)
+
+    assert gaze.events.frame['offset'].to_list() == [timedelta(milliseconds=1100)]
+    assert gaze.events.frame['duration'].to_list() == [timedelta(milliseconds=101)]
+    assert gaze.events.metadata['offset'] == {'inclusive': True}
+    assert 'sampling_rate' not in gaze.events.metadata
+
+
+@pytest.mark.filterwarnings('ignore:ivt. No events were detected:UserWarning')
+def test_from_asc_events_survive_detect(make_example_file):
+    # Detection on top of the parsed events carries their offset convention and the rate entry
+    # and leaves the parsed rows as they are.
+    filepath = make_example_file('eyelink_monocular_example.asc')
+    experiment = Experiment(1280, 1024, 38, 30, 60, 'upper left', 1000)
+    gaze = from_asc(filepath, experiment=experiment, events=True, parse_offset=True)
+    parsed_events = gaze.events.frame.clone()
+
+    gaze.pix2deg()
+    gaze.pos2vel()
+    gaze.detect('ivt')
+
+    assert gaze.events.metadata['offset'] == {'inclusive': True}
+    assert gaze.events.metadata['sampling_rate'] == 1000
+    assert_frame_equal(gaze.events.frame, parsed_events)
 
 
 @pytest.mark.filterwarnings('ignore:.*No metadata.*:UserWarning')
@@ -1018,6 +1218,12 @@ def test_from_asc_corrupted_file_warning_contains_full_path(make_text_file):
             True,
             [(123_000, 152_000), ('message here', 'TEST 1')],
             id='multiple_messages',
+        ),
+        pytest.param(
+            'MSG 123 -2 message here\nMSG 124 TEST 1',
+            True,
+            [(124_000, 125_000), ('TEST 1', 'message here')],
+            id='message_offset',
         ),
         pytest.param(
             'MSG 123 message here\nMSG 152 TEST 1',
@@ -1103,7 +1309,6 @@ def test_from_asc_orphaned_event_end_marker_with_custom_patterns_does_not_raise_
             'name': ['fixation_eyelink'],
             'eye': ['right'],
             'onset': [1000],
-            'offset': [1100],
             'duration': [100],
             'trial_id': [None],
         },
@@ -1111,13 +1316,12 @@ def test_from_asc_orphaned_event_end_marker_with_custom_patterns_does_not_raise_
             'name': pl.Utf8,
             'eye': pl.Utf8,
             'onset': pl.Duration('ms'),
-            'offset': pl.Duration('ms'),
             'duration': pl.Duration('ms'),
             'trial_id': pl.Null,
         },
     )
     expected_events = expected_events.with_columns(
-        pl.col('onset', 'offset', 'duration').cast(pl.Duration('us')),
+        pl.col('onset', 'duration').cast(pl.Duration('us')),
     )
 
     assert_frame_equal(gaze.events.frame, expected_events, check_column_order=False)
@@ -1208,6 +1412,7 @@ _MONOCULAR_HEADER = (
     'START\t200 \tLEFT\tSAMPLES\tEVENTS\n'
     'SAMPLES\tGAZE\tLEFT\tRATE\t1000.00\tTRACKING\tCR\tFILTER\t2\n'
 )
+_MONOCULAR_HEADER_MESSAGE_TIME = timedelta(milliseconds=100)
 
 
 def test_from_asc_skips_malformed_sample_line():
@@ -1239,3 +1444,170 @@ def test_from_asc_calibration_timestamp_followed_by_sample_line():
     assert gaze.calibrations['num_points'].to_list() == [None]
     assert gaze.calibrations['eye'].to_list() == [None]
     assert gaze.samples['time'].to_list() == [timedelta(seconds=1)]
+
+
+@pytest.mark.parametrize(
+    ('prefix', 'expected_time'),
+    [
+        pytest.param('MSG\t2154562', timedelta(milliseconds=2_154_562), id='no_offset'),
+        pytest.param('MSG\t456119 -10', timedelta(milliseconds=456_129), id='negative_offset'),
+        pytest.param(
+            'MSG\t14108943 173', timedelta(milliseconds=14_108_770), id='positive_offset',
+        ),
+        pytest.param('MSG\t524874 +5', timedelta(milliseconds=524_869), id='plus_signed_offset'),
+        pytest.param('MSG\t3977219 0', timedelta(milliseconds=3_977_219), id='zero_offset'),
+        pytest.param(
+            'MSG\t2135819.5', timedelta(milliseconds=2_135_819.5), id='2khz_timestamp',
+        ),
+        pytest.param(
+            'MSG\t2154599.5 -11', timedelta(milliseconds=2_154_610.5),
+            id='2khz_timestamp_with_offset',
+        ),
+        pytest.param(
+            'MSG\t2096367.0 -4', timedelta(milliseconds=2_096_371),
+            id='2khz_integer_timestamp_with_offset',
+        ),
+        pytest.param('MSG 2091659 -4', timedelta(milliseconds=2_091_663), id='space_separator'),
+    ],
+)
+class TestFromAscMessageTimeFormats:
+
+    def test_message_time(self, prefix, expected_time):
+        content = _MONOCULAR_HEADER + f'{prefix} TRIAL 1\n'
+
+        gaze = from_asc(io.StringIO(content), messages=True)
+
+        messages = gaze.messages.filter(pl.col('time') > _MONOCULAR_HEADER_MESSAGE_TIME)
+        assert messages.rows() == [(expected_time, 'TRIAL 1')]
+
+    def test_calibration_time(self, prefix, expected_time):
+        content = (
+            _MONOCULAR_HEADER
+            + f'{prefix} !CAL\n'
+            + '>>>>>>> CALIBRATION (HV9,P-CR) FOR LEFT: <<<<<<<<<\n'
+            + f'{prefix} !CAL CALIBRATION HV9 L LEFT    GOOD\n'
+        )
+
+        gaze = from_asc(io.StringIO(content))
+
+        assert gaze.calibrations['time'].to_list() == [expected_time]
+
+    def test_validation_time(self, prefix, expected_time):
+        content = (
+            _MONOCULAR_HEADER
+            + f'{prefix} !CAL VALIDATION HV9 L LEFT GOOD ERROR 0.5 avg. 0.9 max\n'
+        )
+
+        gaze = from_asc(io.StringIO(content))
+
+        assert gaze.validations['time'].to_list() == [expected_time]
+
+    def test_validation_aborted_time(self, prefix, expected_time):
+        content = _MONOCULAR_HEADER + f'{prefix} !CAL VALIDATION L ABORTED\n'
+
+        gaze = from_asc(io.StringIO(content))
+
+        assert gaze.validations['time'].to_list() == [expected_time]
+
+
+@pytest.mark.parametrize(
+    ('line', 'expected_content'),
+    [
+        pytest.param('MSG 1000 12', '12', id='bare_integer'),
+        pytest.param('MSG 1000 -12', '-12', id='bare_negative_integer'),
+        pytest.param('MSG 1000 0.5 contrast', '0.5 contrast', id='float'),
+    ],
+)
+def test_from_asc_message_leading_number_is_content(line, expected_content):
+    gaze = from_asc(io.StringIO(_MONOCULAR_HEADER + line + '\n'), messages=True)
+
+    messages = gaze.messages.filter(pl.col('time') > _MONOCULAR_HEADER_MESSAGE_TIME)
+    assert messages.rows() == [(timedelta(milliseconds=1000), expected_content)]
+
+
+def test_from_asc_negative_corrected_time_warns_and_keeps_rows():
+    content = (
+        _MONOCULAR_HEADER
+        + 'MSG\t1000 1100 TRIALID 7\n'
+        + '1001\t10.0\t20.0\t3.0\t0.0\t.....\n'
+        + 'MSG\t1000 1100 !CAL\n'
+        + '>>>>>>> CALIBRATION (HV9,P-CR) FOR LEFT: <<<<<<<<<\n'
+        + 'MSG\t1000 1100 !CAL CALIBRATION HV9 L LEFT    GOOD\n'
+        + 'MSG\t1000 1100 !CAL VALIDATION L ABORTED\n'
+    )
+
+    with pytest.warns(UserWarning, match='4 message lines in file .* have an offset larger'):
+        gaze = from_asc(
+            io.StringIO(content),
+            patterns=[r'TRIALID (?P<trial_id>\d+)'],
+            messages=True,
+        )
+
+    assert gaze.messages.filter(pl.col('time') < timedelta(0)).rows() == [
+        (timedelta(milliseconds=-100), 'TRIALID 7'),
+        (timedelta(milliseconds=-100), '!CAL'),
+        (timedelta(milliseconds=-100), '!CAL CALIBRATION HV9 L LEFT    GOOD'),
+        (timedelta(milliseconds=-100), '!CAL VALIDATION L ABORTED'),
+    ]
+    assert gaze.samples['trial_id'].to_list() == ['7']
+    assert gaze.calibrations.select(['time', 'grade']).rows() == [
+        (timedelta(milliseconds=-100), 'GOOD'),
+    ]
+    assert gaze.validations.select(['time', 'grade']).rows() == [
+        (timedelta(milliseconds=-100), 'ABORTED'),
+    ]
+
+
+def test_from_asc_patterns_match_behind_message_offset():
+    content = (
+        _MONOCULAR_HEADER
+        + 'MSG 999 -3 DISPLAY_COORDS 0 0 1279 1023\n'
+        + 'MSG 1000 -14 TRIALID 7\n'
+        + '1001\t10.0\t20.0\t3.0\t0.0\t.....\n'
+        + 'MSG 1002 0 !V TRIAL_VAR SUBJECT_ID 42\n'
+    )
+
+    gaze = from_asc(
+        io.StringIO(content),
+        patterns=[r'TRIALID (?P<trial_id>\d+)'],
+        metadata_patterns=[r'!V TRIAL_VAR SUBJECT_ID (?P<subject_id>\d+)'],
+    )
+
+    assert gaze.samples['trial_id'].to_list() == ['7']
+    assert gaze._metadata['subject_id'] == '42'
+    assert gaze._metadata['DISPLAY_COORDS'] == (0.0, 0.0, 1279.0, 1023.0)
+
+
+def test_from_asc_pattern_does_not_match_message_offset():
+    content = (
+        _MONOCULAR_HEADER
+        + 'MSG 1000 -14 SYNCTIME\n'
+        + '1001\t10.0\t20.0\t3.0\t0.0\t.....\n'
+    )
+
+    gaze = from_asc(
+        io.StringIO(content),
+        patterns=[{'pattern': r'-14 SYNCTIME', 'column': 'synced', 'value': True}],
+    )
+
+    assert gaze.samples['synced'].to_list() == [None]
+
+
+def test_from_asc_messages_sorted_by_corrected_time():
+    content = (
+        _MONOCULAR_HEADER
+        + 'MSG 1000 A\n'
+        + 'MSG 1001 B\n'
+        + 'MSG 1001 -2 C\n'
+        + 'MSG 1002 D\n'
+        + 'MSG 1003 E\n'
+        + 'MSG 1005 3 F\n'
+    )
+
+    gaze = from_asc(io.StringIO(content), messages=True)
+
+    messages = gaze.messages.filter(pl.col('time') > _MONOCULAR_HEADER_MESSAGE_TIME)
+    assert messages['time'].to_list() == [
+        timedelta(milliseconds=ms) for ms in (1000, 1001, 1002, 1002, 1003, 1003)
+    ]
+    assert messages['content'].to_list() == ['A', 'B', 'D', 'F', 'C', 'E']

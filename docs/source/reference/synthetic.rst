@@ -12,9 +12,24 @@ Synthetic
 
     EventGenerator
     SampleGenerator
+    SampleGeneratorCapabilities
+    SignalRepresentation
+    InputContractError
+    OutputContractError
     EventGeneratorRegistry
     SampleGeneratorRegistry
     Range
+
+.. rubric:: Sample Generators
+
+.. autosummary::
+    :toctree: api
+    :nosignatures:
+    :template: class.rst
+
+    GANSampleGenerator
+    GeometricalSampleGenerator
+    StatisticalSampleGenerator
 
 .. rubric:: Functions
 

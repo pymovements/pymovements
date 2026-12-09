@@ -29,6 +29,7 @@ from typing import IO
 import polars as pl
 
 from pymovements._utils.sources import add_source
+from pymovements._utils.time import sampling_interval_us
 from pymovements.events.events import Events
 from pymovements.gaze._utils.parsing_begaze import parse_begaze
 from pymovements.gaze._utils.parsing_eyelink import parse_eyelink
@@ -54,7 +55,6 @@ def from_csv(
         column_schema_overrides: dict[str, type] | None = None,
         read_csv_kwargs: dict[str, Any] | None = None,
         metadata: dict[str, Any] | None = None,
-        **kwargs: Any,
 ) -> Gaze:
     """Initialize a :py:class:`~pymovements.Gaze`.
 
@@ -126,13 +126,6 @@ def from_csv(
         entry holding the path as given is added unless already present. When reloading a
         file previously saved with :py:meth:`~pymovements.Gaze.save`, the reloaded file
         itself is recorded, not the sources of the original data. (default: None)
-    **kwargs: Any
-        Additional keyword arguments to be passed to :py:func:`polars.read_csv` to read in the csv.
-        These can include custom separators, a subset of columns, or specific data types
-        for columns.
-
-        .. versionchanged:: 0.29.0
-            The loaded columns follow the order of ``columns`` instead of the file order.
 
     Returns
     -------
@@ -249,26 +242,6 @@ def from_csv(
     """
     if read_csv_kwargs is None:
         read_csv_kwargs = {}
-
-    if kwargs:
-        # Extract schema_overrides from deprecated kwargs before they reach pl.read_csv,
-        # as polars cannot apply Duration overrides at CSV-read time.
-        deprecated_schema_overrides = kwargs.pop('schema_overrides', {})
-        if deprecated_schema_overrides:
-            if column_schema_overrides is None:
-                column_schema_overrides = deprecated_schema_overrides
-            else:
-                column_schema_overrides = {**deprecated_schema_overrides, **column_schema_overrides}
-
-        warnings.warn(
-            DeprecationWarning(
-                "from_csv() argument '**kwargs' is deprecated since version v0.24.0. "
-                'This argument will be removed in v0.29.0.'
-                "Please use argument 'read_csv_kwargs' instead. ",
-            ),
-        )
-        # merge dictionaries, **kwargs takes precedence
-        read_csv_kwargs = {**read_csv_kwargs, **kwargs}
 
     # Read data.
     samples = pl.read_csv(file, **read_csv_kwargs)
@@ -424,7 +397,8 @@ def from_asc(
         add_columns: dict[str, str] | None = None,
         column_schema_overrides: dict[str, Any] | None = None,
         encoding: str | None = None,
-        events: bool = False,
+        events: bool | str | list[str] = False,
+        parse_offset: bool = False,
         messages: bool | list[str] = False,
         metadata: dict[str, Any] | None = None,
         extend_resolution: bool | None = None,
@@ -465,17 +439,27 @@ def from_asc(
         Text encoding of the file. If None, the locale encoding is used.
         Only applies to file paths and binary file objects; text file objects
         are already decoded. (default: None)
-    events: bool
-        Flag indicating if events should be parsed from the asc file. (default: False)
+    events: bool | str | list[str]
+        Flag indicating if events should be parsed from the asc file. If ``True``, all
+        fixations, saccades and blinks are parsed. Pass one of ``'fixation'``, ``'saccade'``
+        and ``'blink'``, or a list of them, to parse only these event types. The duration of
+        each event is the one reported in the file, and the sampling rate of the recording is
+        written to the events metadata when the file or ``experiment`` gives one.
+        (default: False)
+    parse_offset: bool
+        If ``True``, the end timestamps of the parsed events are kept as an ``offset`` column.
+        An end timestamp is the last sample of an event, so the column is declared inclusive and
+        each reported duration is checked against it. Only used with ``events``.
+        (default: False)
     messages: bool | list[str]
         Flag indicating if any additional messages should be parsed from the asc file
         and stored in :py:class:`pymovements.gaze.experiment.Experiment`.
-        The message format is 'MSG <timestamp> <content>'.
+        The message format is 'MSG <timestamp> [offset] <content>', see Notes.
         If True, all available messages will be parsed from the asc,
         alternatively, a list of regular expressions can be passed, and only the
         messages that match any of the regular expressions will be kept.
         Regular expressions are only applied to the message content,
-        implicitly parsing the `MSG <timestamp>` prefix.
+        implicitly parsing the `MSG <timestamp> [offset]` prefix.
         (default: False)
     metadata: dict[str, Any] | None
         Dictionary containing additional metadata. When ``file`` is a path, a ``Sources``
@@ -493,6 +477,12 @@ def from_asc(
     -------
     Gaze
         The initialized gaze object read from the asc file.
+
+    Raises
+    ------
+    ValueError
+        If ``parse_offset`` is ``True`` and every parsed end timestamp contradicts its reported
+        duration.
 
     Notes
     -----
@@ -544,6 +534,25 @@ def from_asc(
     binocular recording. Per-recording metadata that tells the two cases apart is planned in
     `issue 1663 <https://github.com/pymovements/pymovements/issues/1663>`_.
 
+    Message lines can carry a timestamp offset, ``MSG <timestamp> [offset] <text>``. The offset is
+    a signed integer in milliseconds, and the message refers to an event at ``timestamp - offset``.
+    The parsed message time is this corrected time, and messages are sorted by it. Calibrations and
+    validations parsed from message lines also carry the corrected time. The offset is
+    removed from the content, so ``patterns`` and ``metadata_patterns`` match the text without it.
+
+    ==============================  ==========  ===============
+    Line                            Time        Content
+    ==============================  ==========  ===============
+    ``MSG 456119 -10 TRIAL 1``      456129      ``TRIAL 1``
+    ``MSG 1000 12``                 1000        ``12``
+    ``MSG 1000 3 trials left``      997         ``trials left``
+    ==============================  ==========  ===============
+
+    A leading integer counts as an offset only if more text follows. Message text that starts with
+    an integer followed by more text is therefore misread, as in the last row. If an offset is
+    larger than its timestamp, the corrected time is negative and a warning is raised. Columns
+    added by ``patterns`` change at the message's line in the file, not at its corrected time.
+
     Examples
     --------
     We can load an asc file stored at `tests/files/eyelink_monocular_example.asc` into a ``Gaze``:
@@ -589,6 +598,12 @@ def from_asc(
     else:
         _patterns = patterns
 
+    if parse_offset and not events:
+        warnings.warn(
+            'parse_offset=True ignored: events=False, so no events are parsed.',
+            UserWarning,
+        )
+
     # Read data.
     samples, event_data, parsed_metadata, messages_df = parse_eyelink(
         file,
@@ -598,6 +613,7 @@ def from_asc(
         encoding=encoding,
         messages=messages,
         extend_resolution=extend_resolution,
+        events=events,
     )
 
     if add_columns is not None:
@@ -640,10 +656,18 @@ def from_asc(
     calibrations = metadata_to_cal_frame(parsed_metadata)
     validations = metadata_to_val_frame(parsed_metadata)
 
+    parsed_events = None
+    if events:
+        parsed_events = Events(
+            event_data if parse_offset else event_data.drop('offset'),
+            offsets_inclusive=True if parse_offset else None,
+            sampling_rate=experiment.eyetracker.sampling_rate,
+        )
+
     gaze = Gaze(
         samples=samples,
         experiment=experiment,
-        events=Events(event_data) if events else None,
+        events=parsed_events,
         messages=messages_df,
         trial_columns=trial_columns,
         time_column='time',
@@ -668,7 +692,6 @@ def from_ipc(
         column_schema_overrides: dict[str, type] | None = None,
         read_ipc_kwargs: dict[str, Any] | None = None,
         metadata: dict[str, Any] | None = None,
-        **kwargs: Any,
 ) -> Gaze:
     """Initialize a :py:class:`~pymovements.Gaze`.
 
@@ -702,8 +725,6 @@ def from_ipc(
         entry holding the path as given is added unless already present. When reloading a
         file previously saved with :py:meth:`~pymovements.Gaze.save`, the reloaded file
         itself is recorded, not the sources of the original data. (default: None)
-    **kwargs: Any
-            Additional keyword arguments to be passed to :py:func:`polars.read_ipc`.
 
     Returns
     -------
@@ -739,17 +760,6 @@ def from_ipc(
     """
     if read_ipc_kwargs is None:
         read_ipc_kwargs = {}
-
-    if kwargs:
-        warnings.warn(
-            DeprecationWarning(
-                "from_ipc() argument '**kwargs' is deprecated since version v0.24.0. "
-                'This argument will be removed in v0.29.0.',
-                "Please use argument 'read_ipc_kwargs' instead. ",
-            ),
-        )
-        # merge dictionaries, **kwargs takes precedence
-        read_ipc_kwargs = {**read_ipc_kwargs, **kwargs}
 
     # Read data.
     samples = pl.read_ipc(file, **read_ipc_kwargs)
@@ -903,7 +913,8 @@ def _fill_experiment_from_parsing_begaze_metadata(
 
     Behavior:
     - Create a new ``Experiment`` if none is provided, using the parsed sampling rate.
-    - If a field on ``experiment`` is None, set it from parsed metadata when available.
+    - If a field on ``experiment`` is None, set it from parsed metadata when available. A sampling
+      rate that is not a number is not set.
     - If a field is already set and differs from parsed metadata, emit a warning and keep the
       existing value (do not raise).
     """
@@ -911,9 +922,12 @@ def _fill_experiment_from_parsing_begaze_metadata(
     if experiment is None:
         experiment = Experiment()
 
-    # Only set the sampling rate if not set
+    # Only set the sampling rate if not set. A header value that failed the float cast stays a
+    # string in the metadata and is left out.
     if experiment.eyetracker.sampling_rate is None:
-        experiment.eyetracker.sampling_rate = metadata['sampling_rate']
+        parsed_sampling_rate = metadata.get('sampling_rate')
+        if isinstance(parsed_sampling_rate, (int, float)):
+            experiment.eyetracker.sampling_rate = parsed_sampling_rate
 
     # Tracked eye flags if present (metadata may provide 'L'/'R')
     tracked = (metadata.get('tracked_eye') or '')
@@ -1008,6 +1022,16 @@ def from_begaze(
     -------
     Gaze
         The initialized gaze object read from the BeGaze text file.
+
+    Raises
+    ------
+    ValueError
+        If the file holds events, but neither the file header nor ``experiment`` gives a
+        sampling rate.
+
+    Notes
+    -----
+    The duration of each event runs from its first to its last sample plus one sampling interval.
     """
     # Read data via BeGaze parser.
     samples, event_data, parsed_metadata = parse_begaze(
@@ -1049,10 +1073,24 @@ def from_begaze(
     # Detect pixel columns to pass to Gaze (monocular naming from BeGaze uses 'x_pix', 'y_pix').
     detected_pixel_columns: list[str] | None = [c for c in samples.columns if '_pix' in c]
 
+    # The parsed offset is the last sample of an event, so the duration adds one sampling interval.
+    sampling_rate = experiment.eyetracker.sampling_rate
+    if sampling_rate is None and event_data.height > 0:
+        raise ValueError(
+            'from_begaze requires a sampling rate to compute the event durations, but the file '
+            'header gives none. Pass an experiment with a sampling_rate.',
+        )
+    if sampling_rate is not None:
+        sampling_interval_ms = sampling_interval_us(sampling_rate) / 1000
+        event_data = event_data.with_columns(
+            (pl.col('offset') - pl.col('onset') + sampling_interval_ms).alias('duration'),
+        )
+    parsed_events = Events(event_data.drop('offset'), sampling_rate=sampling_rate)
+
     gaze = Gaze(
         samples=samples,
         experiment=experiment,
-        events=Events(event_data),
+        events=parsed_events,
         trial_columns=trial_columns,
         time_column='time',
         time_unit='ms',

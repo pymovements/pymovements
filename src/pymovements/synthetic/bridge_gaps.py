@@ -56,7 +56,7 @@ def bridge_gaps(events: Events, *, max_gap: float | None = None) -> Events:
     TypeError
         If ``max_gap`` is not a number.
     ValueError
-        If ``max_gap`` is negative, or two events of a trial overlap.
+        If ``max_gap`` is negative or not finite, or two events of a trial overlap.
 
     Examples
     --------
@@ -64,7 +64,7 @@ def bridge_gaps(events: Events, *, max_gap: float | None = None) -> Events:
     >>> fixations = pm.Events(
     ...     name=['fixation', 'fixation', 'fixation'],
     ...     onsets=[0, 300, 2400],
-    ...     offsets=[250, 560, 2700],
+    ...     durations=[250, 260, 300],
     ... )
     >>> pm.synthetic.bridge_gaps(fixations, max_gap=100).frame['name'].to_list()
     ['fixation', 'saccade', 'fixation', 'fixation']

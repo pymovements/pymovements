@@ -24,7 +24,9 @@ import numpy
 import polars
 
 from pymovements._utils.time import event_times_to_ms
+from pymovements._utils.time import sampling_interval_ms
 from pymovements._utils.time import timesteps_to_numpy
+from pymovements.events._utils.selection import selection_end
 from pymovements.events.detection.library import register_event_detection
 from pymovements.events.events import Events
 from pymovements.transforms.numpy import consecutive
@@ -36,6 +38,8 @@ def fill(
         timesteps: list[int] | numpy.ndarray | polars.Series,
         minimum_duration: int = 1,
         name: str = 'unclassified',
+        *,
+        sampling_rate: float,
 ) -> Events:
     """Classify all previously unclassified timesteps as events.
 
@@ -45,41 +49,57 @@ def fill(
         The already detected events.
     timesteps: list[int] | numpy.ndarray | polars.Series
         shape (N, )
-        Continuous 1D timestep time series. Each event covers the half-open interval
-        ``[onset, offset)``. The event ``onset`` and ``offset`` values must be in the same
-        unit as ``timesteps``. Without an ``offset`` column the event ends at
-        ``onset + duration``. When ``events`` stores ``polars.Duration`` time columns,
-        ``timesteps`` are expected to be in milliseconds.
+        Continuous 1D timestep time series. Each event covers the timesteps with
+        ``onset <= t < onset + duration - Δ/2``, with ``Δ`` the nominal sampling interval of
+        ``sampling_rate``. An event whose end falls exactly on a timestep less than half an
+        interval after its last timestep can lose that last timestep. The event ``onset`` and
+        ``duration`` values must be in the same unit as ``timesteps``. When ``events`` stores
+        ``polars.Duration`` time columns, ``timesteps`` are expected to be in milliseconds.
     minimum_duration: int
         Minimum fixation duration. The duration is specified in the units used in ``timesteps``.
         (default: 1)
     name: str
         Name for detected events in Events. (default: 'unclassified')
+    sampling_rate: float
+        Sampling rate of the signal in Hz. Each sample covers the nominal interval
+        ``1000 / sampling_rate`` milliseconds, which is added to the duration of every event
+        and written to the sampling-rate entry of the events metadata.
 
     Returns
     -------
     Events
         A dataframe with detected fixations as rows.
+
+    Raises
+    ------
+    ValueError
+        If sampling_rate is not positive.
     """
     if isinstance(timesteps, polars.Series):
         timesteps = timesteps_to_numpy(timesteps)
     timesteps = numpy.array(timesteps)
 
+    sampling_interval = sampling_interval_ms(sampling_rate)
+
     # Create binary mask where each existing event is marked.
     events_mask = numpy.zeros(len(timesteps), dtype=bool)
 
-    # Convert the event times to milliseconds to match the timesteps unit. A frame
-    # without an offset column gets one from onset + duration.
-    events_frame = event_times_to_ms(events.frame)
+    # Compare in microseconds, the scale of the selection end. The timesteps and the event times
+    # are milliseconds. Events without an end select no timesteps.
+    timesteps_us = timesteps * 1000
+    events_frame = event_times_to_ms(events.frame).select(
+        (polars.col('onset') * 1000).alias('onset'),
+        (polars.col('duration') * 1000).alias('duration'),
+    ).select(
+        'onset',
+        selection_end('onset', 'duration', sampling_rate=sampling_rate).alias('end'),
+    ).drop_nulls()
 
-    for row in events_frame.iter_rows(named=True):
-        onset = row['onset']
-        offset = row['offset']
-
-        # Mark every timestep inside the half-open event interval ``[onset, offset)``.
+    for onset, end in events_frame.iter_rows():
+        # Mark every timestep inside the event selection ``[onset, end)``.
         # Matching by interval membership instead of exact timestep equality keeps this
         # robust to floating-point timesteps and to sample spacings other than one.
-        events_mask |= (timesteps >= onset) & (timesteps < offset)
+        events_mask |= (timesteps_us >= onset) & (timesteps_us < end)
 
     # Mask all indices where there is no event.
     candidate_mask = ~events_mask
@@ -93,19 +113,27 @@ def fill(
     if len(candidates) == 1 and numpy.array_equal(
             candidates[0], numpy.array([], dtype=numpy.int64),
     ):
-        return Events()
+        return Events(
+            name=name, onsets=[], durations=[],
+            sampling_rate=sampling_rate,
+        )
 
-    # Filter all candidates by minimum duration.
+    # Filter all candidates by minimum duration, each sample covering the nominal interval.
     candidates = [
         candidate for candidate in candidates
-        if timesteps[candidate[-1]] - timesteps[candidate[0]] >= minimum_duration
+        if timesteps[candidate[-1]] - timesteps[candidate[0]] + sampling_interval
+        >= minimum_duration
     ]
 
     # Onset of each event candidate is first index in candidate indices.
     onsets = timesteps[[candidate_indices[0] for candidate_indices in candidates]].flatten()
     # Offset of each event candidate is last event in candidate indices.
     offsets = timesteps[[candidate_indices[-1] for candidate_indices in candidates]].flatten()
+    # Each sample covers the nominal interval, so the duration reaches past the last sample.
+    durations = offsets - onsets + sampling_interval
 
-    # Create event dataframe from onsets and offsets.
-    events = Events(name=name, onsets=onsets, offsets=offsets)
+    events = Events(
+        name=name, onsets=onsets, durations=durations,
+        sampling_rate=sampling_rate,
+    )
     return events

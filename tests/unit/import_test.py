@@ -41,10 +41,12 @@ def fixture_imported_modules():
         pytest.param('pandas', id='pandas'),
         pytest.param('PIL', id='PIL'),
         pytest.param('pyreadr', id='pyreadr'),
+        pytest.param('scipy.interpolate', id='scipy.interpolate'),
         pytest.param('scipy.optimize', id='scipy.optimize'),
         pytest.param('scipy.signal', id='scipy.signal'),
         pytest.param('scipy.stats', id='scipy.stats'),
         pytest.param('sklearn', id='sklearn'),
+        pytest.param('tensorflow', id='tensorflow'),
     ],
 )
 def test_import_pymovements_does_not_load_module(imported_modules, module):

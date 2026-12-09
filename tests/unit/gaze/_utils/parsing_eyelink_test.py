@@ -196,6 +196,7 @@ EXPECTED_EVENT_DF = pl.from_dict(
         'eye': ['right', 'right', 'right'],
         'onset': [10000000.0, 10000020.0, 10000011.0],
         'offset': [10000008.0, 10000022.0, 10000022.0],
+        'duration': [9.0, 3.0, 12.0],
         'task': [None, None, 'B'],
         'trial_id': [None, None, '2'],
     },
@@ -563,13 +564,13 @@ def test_metadata_warnings(make_text_file, metadata, expected_msg):
                 'grade': 'POOR',
                 'tracked_eye': 'RIGHT',
                 'num_points': '9',
-                'timestamp': '1076158',
+                'timestamp': 1076158.0,
                 'validation_score_avg': '2.40',
                 'validation_score_max': '6.03',
             }],
             [{
                 'num_points': '9',
-                'timestamp': '7045618',
+                'timestamp': 7045618.0,
                 'tracked_eye': 'LEFT',
                 'type': 'P-CR',
             }],
@@ -583,7 +584,7 @@ def test_metadata_warnings(make_text_file, metadata, expected_msg):
                 'grade': 'GOOD',
                 'tracked_eye': 'RIGHT',
                 'num_points': '9',
-                'timestamp': '7045618',
+                'timestamp': 7045618.0,
                 'validation_score_avg': '0.5',
                 'validation_score_max': '0.9',
             }],
@@ -598,7 +599,7 @@ def test_metadata_warnings(make_text_file, metadata, expected_msg):
                 'grade': 'POOR',
                 'tracked_eye': 'RIGHT',
                 'num_points': '9',
-                'timestamp': '1076158',
+                'timestamp': 1076158.0,
                 'validation_score_avg': '12.37',
                 'validation_score_max': '25.25',
             }],
@@ -610,12 +611,12 @@ def test_metadata_warnings(make_text_file, metadata, expected_msg):
             'MSG	1076160 !CAL VALIDATION R ABORTED\n',
             [
                 {
-                    'timestamp': '1076158',
+                    'timestamp': 1076158.0,
                     'tracked_eye': 'LEFT',
                     'grade': 'ABORTED',
                 },
                 {
-                    'timestamp': '1076160',
+                    'timestamp': 1076160.0,
                     'tracked_eye': 'RIGHT',
                     'grade': 'ABORTED',
                 },
@@ -629,7 +630,7 @@ def test_metadata_warnings(make_text_file, metadata, expected_msg):
             [],
             [{
                 'num_points': '9',
-                'timestamp': '7045618',
+                'timestamp': 7045618.0,
                 'tracked_eye': 'LEFT',
                 'type': 'P-CR',
             }],
@@ -639,7 +640,7 @@ def test_metadata_warnings(make_text_file, metadata, expected_msg):
             'MSG	7045618 !CAL\n'
             'MSG	7045618 !CAL\n',
             [],
-            [{'timestamp': '7045618'}],
+            [{'timestamp': 7045618.0}],
             id='cal_timestamp_no_cal_no_val',
         ),
         pytest.param(
@@ -648,7 +649,7 @@ def test_metadata_warnings(make_text_file, metadata, expected_msg):
             [],
             [{
                 'num_points': '9',
-                'timestamp': '7045618',
+                'timestamp': 7045618.0,
                 'tracked_eye': 'LEFT',
                 'type': 'P-CR',
             }],
@@ -661,7 +662,7 @@ def test_metadata_warnings(make_text_file, metadata, expected_msg):
             [],
             [{
                 'num_points': '9',
-                'timestamp': '7045618',
+                'timestamp': 7045618.0,
                 'tracked_eye': 'LEFT',
                 'type': 'P-CR',
                 'grade': 'GOOD',
@@ -675,7 +676,7 @@ def test_metadata_warnings(make_text_file, metadata, expected_msg):
             [],
             [{
                 'num_points': '9',
-                'timestamp': '7045618',
+                'timestamp': 7045618.0,
                 'tracked_eye': 'LEFT',
                 'type': 'P-CR',
                 'grade': 'FAILED',
@@ -693,14 +694,14 @@ def test_metadata_warnings(make_text_file, metadata, expected_msg):
             [
                 {
                     'num_points': '9',
-                    'timestamp': '7045618',
+                    'timestamp': 7045618.0,
                     'tracked_eye': 'LEFT',
                     'type': 'P-CR',
                     'grade': 'GOOD',
                 },
                 {
                     'num_points': '9',
-                    'timestamp': '7045618',
+                    'timestamp': 7045618.0,
                     'tracked_eye': 'RIGHT',
                     'type': 'P-CR',
                     'grade': 'FAILED',
@@ -715,7 +716,7 @@ def test_metadata_warnings(make_text_file, metadata, expected_msg):
             [],
             [{
                 'num_points': '9',
-                'timestamp': '7045618',
+                'timestamp': 7045618.0,
                 'tracked_eye': 'LEFT',
                 'type': 'P-CR',
             }],
@@ -726,7 +727,7 @@ def test_metadata_warnings(make_text_file, metadata, expected_msg):
             'MSG	7045621 !CAL CALIBRATION HV9 R RIGHT   FAILED\n',
             [],
             [{
-                'timestamp': '7045618',
+                'timestamp': 7045618.0,
                 'grade': 'FAILED',
             }],
             id='cal_grade_without_header',
@@ -796,12 +797,12 @@ def test_check_samples_config_key_warnings_and_casting(make_example_file):
         'grade': 'GOOD',
         'tracked_eye': 'LEFT',
         'num_points': '9',
-        'timestamp': '2148587',
+        'timestamp': 2148587.0,
         'validation_score_avg': '0.27',
         'validation_score_max': '0.83',
     }]
     expected_calibration = [{
-        'num_points': '9', 'type': 'P-CR', 'tracked_eye': 'LEFT', 'timestamp': '2135819',
+        'num_points': '9', 'type': 'P-CR', 'tracked_eye': 'LEFT', 'timestamp': 2135819.0,
         'grade': 'GOOD',
     }]
 
@@ -1583,6 +1584,7 @@ def test_unmatched_blink_no_patterns_warns_and_records_param(make_text_file, eye
     assert event_df['eye'][0] == expected_eye
     assert event_df['onset'][0] == float(onset)
     assert event_df['offset'][0] == float(offset)
+    assert event_df['duration'][0] == 3.0
 
     messages = [str(rec.message) for rec in warn]
     assert any('Missing start marker before end for event' in m for m in messages)
@@ -1762,12 +1764,12 @@ def test_parse_eyelink_event_start_helper(line, expected):
 @pytest.mark.parametrize(
     ('line', 'expected'),
     [
-        ('EFIX L 100 200 100 1.0 1.0 100', ('fixation', 'left', 100.0, 200.0)),
-        ('EFIX R 100 200 100 1.0 1.0 100', ('fixation', 'right', 100.0, 200.0)),
-        ('ESACC L 100 200 100 1.0 1.0 2.0 2.0 1.0 100', ('saccade', 'left', 100.0, 200.0)),
-        ('ESACC R 100 200 100 1.0 1.0 2.0 2.0 1.0 100', ('saccade', 'right', 100.0, 200.0)),
-        ('EBLINK L 100 200 100', ('blink', 'left', 100.0, 200.0)),
-        ('EBLINK R 100 200 100', ('blink', 'right', 100.0, 200.0)),
+        ('EFIX L 100 200 101 1.0 1.0 100', ('fixation', 'left', 100.0, 200.0, 101.0)),
+        ('EFIX R 100 200 101 1.0 1.0 100', ('fixation', 'right', 100.0, 200.0, 101.0)),
+        ('ESACC L 100 200 101 1.0 1.0 2.0 2.0 1.0 100', ('saccade', 'left', 100.0, 200.0, 101.0)),
+        ('ESACC R 100 200 101 1.0 1.0 2.0 2.0 1.0 100', ('saccade', 'right', 100.0, 200.0, 101.0)),
+        ('EBLINK L 100 200 101', ('blink', 'left', 100.0, 200.0, 101.0)),
+        ('EBLINK R 100 200 101', ('blink', 'right', 100.0, 200.0, 101.0)),
         ('INVALID', None),
     ],
 )

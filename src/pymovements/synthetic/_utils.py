@@ -24,6 +24,7 @@ checks of hyperparameters and run parameters.
 """
 from __future__ import annotations
 
+import math
 import numbers
 from collections.abc import Callable
 from typing import Any
@@ -45,12 +46,17 @@ def previous_end(trial_columns: list[str]) -> pl.Expr:
     return expression
 
 
-def ordered_frame(events: Events, *, generator: str | None = None) -> pl.DataFrame:
+def ordered_frame(
+        events: Events,
+        *,
+        generator: str | None = None,
+        error: type[ValueError] = ValueError,
+) -> pl.DataFrame:
     """Return the events sorted by trial and onset, rejecting overlaps within a trial.
 
     One signal cannot follow two events at once, so an overlap is an error rather than something
     to resolve silently. Events of different trials may overlap, since each trial is its own
-    signal.
+    signal. ``error`` is the class raised, so that a generator's checks raise their own.
     """
     trial_columns = events.trial_columns or []
     frame = events.frame.sort([*trial_columns, 'onset'], maintain_order=True)
@@ -62,7 +68,7 @@ def ordered_frame(events: Events, *, generator: str | None = None) -> pl.DataFra
         first = overlapping.with_columns(
             pl.col('onset', 'previous_end').dt.total_milliseconds(fractional=True),
         ).row(0, named=True)
-        raise ValueError(
+        raise error(
             f"{_prefix(generator)}events overlap, a {first['name']} starts at "
             f"{first['onset']} ms before the previous event ends "
             f"at {first['previous_end']} ms",
@@ -71,27 +77,44 @@ def ordered_frame(events: Events, *, generator: str | None = None) -> pl.DataFra
     return frame
 
 
-def check_contiguous(events: Events, *, generator: str | None = None) -> None:
-    """Reject a gap between two events of a trial, for generators that cannot render one.
+def drop_zero_durations(events: Events) -> Events:
+    """Return a copy of the events without those of zero duration.
 
-    A gap is not necessarily a saccade; it may be a blink or data loss. Filling it is left to
-    the user, who knows which it is.
+    An event of zero duration selects no samples. The copy is what a generator renders, since the
+    events are attached to the output as they came.
     """
-    trial_columns = events.trial_columns or []
-    gaps = ordered_frame(events, generator=generator).with_columns(
-        previous_end=previous_end(trial_columns),
-    ).filter(pl.col('onset') > pl.col('previous_end'))
+    rendered = events.clone()
+    rendered.frame = rendered.frame.filter(pl.col('duration') > pl.duration(microseconds=0))
+    return rendered
 
-    if gaps.height:
-        first = gaps.with_columns(
-            pl.col('onset', 'previous_end').dt.total_milliseconds(fractional=True),
-        ).row(0, named=True)
+
+def fixation_locations(fixations: pl.DataFrame, *, generator: str | None = None) -> np.ndarray:
+    """Return the locations of the fixations, rejecting any that is not two finite numbers."""
+    if 'location' not in fixations.columns:
         raise ValueError(
-            f"{_prefix(generator)}events leave a gap from "
-            f"{first['previous_end']} ms to {first['onset']} ms "
-            f"before a {first['name']}; fill it first, for example with "
-            'pymovements.synthetic.bridge_gaps',
+            f"{_prefix(generator)}the events need a 'location' column holding the position of "
+            'each fixation, for example from the location event property, but the columns '
+            f'are: {fixations.columns}',
         )
+
+    locations = fixations['location'].to_list()
+    for location in locations:
+        if not isinstance(location, list) or len(location) != 2:
+            raise ValueError(
+                f"{_prefix(generator)}every fixation needs a 'location' of two components, "
+                f'but one has: {location}',
+            )
+        if not all(
+            isinstance(value, numbers.Real) and not isinstance(value, bool)
+            and math.isfinite(value)
+            for value in location
+        ):
+            raise ValueError(
+                f"{_prefix(generator)}both components of a 'location' must be a finite "
+                f'number, but one fixation has: {location}',
+            )
+
+    return np.array(locations, dtype=float).reshape(-1, 2)
 
 
 def per_trial(
@@ -104,23 +127,29 @@ def per_trial(
 
     Each trial is generated as its own continuous signal, so the time between trials is never
     filled. ``synthesize`` receives one trial's events, ordered by onset, and returns its
-    samples.
+    samples. A trial column named like a generated column is rejected, since the join would rename
+    one of them.
     """
     trial_columns = events.trial_columns or []
-    frame = ordered_frame(events, generator=generator)
-
-    if frame.is_empty():
-        raise ValueError(
-            f'{_prefix(generator)}events are empty, so there is nothing to generate samples for',
-        )
+    frame = events.frame.sort([*trial_columns, 'onset'], maintain_order=True)
 
     if not trial_columns:
         return synthesize(frame)
 
-    return pl.concat([
-        trial.select(trial_columns).head(1).join(synthesize(trial), how='cross')
-        for trial in frame.partition_by(trial_columns, maintain_order=True)
-    ])
+    samples = []
+    for trial in frame.partition_by(trial_columns, maintain_order=True):
+        generated = synthesize(trial)
+
+        clashing = sorted(set(trial_columns) & set(generated.columns))
+        if clashing:
+            raise ValueError(
+                f'{_prefix(generator)}the trial columns {clashing} have the names of generated '
+                'columns; rename them',
+            )
+
+        samples.append(trial.select(trial_columns).head(1).join(generated, how='cross'))
+
+    return pl.concat(samples)
 
 
 def sample_times(onset: float, offset: float, sampling_rate: float) -> np.ndarray:
@@ -139,9 +168,19 @@ def check_number(value: Any, name: str) -> float:
     return float(value)
 
 
-def check_not_negative(value: Any, name: str) -> float:
-    """Return the value as a float, rejecting non-numbers and negative values."""
+def check_finite(value: Any, name: str) -> float:
+    """Return the value as a float, rejecting non-numbers, NaN and infinity."""
     number = check_number(value, name)
+
+    if not math.isfinite(number):
+        raise ValueError(f'{name} must be finite but is: {number}')
+
+    return number
+
+
+def check_not_negative(value: Any, name: str) -> float:
+    """Return the value as a float, rejecting non-finite numbers and negative values."""
+    number = check_finite(value, name)
 
     if number < 0:
         raise ValueError(f'{name} must not be negative but is: {number}')
@@ -150,8 +189,8 @@ def check_not_negative(value: Any, name: str) -> float:
 
 
 def check_positive(value: Any, name: str) -> float:
-    """Return the value as a float, rejecting non-numbers and values of zero or less."""
-    number = check_number(value, name)
+    """Return the value as a float, rejecting non-finite numbers and values of zero or less."""
+    number = check_finite(value, name)
 
     if number <= 0:
         raise ValueError(f'{name} must be greater than zero but is: {number}')
