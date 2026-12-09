@@ -36,6 +36,13 @@ from pymovements.events.correction._utils import map_locations
 from pymovements.events.correction._utils import to_line_values
 
 
+# Centred sufficient statistics for a degree-1 least-squares fit:
+# (n, mean(x), mean(y), sum((x - mean(x))**2), sum((x - mean(x)) * (y - mean(y))),
+# sum((y - mean(y))**2)). Keeping the second moments centred avoids the catastrophic
+# cancellation of the raw sums on nearly equal screen coordinates.
+_SequenceStatistics = tuple[int, float, float, float, float, float]
+
+
 def merge(
     line_ys: pl.Series | Sequence[float],
     *,
@@ -111,6 +118,64 @@ def _fit_line_error(x_values: list[float], y_values: list[float]) -> tuple[float
     return float(gradient), error
 
 
+def _sequence_statistics(
+    x_values: Sequence[float],
+    y_values: Sequence[float],
+    indices: Sequence[int],
+) -> _SequenceStatistics:
+    """Return the centred sufficient statistics of a sequence."""
+    n = len(indices)
+    mean_x = sum(x_values[index] for index in indices) / n
+    mean_y = sum(y_values[index] for index in indices) / n
+    sxx = sum((x_values[index] - mean_x) ** 2 for index in indices)
+    sxy = sum(
+        (x_values[index] - mean_x) * (y_values[index] - mean_y) for index in indices
+    )
+    syy = sum((y_values[index] - mean_y) ** 2 for index in indices)
+    return n, mean_x, mean_y, sxx, sxy, syy
+
+
+def _sum_statistics(
+    lhs: _SequenceStatistics,
+    rhs: _SequenceStatistics,
+) -> _SequenceStatistics:
+    """Combine the sufficient statistics of two sequences with a pairwise update.
+
+    See the parallel algorithm for the variance:
+    https://en.wikipedia.org/wiki/Algorithms_for_calculating_variance#Parallel_algorithm
+    """
+    n_a, mean_x_a, mean_y_a, sxx_a, sxy_a, syy_a = lhs
+    n_b, mean_x_b, mean_y_b, sxx_b, sxy_b, syy_b = rhs
+    n = n_a + n_b
+    dx = mean_x_b - mean_x_a
+    dy = mean_y_b - mean_y_a
+    w = n_a * n_b / n
+    mean_x = mean_x_a + dx * n_b / n
+    mean_y = mean_y_a + dy * n_b / n
+    sxx = sxx_a + sxx_b + dx * dx * w
+    sxy = sxy_a + sxy_b + dx * dy * w
+    syy = syy_a + syy_b + dy * dy * w
+    return n, mean_x, mean_y, sxx, sxy, syy
+
+
+def _fit_line_from_statistics(
+    statistics: _SequenceStatistics,
+) -> tuple[float, float, float] | None:
+    """Return slope, intercept and RMSE from sufficient statistics.
+
+    Returns ``None`` if the fit is degenerate and must be computed with
+    :func:`_fit_line_error` instead.
+    """
+    n, mean_x, mean_y, sxx, sxy, syy = statistics
+    if sxx == 0.0 or not math.isfinite(sxx):
+        return None
+    slope = sxy / sxx
+    intercept = mean_y - slope * mean_x
+    rss = syy - slope * sxy
+    error = math.sqrt(max(rss, 0.0) / n)
+    return slope, intercept, error
+
+
 def _sequence_boundaries(
     x_values: list[float],
     y_values: list[float],
@@ -133,6 +198,7 @@ def _sequence_boundaries(
 
 def _best_merger(
     sequences: list[list[int]],
+    statistics: list[_SequenceStatistics],
     x_values: list[float],
     y_values: list[float],
     *,
@@ -156,11 +222,21 @@ def _best_merger(
         for j in range(i + 1, len(sequences)):
             if len(sequences[j]) < min_j:
                 continue
-            candidate = sequences[i] + sequences[j]
-            gradient, error = _fit_line_error(
-                [x_values[index] for index in candidate],
-                [y_values[index] for index in candidate],
-            )
+            candidate_statistics = _sum_statistics(statistics[i], statistics[j])
+            # A two-point fit is exactly determined. Its residuals are only
+            # floating-point noise, so use np.polyfit to preserve tie-breaking.
+            if candidate_statistics[0] < 3:
+                fit = None
+            else:
+                fit = _fit_line_from_statistics(candidate_statistics)
+            if fit is None:
+                candidate = sequences[i] + sequences[j]
+                gradient, error = _fit_line_error(
+                    [x_values[index] for index in candidate],
+                    [y_values[index] for index in candidate],
+                )
+            else:
+                gradient, _, error = fit
             if no_constraints or (abs(gradient) < g_thresh and error < e_thresh):
                 if error < best_error:
                     best_merger = (i, j)
@@ -189,6 +265,10 @@ def _merge_core(
         list(range(start, end))
         for start, end in zip([0] + boundaries, boundaries + [n])
     ]
+    statistics = [
+        _sequence_statistics(x_values, y_values, sequence)
+        for sequence in sequences
+    ]
 
     # Iteratively merge the pair of sequences with the best line fit, relaxing the
     # sequence length and fit quality constraints phase by phase.
@@ -202,7 +282,7 @@ def _merge_core(
     for min_i, min_j, no_constraints in merge_phases:
         while len(sequences) > m:
             best_merger = _best_merger(
-                sequences, x_values, y_values,
+                sequences, statistics, x_values, y_values,
                 min_i=min_i,
                 min_j=min_j,
                 no_constraints=no_constraints,
@@ -213,7 +293,9 @@ def _merge_core(
                 break
             merge_i, merge_j = best_merger
             sequences.append(sequences[merge_i] + sequences[merge_j])
+            statistics.append(_sum_statistics(statistics[merge_i], statistics[merge_j]))
             del sequences[merge_j], sequences[merge_i]
+            del statistics[merge_j], statistics[merge_i]
 
     # Sequences ordered by their mean y-coordinate map to the text lines top to bottom.
     corrected_y = [0.0] * n
