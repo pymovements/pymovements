@@ -85,6 +85,5 @@ def test_from_asc_binocular_overlapping_blinks_events_ratio(make_text_file):
         gaze.measure_events_ratio('blink_eyelink', sampling_rate=1000.0),
     ).item()
 
-    # merging the overlapping intervals yields (1101 - 1005 + 1) / 105 = 97 / 105,
-    # the value the removed data_loss_ratio_blinks metadata field reported
+    # merging the overlapping intervals yields the reported duration of the left-eye blink
     assert ratio == pytest.approx(97 / 105)
