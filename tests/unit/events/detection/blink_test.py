@@ -945,6 +945,48 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
             ),
             id='gap_in_time_unit_kept_at_500hz',
         ),
+        pytest.param(
+            # Same trace as above. minimum_gap=4 ms equals the span of the 2-sample gap, so the
+            # two regions merge: a run is absorbed if it spans at most the gap.
+            {
+                'sampling_rate': 500,
+                'pupil': pl.concat([
+                    pl.repeat(500.0, 10, eager=True),
+                    pl.repeat(None, 80, dtype=pl.Float64, eager=True),
+                    pl.repeat(500.0, 2, eager=True),
+                    pl.repeat(None, 80, dtype=pl.Float64, eager=True),
+                    pl.repeat(500.0, 28, eager=True),
+                ]),
+                'minimum_gap': 4,
+            },
+            Events(
+                name='blink', onsets=[20], durations=[324],
+                sampling_rate=500,
+            ),
+            id='gap_in_time_unit_absorbed_at_boundary_500hz',
+        ),
+        pytest.param(
+            # Two NaN blinks at 2000 Hz with an 8-sample gap, which spans 4 ms on the grid.
+            # Region 1: samples 10..169 (5..84.5 ms), gap: samples 170..177, Region 2: samples
+            # 178..337 (89..168.5 ms). minimum_gap=5 ms covers the gap although it is 8 samples
+            # long, so both regions merge.
+            {
+                'sampling_rate': 2000,
+                'pupil': pl.concat([
+                    pl.repeat(500.0, 10, eager=True),
+                    pl.repeat(None, 160, dtype=pl.Float64, eager=True),
+                    pl.repeat(500.0, 8, eager=True),
+                    pl.repeat(None, 160, dtype=pl.Float64, eager=True),
+                    pl.repeat(500.0, 22, eager=True),
+                ]),
+                'minimum_gap': 5,
+            },
+            Events(
+                name='blink', onsets=[5], durations=[164],
+                sampling_rate=2000,
+            ),
+            id='gap_in_time_unit_absorbed_at_2000hz',
+        ),
     ],
 )
 def test_blink_detects_events(kwargs, expected):
