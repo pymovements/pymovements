@@ -904,6 +904,111 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
             ),
             id='absorption_rejected_at_boundary_numpy',
         ),
+        pytest.param(
+            # Two NaN blinks at 500 Hz with a 2-sample gap, which spans 4 ms on the grid.
+            # Region 1: samples 10..89 (20..178 ms), gap: samples 90, 91, Region 2: samples
+            # 92..171 (184..342 ms). minimum_gap=5 ms covers the gap, so both regions merge.
+            {
+                'sampling_rate': 500,
+                'pupil': pl.concat([
+                    pl.repeat(500.0, 10, eager=True),
+                    pl.repeat(None, 80, dtype=pl.Float64, eager=True),
+                    pl.repeat(500.0, 2, eager=True),
+                    pl.repeat(None, 80, dtype=pl.Float64, eager=True),
+                    pl.repeat(500.0, 28, eager=True),
+                ]),
+                'minimum_gap': 5,
+            },
+            Events(
+                name='blink', onsets=[20], durations=[324],
+                sampling_rate=500,
+            ),
+            id='gap_in_time_unit_absorbed_at_500hz',
+        ),
+        pytest.param(
+            # Same trace as above. minimum_gap=3 ms is shorter than the 4 ms gap, so the two
+            # regions stay separate although the gap is only 2 samples long.
+            {
+                'sampling_rate': 500,
+                'pupil': pl.concat([
+                    pl.repeat(500.0, 10, eager=True),
+                    pl.repeat(None, 80, dtype=pl.Float64, eager=True),
+                    pl.repeat(500.0, 2, eager=True),
+                    pl.repeat(None, 80, dtype=pl.Float64, eager=True),
+                    pl.repeat(500.0, 28, eager=True),
+                ]),
+                'minimum_gap': 3,
+            },
+            Events(
+                name='blink', onsets=[20, 184], durations=[160, 160],
+                sampling_rate=500,
+            ),
+            id='gap_in_time_unit_kept_at_500hz',
+        ),
+        pytest.param(
+            # Same trace as above. minimum_gap=4 ms equals the span of the 2-sample gap, so the
+            # two regions merge: a run is absorbed if it spans at most the gap.
+            {
+                'sampling_rate': 500,
+                'pupil': pl.concat([
+                    pl.repeat(500.0, 10, eager=True),
+                    pl.repeat(None, 80, dtype=pl.Float64, eager=True),
+                    pl.repeat(500.0, 2, eager=True),
+                    pl.repeat(None, 80, dtype=pl.Float64, eager=True),
+                    pl.repeat(500.0, 28, eager=True),
+                ]),
+                'minimum_gap': 4,
+            },
+            Events(
+                name='blink', onsets=[20], durations=[324],
+                sampling_rate=500,
+            ),
+            id='gap_in_time_unit_absorbed_at_boundary_500hz',
+        ),
+        pytest.param(
+            # Two NaN blinks at 2000 Hz with an 8-sample gap, which spans 4 ms on the grid.
+            # Region 1: samples 10..169 (5..84.5 ms), gap: samples 170..177, Region 2: samples
+            # 178..337 (89..168.5 ms). minimum_gap=5 ms covers the gap although it is 8 samples
+            # long, so both regions merge.
+            {
+                'sampling_rate': 2000,
+                'pupil': pl.concat([
+                    pl.repeat(500.0, 10, eager=True),
+                    pl.repeat(None, 160, dtype=pl.Float64, eager=True),
+                    pl.repeat(500.0, 8, eager=True),
+                    pl.repeat(None, 160, dtype=pl.Float64, eager=True),
+                    pl.repeat(500.0, 22, eager=True),
+                ]),
+                'minimum_gap': 5,
+            },
+            Events(
+                name='blink', onsets=[5], durations=[164],
+                sampling_rate=2000,
+            ),
+            id='gap_in_time_unit_absorbed_at_2000hz',
+        ),
+        pytest.param(
+            # Two NaN blinks at 90 Hz with a 3-sample gap. Region 1: samples 9..26, gap: samples
+            # 27..29, Region 2: samples 30..44. The gap of three sampling intervals divided by the
+            # interval lands just below 3 in floating point and still covers the 3-sample run, so
+            # both regions merge into 36 samples (100..500 ms).
+            {
+                'sampling_rate': 90,
+                'pupil': pl.concat([
+                    pl.repeat(500.0, 9, eager=True),
+                    pl.repeat(None, 18, dtype=pl.Float64, eager=True),
+                    pl.repeat(500.0, 3, eager=True),
+                    pl.repeat(None, 15, dtype=pl.Float64, eager=True),
+                    pl.repeat(500.0, 15, eager=True),
+                ]),
+                'minimum_gap': 3 * (1000 / 90),
+            },
+            Events(
+                name='blink', onsets=[100], durations=[400],
+                sampling_rate=90,
+            ),
+            id='gap_in_time_unit_absorbed_despite_float_rounding_at_90hz',
+        ),
     ],
 )
 def test_blink_detects_events(kwargs, expected):

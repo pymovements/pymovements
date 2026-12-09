@@ -3,8 +3,7 @@
 Events
 ======
 
-All events have a starting time (onset) and a duration. An ending time (offset) is stored only
-when offsets are supplied or computed, together with its convention (inclusive or exclusive).
+All events have a starting time (onset) and a duration.
 
 
 .. currentmodule:: pymovements
