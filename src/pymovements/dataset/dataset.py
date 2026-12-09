@@ -72,6 +72,10 @@ class Dataset:
 
     Attributes
     ----------
+    definition: DatasetDefinition
+        The dataset definition.
+    paths: DatasetPaths
+        Paths to dataset directories and files.
     participants: Participants
         Participant data.
     fileinfo: dict[str, pl.DataFrame]
@@ -80,6 +84,12 @@ class Dataset:
         Gaze objects containing loaded samples.
     events: tuple[Events, ...]
         Event dataframes for all gaze objects.
+    precomputed_events: list[PrecomputedEventDataFrame]
+        Precomputed event dataframes loaded for the dataset.
+    precomputed_reading_measures: list[ReadingMeasures]
+        Precomputed reading measures loaded for the dataset.
+    stimuli: list[ImageStimulus | TextStimulus]
+        Stimuli loaded for the dataset.
     path: Path
         Path to the dataset directory.
 
@@ -92,9 +102,15 @@ class Dataset:
         :py:class:`~pymovements.DatasetPaths` instance.
     """
 
+    definition: DatasetDefinition
+    paths: DatasetPaths
     participants: Participants
     fileinfo: dict[str, pl.DataFrame]
     gaze: list[Gaze]
+    precomputed_events: list[PrecomputedEventDataFrame]
+    precomputed_reading_measures: list[ReadingMeasures]
+    stimuli: list[ImageStimulus | TextStimulus]
+    _files: list[DatasetFile]
 
     def __init__(
             self,
