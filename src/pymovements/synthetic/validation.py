@@ -56,7 +56,7 @@ class InputContractError(ValueError):
 
 
 class OutputContractError(ValueError):
-    """Raised when a sample generator returns samples that break its own declaration.
+    """Raised when a sample generator returns samples that break its declaration or sampling rate.
 
     Examples are samples without a column of the declared signal, with null or non-finite values
     in it, or with times that do not increase or do not follow the sampling rate. Samples whose
