@@ -28,6 +28,7 @@ import numpy as np
 import pytest
 
 from pymovements.synthetic import GANSampleGenerator
+from pymovements.synthetic import InputContractError
 from pymovements.synthetic import SampleGeneratorRegistry
 
 # The generator redefines the required sampling_rate field of its base class with a default,
@@ -90,8 +91,9 @@ def test_gan_sample_generator_returns(hyperparameters, expected):
     ('hyperparameters', 'exception', 'msg_substrings'),
     [
         pytest.param(
-            {'sampling_rate': 500.0}, ValueError, ('sampling_rate', '1000', '500'),
-            id='other_sampling_rate_raises_value_error',
+            {'sampling_rate': 500.0}, InputContractError,
+            ("generator 'gan': ", 'sampling_rate', '[1000.0]', '500.0'),
+            id='other_sampling_rate_raises_input_contract_error',
         ),
         pytest.param(
             {'sampling_rate': math.nan}, ValueError, ('sampling_rate', 'finite', 'nan'),

@@ -46,12 +46,13 @@ from pymovements.dataset.websource import WebSource
 from pymovements.events.events import Events
 from pymovements.gaze.gaze import Gaze
 from pymovements.synthetic._utils import _prefix
-from pymovements.synthetic._utils import check_durations
 from pymovements.synthetic._utils import check_positive
 from pymovements.synthetic._utils import drop_zero_durations
 from pymovements.synthetic._utils import fixation_locations
 from pymovements.synthetic._utils import per_trial
 from pymovements.synthetic._utils import sample_times
+from pymovements.synthetic.capabilities import SampleGeneratorCapabilities
+from pymovements.synthetic.capabilities import SignalRepresentation
 from pymovements.synthetic.generator import PROVENANCE_KEY
 from pymovements.synthetic.generator import SampleGenerator
 from pymovements.synthetic.registry import register_generator
@@ -119,6 +120,9 @@ class GANSampleGenerator(SampleGenerator):
     ----------
     name: ClassVar[str]
         ``'gan'``, the name the generator is registered under.
+    capabilities: ClassVar[SampleGeneratorCapabilities]
+        What the generator renders: positions for fixations and saccades at 1000 Hz, with
+        gaps between the events.
     sampling_rate: float
         The sampling rate in Hz, which must be 1000. (default: 1000.0)
     weights: str | os.PathLike[str] | None
@@ -141,7 +145,9 @@ class GANSampleGenerator(SampleGenerator):
         If ``weights`` is neither a path nor ``None``, or another hyperparameter is not a number,
         or not an integer for the counts.
     ValueError
-        If the sampling rate is not 1000 Hz, a count is below 1 or the tolerance is not positive.
+        If a count is below 1 or the tolerance is not positive.
+    InputContractError
+        If the sampling rate is not 1000 Hz.
 
     Examples
     --------
@@ -160,6 +166,11 @@ class GANSampleGenerator(SampleGenerator):
     """
 
     name: ClassVar[str] = 'gan'
+    capabilities: ClassVar[SampleGeneratorCapabilities] = SampleGeneratorCapabilities(
+        representation=SignalRepresentation.POSITION,
+        event_types=frozenset({'fixation', 'saccade'}),
+        sampling_rates=frozenset({1000.0}),
+    )
 
     sampling_rate: float = 1000.0
     weights: str | os.PathLike[str] | None = None
@@ -177,12 +188,6 @@ class GANSampleGenerator(SampleGenerator):
     def __post_init__(self) -> None:
         """Check the hyperparameters and keep a path to the weights as a string."""
         super().__post_init__()
-
-        if self.sampling_rate != 1000.0:
-            raise ValueError(
-                'sampling_rate must be 1000.0, the rate the networks were trained at, but is: '
-                f'{self.sampling_rate}',
-            )
 
         if isinstance(self.weights, os.PathLike):
             self.weights = os.fspath(self.weights)
@@ -227,16 +232,18 @@ class GANSampleGenerator(SampleGenerator):
             If ``weights`` lacks a checkpoint file.
         RuntimeError
             If downloading the published weights fails or a download does not match its checksum.
-        ValueError
+        InputContractError
             If the events are empty, overlap, all have a duration of zero, contain a trial whose
             events all have a duration of zero, an event type other than fixations and saccades, a
-            null onset, a null or negative duration or a fixation without a usable location, if a
-            trial does not start and end with a fixation, if no sample falls inside a fixation or
-            between two, if a saccade needs more windows than there are candidates, if a trial
-            column has the name of a generated or ``Gaze`` column, or if a checkpoint does not fit
-            its network.
+            null onset or a null or negative duration, or if a trial column has the name of a
+            ``Gaze`` column.
+        ValueError
+            If a fixation has no usable location, a trial does not start and end with a fixation,
+            no sample falls inside a fixation or between two, a saccade needs more windows than
+            there are candidates, a trial column has the name of a generated column, or a
+            checkpoint does not fit its network.
         """
-        rendered = self._check_events(events)
+        rendered = drop_zero_durations(events)
         trial_columns = events.trial_columns or []
         trials: list[_Trial] = []
 
@@ -273,24 +280,6 @@ class GANSampleGenerator(SampleGenerator):
             if self.weights is None else None
         )
         return record
-
-    def _check_events(self, events: Events) -> Events:
-        """Return the events to render, without those of zero duration, rejecting other types."""
-        if not isinstance(events, Events):
-            raise TypeError(
-                f'{_prefix(self.name)}the events to condition on must be of type Events, but '
-                f'got {type(events).__name__}',
-            )
-
-        unknown = sorted(set(events.frame['name'].to_list()) - {'fixation', 'saccade'}, key=str)
-        if unknown:
-            raise ValueError(
-                f'{_prefix(self.name)}the event types {unknown} cannot be rendered. '
-                "Supported event types are: ['fixation', 'saccade']",
-            )
-
-        check_durations(events, generator=self.name)
-        return drop_zero_durations(events, generator=self.name)
 
     def _load_networks(self) -> dict[str, Any]:  # pragma: tensorflow cover
         """Return the networks with the weights of their checkpoints."""
