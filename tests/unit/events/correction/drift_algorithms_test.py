@@ -336,4 +336,3 @@ def test_regress_invalid_coordinate_raises(bad_location):
 
     with pytest.raises(ValueError, match='null or NaN coordinate'):
         fixations.select(correction.regress([100.0, 200.0, 300.0]))
-
