@@ -26,6 +26,7 @@ import pytest
 from polars.testing import assert_frame_equal
 
 import pymovements as pm
+from pymovements.gaze.gaze import _numeric_counterpart
 
 
 @pytest.fixture(name='experiment')
@@ -1711,3 +1712,178 @@ def test_gaze_resample_changes_experiemnt_sampling_rate(experiment):
     )
     gaze.resample(resampling_rate=500)
     assert gaze.experiment.sampling_rate == 500
+
+
+@pytest.mark.parametrize(
+    ('column_init_kwargs', 'transform_method', 'transform_kwargs', 'column', 'dtype'),
+    [
+        pytest.param(
+            {'pixel_columns': ['x', 'y']}, 'pix2deg', {}, 'pixel', 'List(String)',
+            id='pix2deg_string_pixel',
+        ),
+        pytest.param(
+            {'position_columns': ['x', 'y']}, 'pos2vel', {'method': 'smooth'}, 'position',
+            'List(String)',
+            id='pos2vel_string_position',
+        ),
+        pytest.param(
+            {'pixel_columns': ['x', 'y']}, 'pos2vel',
+            {'method': 'smooth', 'position_column': 'pixel'}, 'pixel', 'List(String)',
+            id='pos2vel_string_custom_position_column',
+        ),
+        pytest.param(
+            {'position_columns': ['x', 'y']}, 'deg2pix', {}, 'position', 'List(String)',
+            id='deg2pix_string_position',
+        ),
+        pytest.param(
+            {'pixel_columns': ['x', 'y']}, 'center_origin',
+            {'pixel_column': 'pixel', 'output_column': 'centered'}, 'pixel', 'List(String)',
+            id='center_origin_string_pixel',
+        ),
+        pytest.param(
+            {'position_columns': ['x', 'y']}, 'clip',
+            {
+                'lower_bound': 0, 'upper_bound': 1,
+                'input_column': 'position', 'output_column': 'clipped',
+            },
+            'position', 'List(String)',
+            id='clip_string_input_column',
+        ),
+    ],
+)
+def test_gaze_transform_string_column_raises_column_dtype_error(
+        experiment, column_init_kwargs, transform_method, transform_kwargs, column, dtype,
+):
+    gaze = pm.Gaze(
+        samples=pl.DataFrame(
+            {'time': [0, 1, 2, 3, 4], 'x': ['1', '2', '3', '4', '5'], 'y': ['1'] * 5},
+        ),
+        experiment=experiment,
+        **column_init_kwargs,
+    )
+
+    with pytest.raises(pm.ColumnDtypeError) as excinfo:
+        gaze.transform(transform_method, **transform_kwargs)
+
+    assert excinfo.value.transform == transform_method
+    assert excinfo.value.column == column
+    assert excinfo.value.actual == dtype
+    assert excinfo.value.expected == 'List(Float64)'
+
+    msg = str(excinfo.value)
+    assert f"transformation '{transform_method}'" in msg
+    assert f"column '{column}'" in msg
+    assert f'dtype {dtype}' in msg
+    assert 'List(Float64) is expected' in msg
+    assert 'Cast the column' in msg
+    assert 'column_schema_overrides' in msg
+    assert 'schema_overrides' in msg
+    assert isinstance(excinfo.value, TypeError)
+    assert isinstance(excinfo.value.__cause__, pl.exceptions.PolarsError)
+
+
+def test_gaze_transform_string_column_raises_column_dtype_error_with_trial_columns(experiment):
+    gaze = pm.Gaze(
+        samples=pl.DataFrame(
+            {
+                'time': [0, 1, 2, 3],
+                'trial': [1, 1, 2, 2],
+                'x': ['1', '2', '3', '4'],
+                'y': ['1', '2', '3', '4'],
+            },
+        ),
+        experiment=experiment,
+        position_columns=['x', 'y'],
+        trial_columns='trial',
+    )
+
+    with pytest.raises(pm.ColumnDtypeError, match="transformation 'pos2vel'"):
+        gaze.pos2vel()
+
+
+def test_gaze_transform_numeric_columns_do_not_raise_column_dtype_error(experiment):
+    gaze = pm.Gaze(
+        samples=pl.DataFrame({'time': [0, 1, 2], 'x': [1.0, 2.0, 3.0], 'y': [1.0, 2.0, 3.0]}),
+        experiment=experiment,
+        pixel_columns=['x', 'y'],
+    )
+
+    gaze.pix2deg()
+
+    assert 'position' in gaze.columns
+
+
+def test_gaze_transform_unrelated_error_is_passed_on_unchanged(experiment):
+    gaze = pm.Gaze(
+        samples=pl.DataFrame({'time': [0, 1, 2], 'x': [1.0, 2.0, 3.0], 'y': [1.0, 2.0, 3.0]}),
+        experiment=experiment,
+        pixel_columns=['x', 'y'],
+    )
+
+    def failing_transform(*, column: str = 'pixel') -> pl.Expr:
+        return pl.col(column).str.to_uppercase()
+
+    with pytest.raises(pl.exceptions.PolarsError) as excinfo:
+        gaze.transform(failing_transform)
+
+    assert not isinstance(excinfo.value, pm.ColumnDtypeError)
+
+
+def test_gaze_transform_error_without_input_column_parameter_is_passed_on_unchanged(experiment):
+    gaze = pm.Gaze(
+        samples=pl.DataFrame({'time': [0, 1, 2], 'x': ['1', '2', '3'], 'y': ['1', '2', '3']}),
+        experiment=experiment,
+        pixel_columns=['x', 'y'],
+    )
+
+    def failing_transform() -> pl.Expr:
+        return pl.col('pixel').list.get(0) + 1
+
+    with pytest.raises(pl.exceptions.PolarsError) as excinfo:
+        gaze.transform(failing_transform)
+
+    assert not isinstance(excinfo.value, pm.ColumnDtypeError)
+
+
+def test_gaze_transform_error_with_missing_input_column_is_passed_on_unchanged(experiment):
+    gaze = pm.Gaze(
+        samples=pl.DataFrame({'time': [0, 1, 2], 'x': [1.0, 2.0, 3.0], 'y': [1.0, 2.0, 3.0]}),
+        experiment=experiment,
+        pixel_columns=['x', 'y'],
+    )
+
+    def failing_transform(*, column: str | None = None) -> pl.Expr:
+        del column  # only declared so that the transform names an input column
+        return pl.col('pixel').str.to_uppercase()
+
+    with pytest.raises(pl.exceptions.PolarsError) as excinfo:
+        gaze.transform(failing_transform)
+
+    assert not isinstance(excinfo.value, pm.ColumnDtypeError)
+
+
+@pytest.mark.parametrize(
+    ('dtype', 'expected'),
+    [
+        pytest.param(pl.Float64, None, id='float'),
+        pytest.param(pl.Int32, None, id='int'),
+        pytest.param(pl.Null, None, id='null'),
+        pytest.param(pl.List(pl.Float32), None, id='list_float'),
+        pytest.param(pl.Array(pl.Int64, 2), None, id='array_int'),
+        pytest.param(pl.Struct({'x': pl.Float64, 'y': pl.Int64}), None, id='struct_numeric'),
+        pytest.param(pl.String, pl.Float64, id='string'),
+        pytest.param(pl.Boolean, pl.Float64, id='boolean'),
+        pytest.param(pl.List(pl.String), pl.List(pl.Float64), id='list_string'),
+        pytest.param(pl.Array(pl.String, 2), pl.Array(pl.Float64, 2), id='array_string'),
+        pytest.param(
+            pl.Struct({'x': pl.String, 'y': pl.Int64}),
+            pl.Struct({'x': pl.Float64, 'y': pl.Int64}),
+            id='struct_partly_string',
+        ),
+        pytest.param(
+            pl.List(pl.List(pl.String)), pl.List(pl.List(pl.Float64)), id='nested_list_string',
+        ),
+    ],
+)
+def test_numeric_counterpart(dtype, expected):
+    assert _numeric_counterpart(dtype) == expected
