@@ -117,6 +117,8 @@ def _regress_core(
     x_values, y_values = locations_to_lists(locations)
     x_values_array = np.asarray(x_values, dtype=np.float64)
     y_values_array = np.asarray(y_values, dtype=np.float64)
+    if np.isnan(x_values_array).any() or np.isnan(y_values_array).any():
+        raise ValueError('Fixation location contains a null or NaN coordinate.')
     line_values_array = np.asarray(line_values, dtype=np.float64)
     densities_of = partial(
         _line_log_densities,
