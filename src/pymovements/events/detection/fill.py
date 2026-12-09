@@ -20,9 +20,12 @@
 """Provides the implementation of the event fill function."""
 from __future__ import annotations
 
+import datetime
+
 import numpy
 import polars
 
+from pymovements._utils.time import duration_threshold_to_ms
 from pymovements._utils.time import event_times_to_ms
 from pymovements._utils.time import sampling_interval_ms
 from pymovements._utils.time import timesteps_to_numpy
@@ -36,7 +39,7 @@ from pymovements.transforms.numpy import consecutive
 def fill(
         events: Events,
         timesteps: list[int] | numpy.ndarray | polars.Series,
-        minimum_duration: int = 1,
+        minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr = 1,
         name: str = 'unclassified',
         *,
         sampling_rate: float,
@@ -55,9 +58,12 @@ def fill(
         interval after its last timestep can lose that last timestep. The event ``onset`` and
         ``duration`` values must be in the same unit as ``timesteps``. When ``events`` stores
         ``polars.Duration`` time columns, ``timesteps`` are expected to be in milliseconds.
-    minimum_duration: int
-        Minimum fixation duration. The duration is specified in the units used in ``timesteps``.
-        (default: 1)
+    minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr
+        Minimum duration of a filled event. A plain number is in the units used in
+        ``timesteps``, which are milliseconds for a ``polars.Duration`` timesteps series. A
+        :py:class:`datetime.timedelta`, a :py:class:`numpy.timedelta64` or a polars duration
+        expression such as ``pl.duration(milliseconds=1)`` is converted to milliseconds, which
+        presumes millisecond ``timesteps``. (default: 1)
     name: str
         Name for detected events in Events. (default: 'unclassified')
     sampling_rate: float
@@ -72,9 +78,13 @@ def fill(
 
     Raises
     ------
+    TypeError
+        If minimum_duration is neither a number, a timedelta nor a polars duration expression.
     ValueError
         If sampling_rate is not positive.
+        If minimum_duration is a not-a-time or null duration.
     """
+    minimum_duration = duration_threshold_to_ms(minimum_duration, 'minimum_duration')
     if isinstance(timesteps, polars.Series):
         timesteps = timesteps_to_numpy(timesteps)
     timesteps = numpy.array(timesteps)

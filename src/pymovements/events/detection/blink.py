@@ -20,12 +20,14 @@
 """Provides detection of blinks from the pupil signal."""
 from __future__ import annotations
 
+import datetime
 from collections.abc import Sequence
 
 import numpy
 import polars
 
 from pymovements._utils import checks
+from pymovements._utils.time import duration_threshold_to_ms
 from pymovements._utils.time import normalize_timesteps
 from pymovements._utils.time import sampling_interval_ms
 from pymovements.events.detection.library import register_event_detection
@@ -39,8 +41,8 @@ def blink(
         *,
         timesteps: list[int] | numpy.ndarray | polars.Series | None = None,
         delta: float | None = None,
-        minimum_duration: int = 50,
-        maximum_duration: int | None = 500,
+        minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr = 50,
+        maximum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr | None = 500,
         minimum_gap: int = 5,
         minimum_candidates_around_gap: tuple[int, int] | int = 2,
         name: str = 'blink',
@@ -81,15 +83,15 @@ def blink(
         ``pupil``. If None, it is auto-estimated as ``5 * numpy.nanpercentile(abs_diff, 95)`` from
         valid absolute differences.
         (default: None)
-    minimum_duration: int
-        Minimum blink duration. The duration is specified in the units used in ``timesteps``;
-        for a ``polars.Duration`` timesteps series the unit is milliseconds. If ``timesteps`` is
-        None, the unit is milliseconds.
+    minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr
+        Minimum blink duration. A plain number is in the units used in ``timesteps``, which are
+        milliseconds for a ``polars.Duration`` timesteps series and for ``timesteps=None``. A
+        :py:class:`datetime.timedelta`, a :py:class:`numpy.timedelta64` or a polars duration
+        expression such as ``pl.duration(milliseconds=50)`` is converted to milliseconds, which
+        presumes millisecond ``timesteps``.
         (default: 50)
-    maximum_duration: int | None
-        Maximum blink duration. The duration is specified in the units used in ``timesteps``;
-        for a ``polars.Duration`` timesteps series the unit is milliseconds. If ``timesteps`` is
-        None, the unit is milliseconds.
+    maximum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr | None
+        Maximum blink duration, in the same forms and units as ``minimum_duration``.
         Set to None to disable the upper bound.
         (default: 500)
     minimum_gap: int
@@ -119,15 +121,21 @@ def blink(
     TypeError
         If minimum_candidate_duration_to_absorb_gap neither int nor tuple[int].
         If timesteps is neither a Duration series nor of a numeric dtype
+        If minimum_duration or maximum_duration is neither a number, a timedelta nor a polars
+        duration expression.
     ValueError
         If pupil is not 1D.
         If pupil and timesteps have different lengths.
         If timesteps are not in ascending order.
         If sampling_rate is not positive.
         If delta is not positive.
+        If minimum_duration or maximum_duration is a not-a-time or null duration.
         If minimum_duration is not positive.
         If maximum_duration is not positive or less than minimum_duration.
     """
+    minimum_duration = duration_threshold_to_ms(minimum_duration, 'minimum_duration')
+    if maximum_duration is not None:
+        maximum_duration = duration_threshold_to_ms(maximum_duration, 'maximum_duration')
     numeric_dtypes = polars.datatypes.FloatType, polars.datatypes.IntegerType
 
     if isinstance(pupil, polars.Series):

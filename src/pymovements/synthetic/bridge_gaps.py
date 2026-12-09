@@ -20,15 +20,23 @@
 """Provides gap bridging for event sequences."""
 from __future__ import annotations
 
+import datetime
+
+import numpy as np
 import polars as pl
 
+from pymovements._utils.time import duration_threshold_to_ms
 from pymovements.events.events import Events
 from pymovements.synthetic._utils import check_not_negative
 from pymovements.synthetic._utils import ordered_frame
 from pymovements.synthetic._utils import previous_end
 
 
-def bridge_gaps(events: Events, *, max_gap: float | None = None) -> Events:
+def bridge_gaps(
+        events: Events,
+        *,
+        max_gap: float | datetime.timedelta | np.timedelta64 | pl.Expr | None = None,
+) -> Events:
     """Return the events with each gap between two consecutive events filled by a saccade.
 
     A detected fixation sequence has gaps, since the saccades between the fixations are not part
@@ -40,9 +48,11 @@ def bridge_gaps(events: Events, *, max_gap: float | None = None) -> Events:
     ----------
     events: Events
         The events to bridge. They are not modified.
-    max_gap: float | None
-        The longest gap in milliseconds that is bridged, or ``None`` to bridge every gap.
-        (default: None)
+    max_gap: float | datetime.timedelta | np.timedelta64 | pl.Expr | None
+        The longest gap that is bridged, or ``None`` to bridge every gap. A plain number is in
+        milliseconds. A :py:class:`datetime.timedelta`, a :py:class:`numpy.timedelta64` or a
+        polars duration expression such as ``pl.duration(milliseconds=100)`` is converted to
+        milliseconds. (default: None)
 
     Returns
     -------
@@ -54,7 +64,7 @@ def bridge_gaps(events: Events, *, max_gap: float | None = None) -> Events:
     Raises
     ------
     TypeError
-        If ``max_gap`` is not a number.
+        If ``max_gap`` is neither a number, a timedelta nor a polars duration expression.
     ValueError
         If ``max_gap`` is negative or not finite, or two events of a trial overlap.
 
@@ -68,8 +78,16 @@ def bridge_gaps(events: Events, *, max_gap: float | None = None) -> Events:
     ... )
     >>> pm.synthetic.bridge_gaps(fixations, max_gap=100).frame['name'].to_list()
     ['fixation', 'saccade', 'fixation', 'fixation']
+
+    The threshold can also be a ``timedelta`` or a polars duration literal:
+
+    >>> import polars as pl
+    >>> bridged = pm.synthetic.bridge_gaps(fixations, max_gap=pl.duration(milliseconds=100))
+    >>> bridged.frame['name'].to_list()
+    ['fixation', 'saccade', 'fixation', 'fixation']
     """
     if max_gap is not None:
+        max_gap = duration_threshold_to_ms(max_gap, 'max_gap')
         max_gap = check_not_negative(max_gap, 'max_gap')
 
     trial_columns = events.trial_columns or []
