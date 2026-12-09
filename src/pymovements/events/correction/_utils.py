@@ -22,10 +22,13 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from collections.abc import Sequence
+from typing import Literal
 
 import polars as pl
 
 from pymovements._utils.expressions import as_expr
+
+Axis = Literal['x', 'y']
 
 
 def location_expr(location: str | pl.Expr) -> pl.Expr:
@@ -41,6 +44,23 @@ def location_x(location: str | pl.Expr) -> pl.Expr:
 def location_y(location: str | pl.Expr) -> pl.Expr:
     """Extract the y-coordinate from [x, y] locations."""
     return location_expr(location).list.get(1)
+
+
+def location_coordinate(location: str | pl.Expr, axis: Axis) -> pl.Expr:
+    """Extract the coordinate along ``axis`` from [x, y] locations."""
+    return location_x(location) if axis == 'x' else location_y(location)
+
+
+def compose_location(reading: pl.Expr, line: pl.Expr, line_axis: Axis) -> pl.Expr:
+    """Compose [x, y] locations from a reading and a line coordinate."""
+    if line_axis == 'y':
+        return pl.concat_list([reading, line])
+    return pl.concat_list([line, reading])
+
+
+def other_axis(axis: Axis) -> Axis:
+    """Return the coordinate axis perpendicular to ``axis``."""
+    return 'y' if axis == 'x' else 'x'
 
 
 def to_line_values(line_ys: pl.Series | Sequence[float]) -> list[float]:
@@ -100,6 +120,106 @@ def nearest_index(values: Sequence[float], target: float) -> int:
     return min(range(len(values)), key=lambda index: abs(values[index] - target))
 
 
+def resolve_directionality(directionality: str) -> tuple[Axis, bool]:
+    """Resolve a reading direction to its axis and whether it runs descending.
+
+    Parameters
+    ----------
+    directionality: str
+        Reading direction of the text, either 'left-to-right', 'right-to-left' or
+        'top-to-bottom'.
+
+    Returns
+    -------
+    tuple[Axis, bool]
+        The reading axis ('x' or 'y') and whether reading runs along decreasing
+        coordinates. 'left-to-right' reads along increasing x, 'right-to-left' along
+        decreasing x, and 'top-to-bottom' along increasing y (the screen y-axis points
+        downward).
+
+    Raises
+    ------
+    ValueError
+        If the directionality is not a known value.
+    """
+    if directionality == 'left-to-right':
+        return 'x', False
+    if directionality == 'right-to-left':
+        return 'x', True
+    if directionality == 'top-to-bottom':
+        return 'y', False
+    raise ValueError(
+        f"Unknown directionality '{directionality}'. Valid values are: "
+        "'left-to-right', 'right-to-left', 'top-to-bottom'.",
+    )
+
+
+def resolve_lining(lining: str) -> tuple[Axis, bool]:
+    """Resolve a line-stacking direction to its axis and whether it runs descending.
+
+    Parameters
+    ----------
+    lining: str
+        Direction in which lines of text are stacked, either 'top-to-bottom',
+        'left-to-right' or 'right-to-left'.
+
+    Returns
+    -------
+    tuple[Axis, bool]
+        The line axis ('x' or 'y') and whether lines are stacked along decreasing
+        coordinates. 'top-to-bottom' stacks along increasing y, 'left-to-right' along
+        increasing x, and 'right-to-left' along decreasing x.
+
+    Raises
+    ------
+    ValueError
+        If the lining is not a known value.
+    """
+    if lining == 'top-to-bottom':
+        return 'y', False
+    if lining == 'left-to-right':
+        return 'x', False
+    if lining == 'right-to-left':
+        return 'x', True
+    raise ValueError(
+        f"Unknown lining '{lining}'. Valid values are: "
+        "'top-to-bottom', 'left-to-right', 'right-to-left'.",
+    )
+
+
+def resolve_orientation(directionality: str, lining: str) -> tuple[Axis, bool, bool]:
+    """Resolve a writing system orientation to its line axis, order and reading sign.
+
+    Parameters
+    ----------
+    directionality: str
+        Reading direction of the text.
+    lining: str
+        Direction in which lines of text are stacked.
+
+    Returns
+    -------
+    tuple[Axis, bool, bool]
+        The line axis, whether lines are stacked in descending coordinate order, and
+        whether reading runs in descending coordinate order.
+
+    Raises
+    ------
+    ValueError
+        If directionality or lining is unknown, or if they do not describe perpendicular
+        axes.
+    """
+    reading_axis, reading_descending = resolve_directionality(directionality)
+    line_axis, line_descending = resolve_lining(lining)
+    if reading_axis == line_axis:
+        raise ValueError(
+            f"directionality '{directionality}' and lining '{lining}' both operate on "
+            f"the {reading_axis}-axis. Reading flow and line stacking must be "
+            'perpendicular.',
+        )
+    return line_axis, line_descending, reading_descending
+
+
 def is_right_to_left(directionality: str) -> bool:
     """Validate a directionality value and resolve it to a right-to-left flag.
 
@@ -111,21 +231,12 @@ def is_right_to_left(directionality: str) -> bool:
     Returns
     -------
     bool
-        True if the directionality is 'right-to-left', False if 'left-to-right'.
+        True if the directionality is 'right-to-left', False otherwise.
 
     Raises
     ------
     ValueError
-        If the directionality is 'top-to-bottom' or not a known value.
+        If the directionality is not a known value.
     """
-    if directionality == 'top-to-bottom':
-        raise ValueError(
-            "directionality 'top-to-bottom' is not supported by the drift correction "
-            'algorithms, which assume horizontal lines of text.',
-        )
-    if directionality not in ('left-to-right', 'right-to-left'):
-        raise ValueError(
-            f"Unknown directionality '{directionality}'. "
-            "Valid values are: 'left-to-right', 'right-to-left'.",
-        )
-    return directionality == 'right-to-left'
+    _, descending = resolve_directionality(directionality)
+    return descending

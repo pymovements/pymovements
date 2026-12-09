@@ -24,9 +24,10 @@ from collections.abc import Sequence
 
 import polars as pl
 
-from pymovements.events.correction._utils import location_x
-from pymovements.events.correction._utils import location_y
+from pymovements.events.correction._utils import Axis
+from pymovements.events.correction._utils import location_coordinate
 from pymovements.events.correction._utils import nearest_line_y
+from pymovements.events.correction._utils import other_axis
 from pymovements.events.correction._utils import to_line_values
 
 
@@ -35,6 +36,7 @@ def chain(
     *,
     x_thresh: float = 192,
     y_thresh: float = 32,
+    line_axis: Axis = 'y',
     location: str | pl.Expr = 'location',
 ) -> pl.Expr:
     """Group fixations into reading chains based on distance thresholds and align to lines.
@@ -50,9 +52,12 @@ def chain(
     line_ys: pl.Series | Sequence[float]
         Vertical y-coordinates (midlines) of lines of text.
     x_thresh: float
-        Horizontal distance threshold to break a chain. (default: 192)
+        Distance threshold along the reading axis to break a chain. (default: 192)
     y_thresh: float
-        Vertical distance threshold to break a chain. (default: 32)
+        Distance threshold along the line-stacking axis to break a chain. (default: 32)
+    line_axis: Axis
+        Axis along which text lines are stacked: 'y' for horizontal text, 'x' for
+        vertical text. (default: 'y')
     location: str | pl.Expr
         Column name or expression of [x, y] fixation locations. The returned expression
         operates on the full fixation sequence of a single trial, so it must be evaluated
@@ -64,11 +69,11 @@ def chain(
         Expression computing the corrected y-coordinates.
     """
     line_values = to_line_values(line_ys)
-    x_expr = location_x(location)
-    y_expr = location_y(location)
+    reading_expr = location_coordinate(location, other_axis(line_axis))
+    line_expr = location_coordinate(location, line_axis)
     chain_break = (
-        (x_expr.diff().abs() > x_thresh) | (y_expr.diff().abs() > y_thresh)
+        (reading_expr.diff().abs() > x_thresh) | (line_expr.diff().abs() > y_thresh)
     ).fill_null(value=False)
     chain_index = chain_break.cum_sum()
-    chain_mean_y = y_expr.mean().over(chain_index)
-    return nearest_line_y(chain_mean_y, line_values).alias('y_chain')
+    chain_mean_line = line_expr.mean().over(chain_index)
+    return nearest_line_y(chain_mean_line, line_values).alias('y_chain')

@@ -30,9 +30,10 @@ import numpy as np
 import polars as pl
 from numpy.exceptions import RankWarning
 
-from pymovements.events.correction._utils import is_right_to_left
+from pymovements.events.correction._utils import Axis
 from pymovements.events.correction._utils import locations_to_lists
 from pymovements.events.correction._utils import map_locations
+from pymovements.events.correction._utils import resolve_directionality
 from pymovements.events.correction._utils import to_line_values
 
 
@@ -43,6 +44,8 @@ def merge(
     g_thresh: float = 0.1,
     e_thresh: float = 20,
     directionality: str = 'left-to-right',
+    line_axis: Axis = 'y',
+    line_descending: bool = False,
     location: str | pl.Expr = 'location',
 ) -> pl.Expr:
     """Form progressive sequences and iteratively merge sequences belonging to the same line.
@@ -68,6 +71,12 @@ def merge(
         mirroring the directionality of a text stimulus writing system. For
         'right-to-left' the return sweep detection is adjusted accordingly.
         (default: 'left-to-right')
+    line_axis: Axis
+        Axis along which text lines are stacked: 'y' for horizontal text, 'x' for
+        vertical text. (default: 'y')
+    line_descending: bool
+        Whether lines are stacked along decreasing coordinates, e.g. right-to-left
+        columns. (default: False)
     location: str | pl.Expr
         Column name or expression of [x, y] fixation locations. The returned expression
         operates on the full fixation sequence of a single trial, so it must be evaluated
@@ -83,12 +92,14 @@ def merge(
     ValueError
         If the directionality is 'top-to-bottom' or not a known value.
     """
-    right_to_left = is_right_to_left(directionality)
+    _, reading_descending = resolve_directionality(directionality)
     line_values = to_line_values(line_ys)
     core = partial(
         _merge_core,
         line_values=line_values,
-        right_to_left=right_to_left,
+        reading_descending=reading_descending,
+        line_axis=line_axis,
+        line_descending=line_descending,
         y_thresh=y_thresh,
         g_thresh=g_thresh,
         e_thresh=e_thresh,
@@ -112,21 +123,22 @@ def _fit_line_error(x_values: list[float], y_values: list[float]) -> tuple[float
 
 
 def _sequence_boundaries(
-    x_values: list[float],
-    y_values: list[float],
+    reading_values: list[float],
+    line_values: list[float],
     *,
-    right_to_left: bool,
+    reading_descending: bool,
     y_thresh: float,
 ) -> list[int]:
-    """Find the indices starting a new sequence: regressive saccades and vertical jumps.
+    """Find the indices starting a new sequence: regressive saccades and line jumps.
 
     For RTL scripts progressive saccades start a new sequence instead.
     """
     boundaries = []
-    for index in range(len(x_values) - 1):
-        x_diff = x_values[index + 1] - x_values[index]
-        regressive = x_diff > 0 if right_to_left else x_diff < 0
-        if regressive or abs(y_values[index + 1] - y_values[index]) > y_thresh:
+    for index in range(len(reading_values) - 1):
+        reading_diff = reading_values[index + 1] - reading_values[index]
+        regressive = reading_diff > 0 if reading_descending else reading_diff < 0
+        line_diff = abs(line_values[index + 1] - line_values[index])
+        if regressive or line_diff > y_thresh:
             boundaries.append(index + 1)
     return boundaries
 
@@ -172,18 +184,23 @@ def _merge_core(
     locations: pl.Series,
     *,
     line_values: list[float],
-    right_to_left: bool,
+    reading_descending: bool,
+    line_axis: Axis,
+    line_descending: bool,
     y_thresh: float,
     g_thresh: float,
     e_thresh: float,
 ) -> pl.Series:
     """Merge the progressive sequences of a single trial into one sequence per line."""
     x_values, y_values = locations_to_lists(locations)
-    n = len(x_values)
+    reading_values = x_values if line_axis == 'y' else y_values
+    line_coordinates = y_values if line_axis == 'y' else x_values
+    n = len(reading_values)
     m = len(line_values)
 
     boundaries = _sequence_boundaries(
-        x_values, y_values, right_to_left=right_to_left, y_thresh=y_thresh,
+        reading_values, line_coordinates,
+        reading_descending=reading_descending, y_thresh=y_thresh,
     )
     sequences = [
         list(range(start, end))
@@ -202,7 +219,7 @@ def _merge_core(
     for min_i, min_j, no_constraints in merge_phases:
         while len(sequences) > m:
             best_merger = _best_merger(
-                sequences, x_values, y_values,
+                sequences, reading_values, line_coordinates,
                 min_i=min_i,
                 min_j=min_j,
                 no_constraints=no_constraints,
@@ -215,11 +232,13 @@ def _merge_core(
             sequences.append(sequences[merge_i] + sequences[merge_j])
             del sequences[merge_j], sequences[merge_i]
 
-    # Sequences ordered by their mean y-coordinate map to the text lines top to bottom.
+    # Sequences ordered by their mean line coordinate map to the text lines in stacking
+    # order.
     corrected_y = [0.0] * n
     sequence_order = sorted(
         range(len(sequences)),
-        key=lambda index: fmean(y_values[i] for i in sequences[index]),
+        key=lambda index: fmean(line_coordinates[i] for i in sequences[index]),
+        reverse=line_descending,
     )
     for line_index, sequence_index in enumerate(sequence_order):
         for fixation_index in sequences[sequence_index]:
