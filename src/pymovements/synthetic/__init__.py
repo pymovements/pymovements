@@ -23,6 +23,7 @@ from pymovements.synthetic.generate import generate_events
 from pymovements.synthetic.generate import generate_samples
 from pymovements.synthetic.generator import EventGenerator
 from pymovements.synthetic.generator import SampleGenerator
+from pymovements.synthetic.generators import GANSampleGenerator
 from pymovements.synthetic.generators import GeometricalSampleGenerator
 from pymovements.synthetic.generators import StatisticalSampleGenerator
 from pymovements.synthetic.registry import EventGeneratorRegistry
@@ -38,6 +39,7 @@ __all__ = [
     'EventGeneratorRegistry',
     'SampleGeneratorRegistry',
     'Range',
+    'GANSampleGenerator',
     'GeometricalSampleGenerator',
     'StatisticalSampleGenerator',
     'register_generator',

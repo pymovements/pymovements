@@ -23,6 +23,7 @@ Synthetic
     :nosignatures:
     :template: class.rst
 
+    GANSampleGenerator
     GeometricalSampleGenerator
     StatisticalSampleGenerator
 
