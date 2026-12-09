@@ -36,6 +36,7 @@ from pymovements._utils.time import duration_threshold_to_ms
         pytest.param(100, 100, id='int_passes_through'),
         pytest.param(12.5, 12.5, id='float_passes_through'),
         pytest.param(np.int64(100), 100, id='numpy_int_passes_through'),
+        pytest.param(np.float32(12.5), 12.5, id='numpy_float_passes_through'),
         pytest.param(timedelta(milliseconds=100), 100.0, id='timedelta_ms'),
         pytest.param(timedelta(seconds=1, microseconds=500), 1000.5, id='timedelta_mixed'),
         pytest.param(np.timedelta64(100, 'ms'), 100.0, id='timedelta64_ms'),

@@ -96,6 +96,7 @@ def ivt(
     TypeError
         If velocities is a polars Series and dtype not List
         If timesteps is neither a Duration series nor of a numeric dtype
+        If minimum_duration is neither a number, a timedelta nor a polars duration expression
     ValueError
         If sampling_rate is not positive
         If velocities is None
@@ -103,6 +104,7 @@ def ivt(
         If timesteps are not in ascending order
         If velocity threshold is None.
         If velocity threshold is not greater than 0.
+        If minimum_duration is a not-a-time or null duration.
 
     Examples
     --------

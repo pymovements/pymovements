@@ -121,12 +121,15 @@ def blink(
     TypeError
         If minimum_candidate_duration_to_absorb_gap neither int nor tuple[int].
         If timesteps is neither a Duration series nor of a numeric dtype
+        If minimum_duration or maximum_duration is neither a number, a timedelta nor a polars
+        duration expression.
     ValueError
         If pupil is not 1D.
         If pupil and timesteps have different lengths.
         If timesteps are not in ascending order.
         If sampling_rate is not positive.
         If delta is not positive.
+        If minimum_duration or maximum_duration is a not-a-time or null duration.
         If minimum_duration is not positive.
         If maximum_duration is not positive or less than minimum_duration.
     """
