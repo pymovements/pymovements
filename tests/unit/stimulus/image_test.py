@@ -23,7 +23,9 @@ from unittest.mock import Mock
 
 import pytest
 from matplotlib import pyplot
+from PIL import Image
 
+from pymovements.plotting import make_screen_axes
 from pymovements.stimulus.image import from_file
 from pymovements.stimulus.image import from_files
 from pymovements.stimulus.image import ImageStimulus
@@ -297,3 +299,80 @@ def test_from_files_returns_image_stimulus():
     result = from_files('tests/files/', r'{book_name}-{page_num}-{line_num}.jpg')
     assert isinstance(result, ImageStimulus)
     assert len(result.images) >= 1
+
+
+@pytest.fixture(name='tiny_image_path')
+def fixture_tiny_image_path(tmp_path):
+    path = tmp_path / 'stimulus.png'
+    image = Image.new('RGB', (3, 2), 'white')
+    image.putpixel((0, 0), (255, 0, 0))
+    image.save(path)
+    return path
+
+
+@pytest.mark.parametrize(
+    ('screen_origin', 'extent'),
+    [
+        ('upper left', (0, 8, 6, 0)),
+        ('center', (-4, 4, 3, -3)),
+    ],
+)
+@pytest.mark.parametrize('image_origin', ['upper', 'lower'])
+def test_plot_image_stimulus_on_screen_axes(tiny_image_path, screen_origin, extent, image_origin):
+    """Use the full screen extent and preserve the image's top-down row order."""
+    stimulus = ImageStimulus([tiny_image_path], origin=image_origin)
+    fig, ax = make_screen_axes(8, 6, origin=screen_origin)
+
+    try:
+        returned_fig, returned_ax = stimulus.plot(0, ax=ax)
+        artist = ax.images[0]
+
+        assert returned_fig is fig
+        assert returned_ax is ax
+        assert tuple(artist.get_extent()) == extent
+        assert artist.origin == 'upper'
+        assert tuple(artist.get_array()[0, 0]) == (255, 0, 0)
+        assert ax.get_xlim() == extent[:2]
+        assert ax.get_ylim() == extent[2:]
+        assert stimulus.origin == image_origin
+    finally:
+        pyplot.close(fig)
+
+
+def test_plot_image_stimulus_on_zoomed_screen_axes(tiny_image_path):
+    """A zoomed view still positions the image over the original screen."""
+    stimulus = ImageStimulus([tiny_image_path], origin='lower')
+    fig, ax = pyplot.subplots()
+
+    try:
+        make_screen_axes(8, 6, origin='center', ax=ax)
+        ax.set_xlim(-2, 2)
+        ax.set_ylim(1, -1)
+        stimulus.plot(0, ax=ax)
+
+        assert tuple(ax.images[0].get_extent()) == (-4, 4, 3, -3)
+        assert ax.get_xlim() == (-2, 2)
+        assert ax.get_ylim() == (1, -1)
+    finally:
+        pyplot.close(fig)
+
+
+@pytest.mark.parametrize('custom_axes', [False, True])
+def test_plot_image_stimulus_preserves_native_extent_without_screen(tiny_image_path, custom_axes):
+    """Standalone and ordinary axes keep native image size and orientation."""
+    stimulus = ImageStimulus([tiny_image_path], origin='lower')
+    ax = None
+    if custom_axes:
+        _, ax = pyplot.subplots()
+        ax.set_xlim(-4, 4)
+        ax.set_ylim(3, -3)
+
+    fig, plotted_ax = stimulus.plot(0, ax=ax)
+
+    try:
+        artist = plotted_ax.images[0]
+        height, width = artist.get_array().shape[:2]
+        assert tuple(artist.get_extent()) == (-0.5, width - 0.5, -0.5, height - 0.5)
+        assert artist.origin == 'lower'
+    finally:
+        pyplot.close(fig)

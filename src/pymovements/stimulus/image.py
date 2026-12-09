@@ -115,13 +115,22 @@ class ImageStimulus:
         -------
         tuple[plt.Figure, plt.Axes]
             Figure and axes containing the plot.
-        """
-        if ax is not None:
-            fig = ax.figure
-        else:
-            fig = None
 
-        return _draw_image_stimulus(self.images[stimulus_id], fig=fig, ax=ax, origin=self.origin)
+        Notes
+        -----
+        On axes created by :func:`~pymovements.plotting.make_screen_axes`, the image
+        covers the screen extent and uses upper origin to align with gaze coordinates.
+        """
+        fig = ax.figure if ax is not None else None
+        # make_screen_axes records the full extent even when the view is zoomed.
+        screen_extent = getattr(ax, '_pymovements_screen_extent', None)
+        return _draw_image_stimulus(
+            self.images[stimulus_id],
+            fig=fig,
+            ax=ax,
+            origin=self.origin if screen_extent is None else 'upper',
+            extent=None if screen_extent is None else list(screen_extent),
+        )
 
     @staticmethod
     def from_file(path: str | Path, metadata: dict[str, Any] | None = None) -> ImageStimulus:
