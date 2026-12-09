@@ -150,3 +150,16 @@ def test_dataset_correct_fixations_character_level(tmp_path, word_column):
     # Word aggregation keeps five fixations on line 1 and forces only the final
     # fixation onto line 2.
     assert corrected_y == [100.0, 100.0, 100.0, 100.0, 100.0, 200.0]
+
+
+def test_dataset_correct_fixations_exclude(dummy_dataset, text_stimulus):
+    exclude = pl.col('location') == pl.lit([200.0, 301.0])
+
+    dummy_dataset.correct_fixations(
+        text_stimulus, algorithm='attach', exclude=exclude, verbose=False,
+    )
+
+    frame = dummy_dataset.events[0].frame
+    assert frame['correction_algorithm'].to_list() == ['attach'] * 5 + [None]
+    assert frame['location'].to_list()[-1] == [200.0, 301.0]
+    assert frame['location_original'].to_list()[-1] is None
