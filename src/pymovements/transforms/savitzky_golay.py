@@ -84,7 +84,7 @@ def savitzky_golay(
     -------
     pl.Expr
         The respective polars expression. For ``derivative=0`` the output keeps the unit of
-        ``input_column``; for ``derivative > 0`` the unit is ``input_unit / s^derivative``.
+        ``input_column``. For ``derivative > 0`` the unit is ``input_unit / s^derivative``.
 
     Notes
     -----

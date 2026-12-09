@@ -46,7 +46,7 @@ class Experiment:
     eyetracker: EyeTracker
         Eye tracker configuration for the experiment.
     sampling_rate: float | None
-        Sampling rate of the eye tracker.
+        Sampling rate of the eye tracker in Hz.
 
     Parameters
     ----------
