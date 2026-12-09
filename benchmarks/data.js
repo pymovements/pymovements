@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796816564197,
+  "lastUpdate": 1796818173647,
   "repoUrl": "https://github.com/pymovements/pymovements",
   "entries": {
     "pytest-benchmark": [
@@ -12824,6 +12824,401 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.0016862847650744696",
             "extra": "mean: 5.66667430000507 msec\nrounds: 10"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "71385469+kirthan98@users.noreply.github.com",
+            "name": "kirthan98",
+            "username": "kirthan98"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d88b5a396e6e7d3576cf037f1400e71e137d4c69",
+          "message": "feat: add `SampleGeneratorCapabilities` to check the input and output of sample generators (#1874)",
+          "timestamp": "2026-12-09T12:54:47+01:00",
+          "tree_id": "6e479e87bf9efcb8d6316f91ec0de0565ee33149",
+          "url": "https://github.com/pymovements/pymovements/commit/d88b5a396e6e7d3576cf037f1400e71e137d4c69"
+        },
+        "date": 1796818173464,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "tests/benchmark/event_properties_test.py::test_event_properties_benchmark[False-100]",
+            "value": 28.201785989777548,
+            "unit": "iter/sec",
+            "range": "stddev: 0.006335489620101655",
+            "extra": "mean: 35.45874719999915 msec\nrounds: 10"
+          },
+          {
+            "name": "tests/benchmark/event_properties_test.py::test_event_properties_benchmark[False-400]",
+            "value": 7.1130563277930365,
+            "unit": "iter/sec",
+            "range": "stddev: 0.01913186206763404",
+            "extra": "mean: 140.58654309999952 msec\nrounds: 10"
+          },
+          {
+            "name": "tests/benchmark/event_properties_test.py::test_event_properties_benchmark[True-100]",
+            "value": 13.839434457931603,
+            "unit": "iter/sec",
+            "range": "stddev: 0.007676746575365681",
+            "extra": "mean: 72.25728790000403 msec\nrounds: 10"
+          },
+          {
+            "name": "tests/benchmark/event_properties_test.py::test_event_properties_benchmark[True-400]",
+            "value": 3.1590843532371156,
+            "unit": "iter/sec",
+            "range": "stddev: 0.036548508340258495",
+            "extra": "mean: 316.5474194999888 msec\nrounds: 10"
+          },
+          {
+            "name": "tests/benchmark/events_map_to_aois_test.py::test_events_map_to_aois_benchmark",
+            "value": 7.429544113826074,
+            "unit": "iter/sec",
+            "range": "stddev: 0.031789441883263235",
+            "extra": "mean: 134.59776060001332 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/events_map_to_aois_test.py::test_events_map_to_aois_keyed_benchmark",
+            "value": 7.938751881434318,
+            "unit": "iter/sec",
+            "range": "stddev: 0.031219340557294185",
+            "extra": "mean: 125.96438519997264 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[attach-4]",
+            "value": 334.40514641466973,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000058367056991629534",
+            "extra": "mean: 2.9903846000024714 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[attach-8]",
+            "value": 316.9448946302593,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00006256606468474153",
+            "extra": "mean: 3.155122599991955 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[chain-4]",
+            "value": 277.2733866804134,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00006417229387192415",
+            "extra": "mean: 3.606548799984921 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[chain-8]",
+            "value": 232.678158175365,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000019173112608585828",
+            "extra": "mean: 4.297782000003281 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[segment-4]",
+            "value": 341.1368850632691,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00004044232102082744",
+            "extra": "mean: 2.931374600007075 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[segment-8]",
+            "value": 350.02779220718025,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000053037835010113355",
+            "extra": "mean: 2.8569159999960902 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[slice-4]",
+            "value": 149.25607488594244,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00012748352380185992",
+            "extra": "mean: 6.699894800021866 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[slice-8]",
+            "value": 154.51424969029122,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00010122517172839315",
+            "extra": "mean: 6.471895000004224 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[compare-4]",
+            "value": 87.53708902686016,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00014637498638367692",
+            "extra": "mean: 11.423729200009802 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[compare-8]",
+            "value": 86.40172349997984,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0003025547086665838",
+            "extra": "mean: 11.573843200017109 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[stretch-4]",
+            "value": 6.172858161922611,
+            "unit": "iter/sec",
+            "range": "stddev: 0.018760131617858812",
+            "extra": "mean: 161.99951039998268 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[stretch-8]",
+            "value": 16.655964099324457,
+            "unit": "iter/sec",
+            "range": "stddev: 0.01800700478156909",
+            "extra": "mean: 60.03855400003886 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[warp-4]",
+            "value": 55.71780828964821,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0022457726218849854",
+            "extra": "mean: 17.947583199998007 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[warp-8]",
+            "value": 37.66201729060242,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0031712583825657887",
+            "extra": "mean: 26.551950000020952 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[regress-4]",
+            "value": 15.962550936064432,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0004391888946210235",
+            "extra": "mean: 62.64662859998679 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[regress-8]",
+            "value": 8.403895789935692,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0008024997738381812",
+            "extra": "mean: 118.99243220002518 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[cluster-4]",
+            "value": 16.53522950526594,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0023058076142203595",
+            "extra": "mean: 60.476934999996956 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[cluster-8]",
+            "value": 10.43647030392216,
+            "unit": "iter/sec",
+            "range": "stddev: 0.002675423231188662",
+            "extra": "mean: 95.81783599999198 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[split-4]",
+            "value": 109.33713552505587,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00013980990844129508",
+            "extra": "mean: 9.146023399989645 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[split-8]",
+            "value": 105.37513061740916,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0013065932742578879",
+            "extra": "mean: 9.48990520003008 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[merge-4]",
+            "value": 2.582142741442675,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0018525635592528062",
+            "extra": "mean: 387.27525939998486 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[merge-8]",
+            "value": 2.5975127940155986,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0023874613719606884",
+            "extra": "mean: 384.98366679998526 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[wisdom_of_the_crowd-4]",
+            "value": 0.3684581633072746,
+            "unit": "iter/sec",
+            "range": "stddev: 0.012356952329170445",
+            "extra": "mean: 2.714012334599988 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/fixation_correction_test.py::test_fixation_correction_benchmark[wisdom_of_the_crowd-8]",
+            "value": 0.1721386413568704,
+            "unit": "iter/sec",
+            "range": "stddev: 0.03796212291955004",
+            "extra": "mean: 5.809270899999978 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/from_asc_test.py::test_from_asc_benchmark[monocular]",
+            "value": 0.5161981123272524,
+            "unit": "iter/sec",
+            "range": "stddev: 0.013847069771378001",
+            "extra": "mean: 1.937240714599966 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/from_asc_test.py::test_from_asc_benchmark[binocular]",
+            "value": 0.33781345952953357,
+            "unit": "iter/sec",
+            "range": "stddev: 0.022564025423796503",
+            "extra": "mean: 2.9602136083999766 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/gaze_detect_test.py::test_gaze_detect_benchmark",
+            "value": 0.10739870779966498,
+            "unit": "iter/sec",
+            "range": "stddev: 0.06784057621921773",
+            "extra": "mean: 9.311098992599977 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/gaze_detect_test.py::test_gaze_detect_fill_empty_events_benchmark",
+            "value": 0.11080182359625963,
+            "unit": "iter/sec",
+            "range": "stddev: 0.09860982266898977",
+            "extra": "mean: 9.025122218599995 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/gaze_detect_test.py::test_gaze_detect_fill_after_ivt_benchmark",
+            "value": 0.10929692997175676,
+            "unit": "iter/sec",
+            "range": "stddev: 0.09706374255360427",
+            "extra": "mean: 9.149387821400001 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/gaze_map_to_aois_test.py::test_gaze_map_to_aois_benchmark[list]",
+            "value": 2.9518442673416034,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0598679492796418",
+            "extra": "mean: 338.77125940000496 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/gaze_map_to_aois_test.py::test_gaze_map_to_aois_benchmark[flat_direct]",
+            "value": 2.9995676837081513,
+            "unit": "iter/sec",
+            "range": "stddev: 0.070062766603664",
+            "extra": "mean: 333.3813753999948 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/gaze_map_to_aois_test.py::test_gaze_map_to_aois_benchmark[flat_average_lr]",
+            "value": 2.7142224319574244,
+            "unit": "iter/sec",
+            "range": "stddev: 0.04784729536809051",
+            "extra": "mean: 368.42964239995126 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/gaze_measure_samples_test.py::test_gaze_measure_samples_benchmark[many_short_trials-location]",
+            "value": 37.00210294049231,
+            "unit": "iter/sec",
+            "range": "stddev: 0.004469074347212257",
+            "extra": "mean: 27.02549100001761 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/gaze_measure_samples_test.py::test_gaze_measure_samples_benchmark[many_short_trials-data_loss]",
+            "value": 37.60673279654708,
+            "unit": "iter/sec",
+            "range": "stddev: 0.004615615011394532",
+            "extra": "mean: 26.590983200003393 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/gaze_measure_samples_test.py::test_gaze_measure_samples_benchmark[few_long_trials-location]",
+            "value": 36.647391384789515,
+            "unit": "iter/sec",
+            "range": "stddev: 0.005529392146919069",
+            "extra": "mean: 27.287071800014928 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/gaze_measure_samples_test.py::test_gaze_measure_samples_benchmark[few_long_trials-data_loss]",
+            "value": 37.155550859101844,
+            "unit": "iter/sec",
+            "range": "stddev: 0.004979012138254839",
+            "extra": "mean: 26.913878999994267 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/gaze_transform_test.py::test_gaze_element_wise_transform_benchmark[1_trial-pix2deg]",
+            "value": 3.9504097854089912,
+            "unit": "iter/sec",
+            "range": "stddev: 0.013557518502295252",
+            "extra": "mean: 253.13829560000156 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/gaze_transform_test.py::test_gaze_element_wise_transform_benchmark[1_trial-deg2pix]",
+            "value": 6.465674744657567,
+            "unit": "iter/sec",
+            "range": "stddev: 0.012686204272760347",
+            "extra": "mean: 154.6628990000272 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/gaze_transform_test.py::test_gaze_element_wise_transform_benchmark[200_trials-pix2deg]",
+            "value": 3.9087874382255348,
+            "unit": "iter/sec",
+            "range": "stddev: 0.010173386829259334",
+            "extra": "mean: 255.83381439998902 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/gaze_transform_test.py::test_gaze_element_wise_transform_benchmark[200_trials-deg2pix]",
+            "value": 6.45430670598462,
+            "unit": "iter/sec",
+            "range": "stddev: 0.010686878217798547",
+            "extra": "mean: 154.93530840001313 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/gaze_transform_test.py::test_gaze_element_wise_transform_benchmark[2660_trials-pix2deg]",
+            "value": 3.924328304374076,
+            "unit": "iter/sec",
+            "range": "stddev: 0.011143400910429053",
+            "extra": "mean: 254.82067819998522 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/gaze_transform_test.py::test_gaze_element_wise_transform_benchmark[2660_trials-deg2pix]",
+            "value": 6.294794885601665,
+            "unit": "iter/sec",
+            "range": "stddev: 0.01457389361753417",
+            "extra": "mean: 158.86141139997108 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/ihmm_test.py::test_ihmm_benchmark_viterbi_only",
+            "value": 26.763211505063758,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0009575835502098839",
+            "extra": "mean: 37.3647235800081 msec\nrounds: 50"
+          },
+          {
+            "name": "tests/benchmark/ihmm_test.py::test_ihmm_benchmark_with_reestimation",
+            "value": 0.6276061587763864,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0077786048527619675",
+            "extra": "mean: 1.5933559382999873 sec\nrounds: 20"
+          },
+          {
+            "name": "tests/benchmark/import_test.py::test_import_pymovements_subprocess",
+            "value": 2.289221585099109,
+            "unit": "iter/sec",
+            "range": "stddev: 0.005685102575466832",
+            "extra": "mean: 436.82970950001163 msec\nrounds: 10"
+          },
+          {
+            "name": "tests/benchmark/sample_measures_test.py::test_null_ratio_benchmark",
+            "value": 142.50923709204235,
+            "unit": "iter/sec",
+            "range": "stddev: 0.002023804516878419",
+            "extra": "mean: 7.017089000021315 msec\nrounds: 10"
+          },
+          {
+            "name": "tests/benchmark/sample_measures_test.py::test_data_loss_benchmark",
+            "value": 101.42341680083173,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0027701013643328613",
+            "extra": "mean: 9.859655999991901 msec\nrounds: 10"
           }
         ]
       }
