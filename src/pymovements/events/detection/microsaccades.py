@@ -60,7 +60,7 @@ def microsaccades(
     ----------
     velocities: list[list[float]] | list[tuple[float, float]] | numpy.ndarray | polars.Series
         shape (N, 2)
-        x and y velocities of N samples in chronological order
+        x and y velocities of N samples in chronological order (e.g., in deg/s or px/s).
     timesteps: list[int] | list[float] | numpy.ndarray | polars.Series | None
         shape (N, )
         Corresponding continuous 1D timestep time series. Fractional (float) timesteps are
@@ -71,15 +71,15 @@ def microsaccades(
         for a ``polars.Duration`` timesteps series the unit is milliseconds. If ``timesteps`` is
         None, the unit is milliseconds. (default: 6)
     threshold: numpy.ndarray | tuple[float, float] | str
-        If tuple of floats then use this as explicit elliptic threshold. If str, then use
-        a data-driven velocity threshold method. Refer to
+        If tuple of floats then use this as explicit elliptic threshold in the same unit as
+        ``velocities``. If str, then use a data-driven velocity threshold method. Refer to
         :func:`~pymovements.events.detection.microsaccades.compute_threshold`
         for valid methods. (default: 'engbert2015')
     threshold_factor: float
         factor for relative velocity threshold computation. (default: 6)
     minimum_threshold: float
-        minimal threshold value. Raises ValueError if calculated threshold is too low.
-        (default: 1e-10)
+        minimal threshold value in the same unit as ``velocities``. Raises ValueError if
+        calculated threshold is too low. (default: 1e-10)
     include_nan: bool
         Indicator, whether we want to split events on missing/corrupt value (numpy.nan)
         (default: False)
@@ -125,26 +125,26 @@ def microsaccades(
     Apply event detection algorithm on numpy array:
 
     >>> microsaccades(velocities, sampling_rate=1000)
-    shape: (1, 4)
-    ┌──────────────┬──────────────┬─────────┬──────────────┐
-    │ onset        ┆ duration     ┆ name    ┆ offset       │
-    │ ---          ┆ ---          ┆ ---     ┆ ---          │
-    │ duration[μs] ┆ duration[μs] ┆ str     ┆ duration[μs] │
-    ╞══════════════╪══════════════╪═════════╪══════════════╡
-    │ 2ms          ┆ 198ms        ┆ saccade ┆ 199ms        │
-    └──────────────┴──────────────┴─────────┴──────────────┘
+    shape: (1, 3)
+    ┌──────────────┬──────────────┬─────────┐
+    │ onset        ┆ duration     ┆ name    │
+    │ ---          ┆ ---          ┆ ---     │
+    │ duration[μs] ┆ duration[μs] ┆ str     │
+    ╞══════════════╪══════════════╪═════════╡
+    │ 2ms          ┆ 198ms        ┆ saccade │
+    └──────────────┴──────────────┴─────────┘
 
     Run saccade detection with custom parameters:
 
     >>> microsaccades(velocities, minimum_duration=10, threshold=0.1, sampling_rate=1000)
-    shape: (1, 4)
-    ┌──────────────┬──────────────┬─────────┬──────────────┐
-    │ onset        ┆ duration     ┆ name    ┆ offset       │
-    │ ---          ┆ ---          ┆ ---     ┆ ---          │
-    │ duration[μs] ┆ duration[μs] ┆ str     ┆ duration[μs] │
-    ╞══════════════╪══════════════╪═════════╪══════════════╡
-    │ 111ms        ┆ 39ms         ┆ saccade ┆ 149ms        │
-    └──────────────┴──────────────┴─────────┴──────────────┘
+    shape: (1, 3)
+    ┌──────────────┬──────────────┬─────────┐
+    │ onset        ┆ duration     ┆ name    │
+    │ ---          ┆ ---          ┆ ---     │
+    │ duration[μs] ┆ duration[μs] ┆ str     │
+    ╞══════════════╪══════════════╪═════════╡
+    │ 111ms        ┆ 39ms         ┆ saccade │
+    └──────────────┴──────────────┴─────────┘
 
     Polars series are also supported as input. Let's create a nested position series from our numpy
     array:
@@ -171,14 +171,14 @@ def microsaccades(
     Apply event detection algorithm on polars series:
 
     >>> microsaccades(velocity_series, sampling_rate=1000)
-    shape: (1, 4)
-    ┌──────────────┬──────────────┬─────────┬──────────────┐
-    │ onset        ┆ duration     ┆ name    ┆ offset       │
-    │ ---          ┆ ---          ┆ ---     ┆ ---          │
-    │ duration[μs] ┆ duration[μs] ┆ str     ┆ duration[μs] │
-    ╞══════════════╪══════════════╪═════════╪══════════════╡
-    │ 2ms          ┆ 198ms        ┆ saccade ┆ 199ms        │
-    └──────────────┴──────────────┴─────────┴──────────────┘
+    shape: (1, 3)
+    ┌──────────────┬──────────────┬─────────┐
+    │ onset        ┆ duration     ┆ name    │
+    │ ---          ┆ ---          ┆ ---     │
+    │ duration[μs] ┆ duration[μs] ┆ str     │
+    ╞══════════════╪══════════════╪═════════╡
+    │ 2ms          ┆ 198ms        ┆ saccade │
+    └──────────────┴──────────────┴─────────┘
 
     We can also apply the detection on a :py:class:`~pymovements.Gaze` object.
 
@@ -212,27 +212,27 @@ def microsaccades(
 
     >>> gaze.detect('microsaccades')
     >>> gaze.events
-    shape: (1, 4)
-    ┌──────────────┬──────────────┬─────────┬──────────────┐
-    │ onset        ┆ duration     ┆ name    ┆ offset       │
-    │ ---          ┆ ---          ┆ ---     ┆ ---          │
-    │ duration[μs] ┆ duration[μs] ┆ str     ┆ duration[μs] │
-    ╞══════════════╪══════════════╪═════════╪══════════════╡
-    │ 2ms          ┆ 198ms        ┆ saccade ┆ 199ms        │
-    └──────────────┴──────────────┴─────────┴──────────────┘
+    shape: (1, 3)
+    ┌──────────────┬──────────────┬─────────┐
+    │ onset        ┆ duration     ┆ name    │
+    │ ---          ┆ ---          ┆ ---     │
+    │ duration[μs] ┆ duration[μs] ┆ str     │
+    ╞══════════════╪══════════════╪═════════╡
+    │ 2ms          ┆ 198ms        ┆ saccade │
+    └──────────────┴──────────────┴─────────┘
 
     Passing parameters to :py:meth:`~pymovements.Gaze.detect`:
 
     >>> gaze.detect('microsaccades', minimum_duration=10, threshold=0.1, name='microsaccade')
     >>> gaze.events.filter_by_name('microsaccade')
-    shape: (1, 4)
-    ┌──────────────┬──────────────┬──────────────┬──────────────┐
-    │ onset        ┆ duration     ┆ name         ┆ offset       │
-    │ ---          ┆ ---          ┆ ---          ┆ ---          │
-    │ duration[μs] ┆ duration[μs] ┆ str          ┆ duration[μs] │
-    ╞══════════════╪══════════════╪══════════════╪══════════════╡
-    │ 111ms        ┆ 39ms         ┆ microsaccade ┆ 149ms        │
-    └──────────────┴──────────────┴──────────────┴──────────────┘
+    shape: (1, 3)
+    ┌──────────────┬──────────────┬──────────────┐
+    │ onset        ┆ duration     ┆ name         │
+    │ ---          ┆ ---          ┆ ---          │
+    │ duration[μs] ┆ duration[μs] ┆ str          │
+    ╞══════════════╪══════════════╪══════════════╡
+    │ 111ms        ┆ 39ms         ┆ microsaccade │
+    └──────────────┴──────────────┴──────────────┘
 
     """
     if isinstance(velocities, polars.Series):
@@ -302,7 +302,7 @@ def microsaccades(
 
     events = Events(
         name=name, onsets=onsets, durations=durations,
-        offsets=offsets, offsets_inclusive=True, sampling_rate=sampling_rate,
+        sampling_rate=sampling_rate,
     )
     return events
 
@@ -327,7 +327,7 @@ def compute_threshold(arr: numpy.ndarray, method: str = 'engbert2015') -> numpy.
     Returns
     -------
     numpy.ndarray
-        Threshold values for horizontal and vertical direction.
+        Threshold values for horizontal and vertical direction, in the same unit as ``arr``.
 
     Raises
     ------

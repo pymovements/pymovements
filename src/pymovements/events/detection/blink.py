@@ -77,9 +77,9 @@ def blink(
         from ``sampling_rate`` as a grid in milliseconds starting at ``0``.
         (default: None)
     delta: float | None
-        Threshold on absolute pupil difference for flagging rapid changes. If None, it is
-        auto-estimated as ``5 * numpy.nanpercentile(abs_diff, 95)`` from valid absolute
-        differences.
+        Threshold on absolute pupil difference for flagging rapid changes, in the same unit as
+        ``pupil``. If None, it is auto-estimated as ``5 * numpy.nanpercentile(abs_diff, 95)`` from
+        valid absolute differences.
         (default: None)
     minimum_duration: int
         Minimum blink duration. The duration is specified in the units used in ``timesteps``;
@@ -191,7 +191,7 @@ def blink(
     if len(pupil) == 0:
         return Events(
             name=name, onsets=[], durations=[],
-            offsets=[], offsets_inclusive=True, sampling_rate=sampling_rate,
+            sampling_rate=sampling_rate,
         )
 
     # Stage 1: Flag all samples with pupil loss as blink candidates.
@@ -223,7 +223,7 @@ def blink(
     if len(candidate_indices) == 0:
         return Events(
             name=name, onsets=[], durations=[],
-            offsets=[], offsets_inclusive=True, sampling_rate=sampling_rate,
+            sampling_rate=sampling_rate,
         )
 
     candidates = consecutive(arr=candidate_indices)
@@ -246,7 +246,7 @@ def blink(
     if len(candidates) == 0:
         return Events(
             name=name, onsets=[], durations=[],
-            offsets=[], offsets_inclusive=True, sampling_rate=sampling_rate,
+            sampling_rate=sampling_rate,
         )
 
     onsets = timesteps[[c[0] for c in candidates]].flatten()
@@ -255,7 +255,7 @@ def blink(
 
     return Events(
         name=name, onsets=onsets, durations=durations,
-        offsets=offsets, offsets_inclusive=True, sampling_rate=sampling_rate,
+        sampling_rate=sampling_rate,
     )
 
 

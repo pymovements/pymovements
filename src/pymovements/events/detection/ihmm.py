@@ -842,8 +842,8 @@ def _compute_hmm(
 
     hmm_parameters_dict : dict | None
         Dictionary containing custom HMM parameters with keys:
-        - 'mu': list of 2 means
-        - 'sigma': list of 2 standard deviations
+        - 'mu': list of 2 means, in the same unit as ``velocities``
+        - 'sigma': list of 2 standard deviations, in the same unit as ``velocities``
         - 'init': list of 2 initial probabilities
         - 'trans': 2x2 transition probability matrix
         If None, uses data-driven defaults based on velocity percentiles.
@@ -1090,7 +1090,7 @@ def ihmm(
     Parameters
     ----------
     velocities : list[list[float]] | list[tuple[float, float]] | numpy.ndarray | polars.Series
-        Velocity data. Can be:
+        Velocity data in velocity units (e.g., deg/s or px/s). Can be:
         - 2D array of shape (T, 2) containing x and y velocity components
         - List of (vx, vy) tuples or lists
         - polars Series of 2-element lists
@@ -1110,7 +1110,7 @@ def ihmm(
         (default: 100)
 
     mu : list[float] | numpy.ndarray | None
-        Mean velocity for each state (Gaussian emissions).
+        Mean velocity for each state (Gaussian emissions), in the same unit as ``velocities``.
         Shape: (2,), typically [fixation_mean, saccade_mean].
         The state order is normalized internally by ascending mean, so the
         lowest-mean state is always treated as the fixation state (state 0)
@@ -1118,7 +1118,7 @@ def ihmm(
         If None, uses data-driven defaults or hmm_parameters_dict. (default: None)
 
     sigma : list[float] | numpy.ndarray | None
-        Standard deviation of velocity for each state.
+        Standard deviation of velocity for each state, in the same unit as ``velocities``.
         Shape: (2,), typically [fixation_std, saccade_std].
         If None, uses data-driven defaults or hmm_parameters_dict. (default: None)
 
@@ -1145,8 +1145,8 @@ def ihmm(
 
     hmm_parameters_dict : dict | None
         Dictionary containing custom HMM parameters with keys:
-        - 'mu': list of 2 means
-        - 'sigma': list of 2 standard deviations
+        - 'mu': list of 2 means, in the same unit as ``velocities``
+        - 'sigma': list of 2 standard deviations, in the same unit as ``velocities``
         - 'init': list of 2 initial probabilities
         - 'trans': 2x2 transition probability matrix
         Overridden by explicit mu, sigma, init_state, transition_probabilities. (default: None)
@@ -1250,15 +1250,15 @@ def ihmm(
     Apply event detection algorithm on numpy array:
 
     >>> ihmm(velocities, sampling_rate=1000)
-    shape: (2, 4)
-    ┌──────────────┬──────────────┬──────────┬──────────────┐
-    │ onset        ┆ duration     ┆ name     ┆ offset       │
-    │ ---          ┆ ---          ┆ ---      ┆ ---          │
-    │ duration[μs] ┆ duration[μs] ┆ str      ┆ duration[μs] │
-    ╞══════════════╪══════════════╪══════════╪══════════════╡
-    │ 52ms         ┆ 196ms        ┆ fixation ┆ 247ms        │
-    │ 252ms        ┆ 196ms        ┆ fixation ┆ 447ms        │
-    └──────────────┴──────────────┴──────────┴──────────────┘
+    shape: (2, 3)
+    ┌──────────────┬──────────────┬──────────┐
+    │ onset        ┆ duration     ┆ name     │
+    │ ---          ┆ ---          ┆ ---      │
+    │ duration[μs] ┆ duration[μs] ┆ str      │
+    ╞══════════════╪══════════════╪══════════╡
+    │ 52ms         ┆ 196ms        ┆ fixation │
+    │ 252ms        ┆ 196ms        ┆ fixation │
+    └──────────────┴──────────────┴──────────┘
 
     Run fixation detection with custom HMM parameters:
 
@@ -1267,15 +1267,15 @@ def ihmm(
     ...         'init': [1.e+00, 1.e-12],
     ...         'trans': [[0.97360507, 0.02639493],[0.07593547, 0.92406453]]}
     >>> ihmm(velocities, hmm_parameters_dict = hmm_parameters, sampling_rate=1000)
-    shape: (2, 4)
-    ┌──────────────┬──────────────┬──────────┬──────────────┐
-    │ onset        ┆ duration     ┆ name     ┆ offset       │
-    │ ---          ┆ ---          ┆ ---      ┆ ---          │
-    │ duration[μs] ┆ duration[μs] ┆ str      ┆ duration[μs] │
-    ╞══════════════╪══════════════╪══════════╪══════════════╡
-    │ 52ms         ┆ 196ms        ┆ fixation ┆ 247ms        │
-    │ 252ms        ┆ 196ms        ┆ fixation ┆ 447ms        │
-    └──────────────┴──────────────┴──────────┴──────────────┘
+    shape: (2, 3)
+    ┌──────────────┬──────────────┬──────────┐
+    │ onset        ┆ duration     ┆ name     │
+    │ ---          ┆ ---          ┆ ---      │
+    │ duration[μs] ┆ duration[μs] ┆ str      │
+    ╞══════════════╪══════════════╪══════════╡
+    │ 52ms         ┆ 196ms        ┆ fixation │
+    │ 252ms        ┆ 196ms        ┆ fixation │
+    └──────────────┴──────────────┴──────────┘
 
     We can also apply the detection on a :py:class:`~pymovements.Gaze` object.
 
@@ -1312,29 +1312,29 @@ def ihmm(
 
     >>> gaze.detect('ihmm')
     >>> gaze.events
-    shape: (2, 4)
-    ┌──────────────┬──────────────┬──────────┬──────────────┐
-    │ onset        ┆ duration     ┆ name     ┆ offset       │
-    │ ---          ┆ ---          ┆ ---      ┆ ---          │
-    │ duration[μs] ┆ duration[μs] ┆ str      ┆ duration[μs] │
-    ╞══════════════╪══════════════╪══════════╪══════════════╡
-    │ 52ms         ┆ 196ms        ┆ fixation ┆ 247ms        │
-    │ 252ms        ┆ 196ms        ┆ fixation ┆ 447ms        │
-    └──────────────┴──────────────┴──────────┴──────────────┘
+    shape: (2, 3)
+    ┌──────────────┬──────────────┬──────────┐
+    │ onset        ┆ duration     ┆ name     │
+    │ ---          ┆ ---          ┆ ---      │
+    │ duration[μs] ┆ duration[μs] ┆ str      │
+    ╞══════════════╪══════════════╪══════════╡
+    │ 52ms         ┆ 196ms        ┆ fixation │
+    │ 252ms        ┆ 196ms        ┆ fixation │
+    └──────────────┴──────────────┴──────────┘
 
     Passing parameters to :py:meth:`~pymovements.Gaze.detect`:
 
     >>> gaze.detect('ihmm', reestimation=True, name='fixation_ihmm')
     >>> gaze.events.filter_by_name('fixation_ihmm')
-    shape: (2, 4)
-    ┌──────────────┬──────────────┬───────────────┬──────────────┐
-    │ onset        ┆ duration     ┆ name          ┆ offset       │
-    │ ---          ┆ ---          ┆ ---           ┆ ---          │
-    │ duration[μs] ┆ duration[μs] ┆ str           ┆ duration[μs] │
-    ╞══════════════╪══════════════╪═══════════════╪══════════════╡
-    │ 52ms         ┆ 196ms        ┆ fixation_ihmm ┆ 247ms        │
-    │ 252ms        ┆ 196ms        ┆ fixation_ihmm ┆ 447ms        │
-    └──────────────┴──────────────┴───────────────┴──────────────┘
+    shape: (2, 3)
+    ┌──────────────┬──────────────┬───────────────┐
+    │ onset        ┆ duration     ┆ name          │
+    │ ---          ┆ ---          ┆ ---           │
+    │ duration[μs] ┆ duration[μs] ┆ str           │
+    ╞══════════════╪══════════════╪═══════════════╡
+    │ 52ms         ┆ 196ms        ┆ fixation_ihmm │
+    │ 252ms        ┆ 196ms        ┆ fixation_ihmm │
+    └──────────────┴──────────────┴───────────────┘
     """
     if isinstance(velocities, polars.Series):
         if not isinstance(velocities.dtype, polars.List):
@@ -1422,7 +1422,7 @@ def ihmm(
     if not numpy.any(vel_mask):
         return Events(
             name=name, onsets=numpy.array([]), durations=numpy.array([]),
-            offsets=numpy.array([]), offsets_inclusive=True, sampling_rate=sampling_rate,
+            sampling_rate=sampling_rate,
         )
 
     start = numpy.argmax(vel_mask)
@@ -1461,7 +1461,7 @@ def ihmm(
 
     events = Events(
         name=name, onsets=onsets_arr, durations=durations_arr,
-        offsets=offsets_arr, offsets_inclusive=True, sampling_rate=sampling_rate,
+        sampling_rate=sampling_rate,
     )
 
     return events

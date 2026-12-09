@@ -83,7 +83,7 @@ def gaze_fixture(request):
             {
                 'name': ['fixation', 'saccade'],
                 'onset': [100, 200],
-                'offset': [150, 250],
+                'duration': [50, 50],
             },
         ),
     )
@@ -288,6 +288,88 @@ def test_tsplot_events_empty_events_frame():
     assert len(ax.patches) == 0
 
 
+def get_span_bounds(ax):
+    assert len(ax.patches) == 1
+    patch = ax.patches[0]
+    xs = patch.get_path().transformed(patch.get_patch_transform()).vertices[:, 0]
+    return xs.min(), xs.max()
+
+
+def test_tsplot_events_shade_ends_half_an_interval_early_with_events_rate():
+    # The inclusive offset 2 at 1000 Hz gives a duration of 3, the shading ends at 2.5.
+    gaze = Gaze(
+        samples=pl.DataFrame({'x': [0.0, 1.0, 2.0, 3.0], 'y': [3.0, 4.0, 5.0, 6.0]}),
+        events=Events(
+            name='fixation', onsets=[0], offsets=[2], offsets_inclusive=True, sampling_rate=1000,
+        ),
+        pixel_columns=['x', 'y'],
+    )
+    gaze.unnest('pixel', output_columns=['x', 'y'])
+
+    _, ax = tsplot(gaze=gaze, show_events=True)
+
+    assert get_span_bounds(ax) == (0, 2.5)
+
+
+def test_tsplot_events_shade_ends_half_an_interval_early_with_experiment_rate():
+    gaze = Gaze(
+        samples=pl.DataFrame({'x': [0.0, 1.0, 2.0], 'y': [3.0, 4.0, 5.0]}),
+        events=Events(name='fixation', onsets=[0], durations=[2]),
+        experiment=Experiment(sampling_rate=500),
+        pixel_columns=['x', 'y'],
+    )
+    gaze.unnest('pixel', output_columns=['x', 'y'])
+
+    _, ax = tsplot(gaze=gaze, show_events=True)
+
+    assert get_span_bounds(ax) == (0, 1)
+
+
+def test_tsplot_events_shade_prefers_events_rate_over_experiment_rate():
+    gaze = Gaze(
+        samples=pl.DataFrame({'x': [0.0, 1.0, 2.0], 'y': [3.0, 4.0, 5.0]}),
+        events=Events(name='fixation', onsets=[0], durations=[2], sampling_rate=1000),
+        experiment=Experiment(sampling_rate=500),
+        pixel_columns=['x', 'y'],
+    )
+    gaze.unnest('pixel', output_columns=['x', 'y'])
+
+    _, ax = tsplot(gaze=gaze, show_events=True)
+
+    assert get_span_bounds(ax) == (0, 1.5)
+
+
+def test_tsplot_events_shade_zero_duration_has_no_extent():
+    gaze = Gaze(
+        samples=pl.DataFrame({'x': [0.0, 1.0, 2.0], 'y': [3.0, 4.0, 5.0]}),
+        events=Events(name='fixation', onsets=[1], durations=[0], sampling_rate=1000),
+        pixel_columns=['x', 'y'],
+    )
+    gaze.unnest('pixel', output_columns=['x', 'y'])
+
+    _, ax = tsplot(gaze=gaze, show_events=True)
+
+    assert get_span_bounds(ax) == (1, 1)
+
+
+def test_tsplot_events_skip_null_duration():
+    gaze = Gaze(
+        samples=pl.DataFrame({'x': [0.0, 1.0, 2.0], 'y': [3.0, 4.0, 5.0]}),
+        events=Events(
+            pl.DataFrame(
+                {'name': ['fixation', 'fixation'], 'onset': [0, 1], 'duration': [None, 1]},
+                schema={'name': pl.String, 'onset': pl.Int64, 'duration': pl.Int64},
+            ),
+        ),
+        pixel_columns=['x', 'y'],
+    )
+    gaze.unnest('pixel', output_columns=['x', 'y'])
+
+    _, ax = tsplot(gaze=gaze, show_events=True)
+
+    assert len(ax.patches) == 1
+
+
 def test_tsplot_events_duration_only_frame():
     gaze = Gaze(
         samples=pl.DataFrame({'x': [0.0, 1.0, 2.0], 'y': [3.0, 4.0, 5.0]}),
@@ -298,11 +380,8 @@ def test_tsplot_events_duration_only_frame():
 
     _, ax = tsplot(gaze=gaze, show_events=True)
 
-    assert len(ax.patches) == 1
-    patch = ax.patches[0]
-    xs = patch.get_path().transformed(patch.get_patch_transform()).vertices[:, 0]
-    assert xs.min() == 0
-    assert xs.max() == 2
+    # Without a sampling rate the span shows the full duration.
+    assert get_span_bounds(ax) == (0, 2)
 
 
 @pytest.mark.parametrize(
@@ -314,7 +393,7 @@ def test_tsplot_events_duration_only_frame():
 )
 def test_tsplot_without_time_column_uses_sample_index(show_events, expected_n_patches):
     events = Events(
-        pl.DataFrame({'name': ['fixation'], 'onset': [0], 'offset': [2]}),
+        pl.DataFrame({'name': ['fixation'], 'onset': [0], 'duration': [2]}),
     )
     gaze = Gaze(
         samples=pl.DataFrame({'x': [0.0, 1.0, 2.0], 'y': [3.0, 4.0, 5.0]}),
@@ -362,7 +441,7 @@ def test_tsplot_events_cycles_colors_beyond_ten_event_names():
             {
                 'name': event_names,
                 'onset': [i * 10 for i in range(11)],
-                'offset': [i * 10 + 5 for i in range(11)],
+                'duration': [5] * 11,
             },
         ),
     )
@@ -389,7 +468,7 @@ def test_tsplot_events_duplicate_event_names_deduplicated_in_legend():
             {
                 'name': ['fixation', 'fixation', 'saccade'],
                 'onset': [0, 20, 40],
-                'offset': [10, 30, 50],
+                'duration': [10, 10, 10],
             },
         ),
     )

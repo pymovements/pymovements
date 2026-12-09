@@ -32,17 +32,16 @@ classifiers = [
 ]
 dependencies = [
   "deprecated>=1.2.18",
-  "matplotlib>=3.8.0",
+  "matplotlib>=3.8.4",
   "packaging>=23.2",
-  "numpy>=1.23.2",
-  "pandas>=2.1.4",
+  "numpy>=2.0.0",
   "polars>=2.0.0",
-  "pyarrow>=14.0.0",
+  "pyarrow>=16.0.0",
   "pyopenssl>=22.0.0",
   "pyparsing>=3.1.2",
   "pyyaml>=6.0.2",
-  "scikit-learn>=1.2",
-  "scipy>=1.9.2",
+  "scikit-learn>=1.4.2",
+  "scipy>=1.13.0",
   "tqdm>=4.63.0",
   "typing_extensions>=4.0.0"
 ]
@@ -50,10 +49,15 @@ dynamic = ["version"]
 
 [project.optional-dependencies]
 all = [
-  "pymovements[datasets]"
+  "pymovements[excel,pandas,rdata]"
 ]
-datasets = [
-  "fastexcel>=0.13.0",
+excel = [
+  "fastexcel>=0.13.0"
+]
+pandas = [
+  "pandas>=2.2.2"
+]
+rdata = [
   "pyreadr>=0.5.2"
 ]
 docs = [
@@ -90,6 +94,9 @@ dev = [
   "pre-commit>=3.0.0",
   "pylint>=4.0.0"
 ]
+tensorflow = [
+  "tensorflow>=2.21; python_version < '3.14'"
+]
 
 [project.urls]
 Homepage = "https://github.com/pymovements/pymovements"
@@ -113,6 +120,7 @@ aggressive = 1
 skip = "./src/pymovements/_version.py,./.git/*,./.pytest_cache/*,tests/files/*,*.bib"
 count = true
 quiet-level = 3
+ignore-regex = '"image/png": "[^"]*"'
 ignore-words-list = 'bund,InstRead'
 
 [tool.coverage.paths]
@@ -123,6 +131,9 @@ source = [
 ]
 
 [tool.coverage.report]
+# Code marked with the pragma tensorflow cover needs TensorFlow, which only the gan tox env
+# installs. That env sets COVERAGE_EXCLUDE_TENSORFLOW to a pattern that matches nothing.
+exclude_also = ['${COVERAGE_EXCLUDE_TENSORFLOW-pragma: tensorflow cover}']
 skip_covered = true
 show_missing = true
 
