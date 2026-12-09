@@ -22,7 +22,6 @@
 Only the tests marked ``network`` download the published weights.
 """
 import importlib.metadata
-import io
 import sys
 
 import numpy as np
@@ -230,15 +229,8 @@ def test_unfitting_checkpoint_raises_error(
         assert msg_substring in msg
 
 
-@pytest.mark.usefixtures('tensorflow', 'cache')
-def test_failed_checksum_of_a_download_raises_error(make_fixations, monkeypatch):
-    def respond_with_junk(request):  # pylint: disable=unused-argument
-        response = io.BytesIO(b'not a checkpoint')
-        response.headers = {}
-        return response
-
-    monkeypatch.setattr('urllib.request.urlopen', respond_with_junk)
-
+@pytest.mark.usefixtures('tensorflow', 'cache', 'junk_download')
+def test_failed_checksum_of_a_download_raises_error(make_fixations):
     with pytest.raises(RuntimeError) as excinfo:
         GANSampleGenerator().generate(events=make_fixations([100], [[0.0, 0.0]]), seed=1)
 
@@ -246,7 +238,7 @@ def test_failed_checksum_of_a_download_raises_error(make_fixations, monkeypatch)
     assert 'fixation_model_text' in msg
 
 
-@pytest.mark.usefixtures('tensorflow')
+@pytest.mark.usefixtures('tensorflow', 'junk_download')
 @pytest.mark.parametrize(
     ('platform', 'variables', 'cache'),
     [
@@ -264,12 +256,6 @@ def test_published_weights_are_downloaded_to_the_user_cache(
         make_fixations, monkeypatch, tmp_path, platform, variables, cache,
 ):
     """The download fails its checksum, but leaves the file where it went."""
-    def respond_with_junk(request):  # pylint: disable=unused-argument
-        response = io.BytesIO(b'not a checkpoint')
-        response.headers = {}
-        return response
-
-    monkeypatch.setattr('urllib.request.urlopen', respond_with_junk)
     monkeypatch.setattr(sys, 'platform', platform)
     for variable in ('XDG_CACHE_HOME', 'LOCALAPPDATA'):
         monkeypatch.delenv(variable, raising=False)
@@ -278,7 +264,7 @@ def test_published_weights_are_downloaded_to_the_user_cache(
     for variable, value in variables.items():
         monkeypatch.setenv(variable, str(tmp_path / value))
 
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError, match='fixation_model_text'):
         GANSampleGenerator().generate(events=make_fixations([100], [[0.0, 0.0]]), seed=1)
 
     downloads = tmp_path / cache / 'pymovements' / 'synthetic' / 'sp-eyegan'

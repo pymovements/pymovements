@@ -24,6 +24,7 @@ fixtures write checkpoints with the variable names and shapes of the published S
 so the networks run without a download.
 """
 import dataclasses
+import io
 
 import numpy as np
 import polars as pl
@@ -303,3 +304,14 @@ def fixture_cache(monkeypatch, tmp_path):
     cache = tmp_path / 'cache'
     monkeypatch.setenv('XDG_CACHE_HOME', str(cache))
     return cache
+
+
+@pytest.fixture(name='junk_download', scope='function')
+def fixture_junk_download(monkeypatch):
+    """Answer every download with content that fails the checksum of a checkpoint."""
+    def respond_with_junk(request):  # pylint: disable=unused-argument
+        response = io.BytesIO(b'not a checkpoint')
+        response.headers = {}
+        return response
+
+    monkeypatch.setattr('urllib.request.urlopen', respond_with_junk)
