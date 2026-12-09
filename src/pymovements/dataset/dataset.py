@@ -84,8 +84,8 @@ class Dataset:
         Gaze objects containing loaded samples.
     events: tuple[Events, ...]
         Event dataframes for all gaze objects.
-    precomputed_events: list[PrecomputedEventDataFrame]
-        Precomputed event dataframes loaded for the dataset.
+    precomputed_events: list
+        Precomputed event dataframes (``PrecomputedEventDataFrame``) loaded for the dataset.
     precomputed_reading_measures: list[ReadingMeasures]
         Precomputed reading measures loaded for the dataset.
     stimuli: list[ImageStimulus | TextStimulus]
