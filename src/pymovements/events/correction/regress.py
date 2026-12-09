@@ -146,10 +146,7 @@ def _line_log_densities(
     o_bounds: tuple[float, float],
     s_bounds: tuple[float, float],
 ) -> np.ndarray:
-    """Per-line log-densities of observing the fixation y-values.
-
-    Returns an array of shape (n_fixations, n_lines).
-    """
+    """Per-line log-densities of the fixation y-values, shape (n_fixations, n_lines)."""
     scipy_stats = importlib.import_module('scipy.stats')
 
     slope = k_bounds[0] + (k_bounds[1] - k_bounds[0]) * scipy_stats.norm.cdf(params[0])
