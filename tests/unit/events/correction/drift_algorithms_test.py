@@ -300,3 +300,39 @@ def test_wisdom_of_the_crowd_tie():
         correction.wisdom_of_the_crowd(['a', 'b', 'c', 'd', 'e']),
     ).to_series().to_list()
     assert res == [200.0]
+
+
+def test_regress_pinned_result():
+    """The corrected lines of a fixed input are pinned to the pre-vectorization result."""
+    rng = np.random.default_rng(7)
+    x_values = np.concatenate([
+        np.linspace(100, 1100, 12),
+        np.linspace(1100, 100, 12),
+        np.linspace(100, 1100, 12),
+    ])
+    y_values = np.repeat([100.0, 200.0, 300.0], 12)
+    y_values = y_values + 3.0 + 0.02 * x_values + rng.normal(0, 3, x_values.size)
+    fixations = make_location_frame(x_values, y_values)
+
+    res = corrected_y(fixations, correction.regress([100.0, 200.0, 300.0]))
+
+    assert res == [100.0] * 12 + [200.0] * 12 + [300.0] * 12
+
+
+@pytest.mark.parametrize(
+    'bad_location',
+    [
+        pytest.param([None, 195.0], id='null-x'),
+        pytest.param([150.0, None], id='null-y'),
+        pytest.param([np.nan, 195.0], id='nan-x'),
+        pytest.param([150.0, np.nan], id='nan-y'),
+    ],
+)
+def test_regress_invalid_coordinate_raises(bad_location):
+    """A null or NaN coordinate must fail loudly instead of assigning a line."""
+    fixations = pl.DataFrame({
+        'location': [[100.0, 105.0], [150.0, 195.0], bad_location],
+    })
+
+    with pytest.raises(ValueError, match='null or NaN coordinate'):
+        fixations.select(correction.regress([100.0, 200.0, 300.0]))
