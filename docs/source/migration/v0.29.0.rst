@@ -26,6 +26,8 @@ closes with the deprecations outside the schema change.
      - :ref:`migration_0_29_schema`
    * - Duration thresholds and the merge gap compare against the new values
      - :ref:`migration_0_29_thresholds`
+   * - ``minimum_gap`` of the blink detector is a time in milliseconds
+     - :ref:`migration_0_29_blink_gap`
    * - Supplied offsets need a declared convention
      - :ref:`migration_0_29_convention`
    * - Event files saved before v0.29.0 need the legacy recipe
@@ -258,6 +260,51 @@ Subtracting one interval from ``max_gap`` restores the merges of earlier version
 
    # merges as before v0.29.0, at 1000 Hz
    gaze.events.merge_subsequent_close_events('fixation', max_gap=50 - 1)
+
+
+.. _migration_0_29_blink_gap:
+
+The blink gap is a time
+=======================
+
+Before v0.29.0, ``minimum_gap`` of the ``blink`` detector was a number of samples, while
+``minimum_duration`` and ``maximum_duration`` of the same detector were times. The same value
+therefore merged gaps of different lengths at different sampling rates. From v0.29.0
+``minimum_gap`` is a time in milliseconds. An unflagged run of ``k`` samples spans ``k`` sampling
+intervals and is absorbed into the surrounding blink if it spans at most ``minimum_gap``.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 40 40
+
+   * - Sampling rate
+     - ``minimum_gap=5`` before v0.29.0
+     - ``minimum_gap=5`` from v0.29.0
+   * - 250 Hz
+     - runs of up to 5 samples (20 ms)
+     - runs of up to 5 ms (1 sample)
+   * - 500 Hz
+     - runs of up to 5 samples (10 ms)
+     - runs of up to 5 ms (2 samples)
+   * - 1000 Hz
+     - runs of up to 5 samples (5 ms)
+     - runs of up to 5 ms (5 samples)
+   * - 2000 Hz
+     - runs of up to 5 samples (2.5 ms)
+     - runs of up to 5 ms (10 samples)
+
+The same call runs without an error or a warning in both versions and yields different blinks at
+every sampling rate other than 1000 Hz. The default of ``5`` is affected in the same way, so a
+call that does not pass ``minimum_gap`` changes too. Multiplying the old value by
+``1000 / sampling_rate`` restores the merges of earlier versions.
+
+.. code-block:: python
+
+   # before v0.29.0, at 500 Hz
+   gaze.detect('blink', minimum_gap=5)
+
+   # from v0.29.0, merges as before
+   gaze.detect('blink', minimum_gap=5 * 1000 / 500)
 
 
 .. _migration_0_29_convention:
