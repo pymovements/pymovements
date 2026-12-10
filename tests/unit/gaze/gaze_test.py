@@ -1630,8 +1630,8 @@ def test_gaze_split_without_event_columns_keeps_events_in_own_group():
         splits = gaze.split(by='block', as_dict=True)
 
     assert list(splits) == [(1,), (2,), (None,)]
-    assert all(not splits[key].events for key in [(1,), (2,)])
-    assert all(splits[key].events.frame.schema['block'] == pl.Int64 for key in [(1,), (2,)])
+    assert all(not splits[key].events for key in ((1,), (2,)))
+    assert all(splits[key].events.frame.schema['block'] == pl.Int64 for key in ((1,), (2,)))
     events_only = splits[(None,)]
     assert_frame_equal(events_only.samples, gaze.samples.clear())
     assert_frame_equal(events_only.events.frame, gaze.events.frame)
