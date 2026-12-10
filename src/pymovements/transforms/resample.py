@@ -80,6 +80,10 @@ def resample(
 
     Notes
     -----
+    When filling values, observations between output timestamps are used at their original
+    times. Only timestamps on the new grid are returned. Linear and nearest interpolation
+    use elapsed time, with ties for nearest choosing the later observation.
+
     The following fill null strategies are available:
 
     * ``forward``: Fill null values with the previous non-null value.
@@ -156,11 +160,76 @@ def resample(
             return_dtype=pl.Float64,
         )
 
-    # Resample data by datetime column and recreate time column
-    samples = samples.upsample(
-        time_column='datetime',
-        every=f'{resample_step_us}us',
+    # Keep the existing fast path for regular grids or exports without filling.
+    on_grid = (pl.col('datetime').cast(pl.Int64) - pl.col('datetime').first().cast(pl.Int64))
+    has_off_grid = (
+        fill_null_strategy is not None
+        and samples.select((on_grid % resample_step_us != 0).any()).item()
     )
+    grid = None
+    if has_off_grid:
+        # Build the original grid, then add off-grid observations as interpolation
+        # anchors. A grid-only upsample drops those observations before filling.
+        grid = samples.select(
+            pl.datetime_range(
+                pl.col('datetime').first(),
+                pl.col('datetime').last(),
+                interval=f'{resample_step_us}us',
+                time_unit='us',
+            ).alias('datetime'),
+        )
+        on_grid_samples = grid.join(samples, on='datetime', how='left')
+        off_grid_samples = samples.filter(on_grid % resample_step_us != 0)
+        samples = pl.concat(
+            [on_grid_samples.select(samples.columns), off_grid_samples],
+        ).sort('datetime')
+    else:
+        samples = samples.upsample(
+            time_column='datetime',
+            every=f'{resample_step_us}us',
+        )
+    # Fill null values with specified strategy
+    if columns is not None and fill_null_strategy is not None:
+        if fill_null_strategy in {'forward', 'backward'}:
+            samples = samples.with_columns(
+                pl.col(columns).fill_null(strategy=fill_null_strategy),
+            )
+        elif fill_null_strategy in {'interpolate_linear', 'interpolate_nearest'}:
+            _, interpolate_method = fill_null_strategy.split('_')
+
+            times = samples.get_column('datetime').cast(pl.Int64) if has_off_grid else None
+
+            def transform(series: pl.Series) -> pl.Series:
+                series = series.cast(pl.Float64)
+                if times is None:
+                    return series.interpolate(method=interpolate_method)
+                # Existing missing observations are NaN sentinels. Skip them as
+                # anchors, then only write interpolated values to newly added rows.
+                anchors = series.fill_nan(None)
+                if interpolate_method == 'linear':
+                    filled = anchors.interpolate_by(times)
+                else:
+                    filled = _nearest_by_time(anchors, times.to_numpy())
+                return series.zip_with(series.is_not_null(), filled)
+
+            samples = _apply_on_columns(
+                frame=samples,
+                columns=numeric_columns,
+                transformation=transform,
+                n_components=n_components,
+                # Interpolation yields floats - ensure dtype is Float64.
+                return_dtype=pl.Float64,
+            )
+        else:
+            raise ValueError(
+                f'Unknown fill_null_strategy: {fill_null_strategy}.'
+                ' Supported strategies are: '
+                'forward, backward, interpolate_linear, interpolate_nearest',
+            )
+
+    if grid is not None:
+        samples = samples.filter(pl.col('datetime').is_in(grid['datetime'].implode()))
+
     if time_is_duration:
         samples = samples.with_columns(
             pl.col('datetime').cast(pl.Int64).cast(pl.Duration('us')).alias('time'),
@@ -181,32 +250,6 @@ def resample(
                 pl.col('time').cast(pl.Int64),
             )
 
-    # Fill null values with specified strategy
-    if columns is not None and fill_null_strategy is not None:
-        if fill_null_strategy in {'forward', 'backward'}:
-            samples = samples.with_columns(
-                pl.col(columns).fill_null(strategy=fill_null_strategy),
-            )
-        elif fill_null_strategy in {'interpolate_linear', 'interpolate_nearest'}:
-            _, interpolate_method = fill_null_strategy.split('_')
-
-            samples = _apply_on_columns(
-                frame=samples,
-                columns=numeric_columns,
-                transformation=lambda series: series.cast(pl.Float64).interpolate(
-                    method=interpolate_method,
-                ),
-                n_components=n_components,
-                # Interpolation yields floats - ensure dtype is Float64.
-                return_dtype=pl.Float64,
-            )
-        else:
-            raise ValueError(
-                f'Unknown fill_null_strategy: {fill_null_strategy}.'
-                ' Supported strategies are: '
-                'forward, backward, interpolate_linear, interpolate_nearest',
-            )
-
     # Replace the pre-existing NaN values with Null. Use numeric_columns so nested numeric
     # columns (e.g. pixel/position lists) are included while String and Duration are excluded.
     if numeric_columns:
@@ -218,6 +261,26 @@ def resample(
         )
 
     return samples
+
+
+def _nearest_by_time(series: pl.Series, timestamps: np.ndarray) -> pl.Series:
+    """Fill gaps from timestamps rather than the distance in rows."""
+    anchors = np.flatnonzero(series.is_not_null().to_numpy())
+    if not anchors.size:
+        return series
+
+    # Use the right neighbor at a tie, as Polars does on a regular grid.
+    position = np.searchsorted(timestamps[anchors], timestamps)
+    left = anchors[np.maximum(position - 1, 0)]
+    right = anchors[np.minimum(position, anchors.size - 1)]
+    take_right = timestamps[right] - timestamps <= timestamps - timestamps[left]
+    picks = np.where(take_right, right, left)
+
+    # Do not extend beyond the first and last observation or modify an anchor.
+    fills = series.is_null() & pl.Series(
+        (timestamps >= timestamps[anchors[0]]) & (timestamps <= timestamps[anchors[-1]]),
+    )
+    return series.zip_with(~fills, series.gather(picks))
 
 
 def _apply_on_columns(
