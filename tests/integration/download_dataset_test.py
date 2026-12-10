@@ -32,7 +32,7 @@ def test_download_dataset(dataset_name, tmp_path):
     # Download dataset. This checks for integrity by matching the md5 checksum.
     dataset.download(extract=False)
 
-    # Check that all resources are downloaded.
+    # Check that all resolved sources are downloaded.
     download_dir = dataset.paths.downloads
-    for resource in dataset.definition.resources:
-        assert download_dir / resource.source.filename in download_dir.iterdir()
+    for source in dataset.definition.resolved_sources():
+        assert download_dir / source.filename in download_dir.iterdir()
