@@ -27,8 +27,6 @@ between follows the mapping step in section 3.7 of :cite:p:`FuhlKasneci2018`.
 from __future__ import annotations
 
 import importlib
-import math
-import numbers
 from typing import ClassVar
 
 import numpy as np
@@ -37,23 +35,18 @@ import polars as pl
 from pymovements.events.events import Events
 from pymovements.gaze.gaze import Gaze
 from pymovements.synthetic._utils import _prefix
-from pymovements.synthetic._utils import check_durations
 from pymovements.synthetic._utils import check_name
 from pymovements.synthetic._utils import drop_zero_durations
+from pymovements.synthetic._utils import fixation_locations
 from pymovements.synthetic._utils import per_trial
 from pymovements.synthetic._utils import sample_times
+from pymovements.synthetic.capabilities import SampleGeneratorCapabilities
+from pymovements.synthetic.capabilities import SignalRepresentation
 from pymovements.synthetic.generator import SampleGenerator
 from pymovements.synthetic.registry import register_generator
 from pymovements.synthetic.value_range import _range
 from pymovements.synthetic.value_range import Range
 from pymovements.synthetic.value_range import RangeLike
-
-#: The event types the generator can render. Everything that is not a fixation is interpolated.
-EVENT_TYPES = ('fixation', 'saccade')
-
-#: The event column the fixation locations are read from, as the ``location`` event property
-#: computes it.
-LOCATION_COLUMN = 'location'
 
 
 @register_generator
@@ -91,6 +84,9 @@ class GeometricalSampleGenerator(SampleGenerator, kw_only=False):
     ----------
     name: ClassVar[str]
         ``'geometrical'``, the name the generator is registered under.
+    capabilities: ClassVar[SampleGeneratorCapabilities]
+        What the generator renders: positions for fixations and saccades at any rate, with
+        gaps between the events.
     interpolation: str
         How the gaze between two fixations is interpolated, ``'linear'`` or ``'cubic_spline'``.
         (default: 'cubic_spline')
@@ -135,6 +131,10 @@ class GeometricalSampleGenerator(SampleGenerator, kw_only=False):
     """
 
     name: ClassVar[str] = 'geometrical'
+    capabilities: ClassVar[SampleGeneratorCapabilities] = SampleGeneratorCapabilities(
+        representation=SignalRepresentation.POSITION,
+        event_types=frozenset({'fixation', 'saccade'}),
+    )
 
     interpolation: str = 'cubic_spline'
     location_column_group: str = 'position'
@@ -185,29 +185,16 @@ class GeometricalSampleGenerator(SampleGenerator, kw_only=False):
         ------
         TypeError
             If ``events`` is not an ``Events`` object.
-        ValueError
+        InputContractError
             If the events are empty, overlap, all have a duration of zero, contain a trial whose
-            events all have a duration of zero, a null onset, a null or negative duration, an
-            event type other than fixations and saccades, or a fixation without a usable
-            location, if a trial has no fixation, if no sample falls inside a fixation, or if a
-            trial column has the name of a generated or ``Gaze`` column.
+            events all have a duration of zero, a null onset, a null or negative duration or an
+            event type other than fixations and saccades, or if a trial column has the name of a
+            ``Gaze`` column.
+        ValueError
+            If a fixation has no usable location, a trial has no fixation, no sample falls inside
+            a fixation, or a trial column has the name of a generated column.
         """
-        if not isinstance(events, Events):
-            raise TypeError(
-                f'{_prefix(self.name)}the events to condition on must be of type Events, but '
-                f'got {type(events).__name__}',
-            )
-
-        unknown = sorted(set(events.frame['name'].to_list()) - set(EVENT_TYPES), key=str)
-        if unknown:
-            raise ValueError(
-                f'{_prefix(self.name)}the event types {unknown} cannot be rendered. '
-                f'Supported event types are: {list(EVENT_TYPES)}',
-            )
-
-        check_durations(events, generator=self.name)
-
-        rendered = drop_zero_durations(events, generator=self.name)
+        rendered = drop_zero_durations(events)
 
         def synthesize(trial: pl.DataFrame) -> pl.DataFrame:
             return self._synthesize_trial(trial, events.trial_columns or [], rng)
@@ -220,34 +207,6 @@ class GeometricalSampleGenerator(SampleGenerator, kw_only=False):
             time_column='time',
             time_unit='ms',
         )
-
-    def _locations(self, fixations: pl.DataFrame) -> np.ndarray:
-        """Return the locations of the fixations, rejecting any that is not two finite numbers."""
-        if LOCATION_COLUMN not in fixations.columns:
-            raise ValueError(
-                f"{_prefix(self.name)}the events need a '{LOCATION_COLUMN}' column holding the "
-                'position of each fixation, for example from the location event property, but '
-                f'the columns are: {fixations.columns}',
-            )
-
-        locations = fixations[LOCATION_COLUMN].to_list()
-        for location in locations:
-            if not isinstance(location, list) or len(location) != 2:
-                raise ValueError(
-                    f"{_prefix(self.name)}every fixation needs a '{LOCATION_COLUMN}' of two "
-                    f'components, but one has: {location}',
-                )
-            if not all(
-                isinstance(value, numbers.Real) and not isinstance(value, bool)
-                and math.isfinite(value)
-                for value in location
-            ):
-                raise ValueError(
-                    f"{_prefix(self.name)}both components of a '{LOCATION_COLUMN}' must be a "
-                    f'finite number, but one fixation has: {location}',
-                )
-
-        return np.array(locations, dtype=float).reshape(-1, 2)
 
     def _synthesize_trial(
             self,
@@ -275,7 +234,7 @@ class GeometricalSampleGenerator(SampleGenerator, kw_only=False):
                 'no location to follow',
             )
 
-        locations = self._locations(trial.filter(is_fixation))
+        locations = fixation_locations(trial.filter(is_fixation), generator=self.name)
 
         # Rounding can put a sample just below the onset or end it falls on, so events are compared
         # with a margin far below their precision of a microsecond.

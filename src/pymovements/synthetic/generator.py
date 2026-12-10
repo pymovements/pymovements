@@ -41,7 +41,13 @@ from pymovements._version import __version__
 from pymovements.events.events import Events
 from pymovements.gaze.experiment import Experiment
 from pymovements.gaze.gaze import Gaze
+from pymovements.synthetic._utils import _prefix
 from pymovements.synthetic._utils import check_positive
+from pymovements.synthetic.capabilities import SampleGeneratorCapabilities
+from pymovements.synthetic.validation import check_events
+from pymovements.synthetic.validation import check_output
+from pymovements.synthetic.validation import InputContractError
+from pymovements.synthetic.validation import OutputContractError
 from pymovements.warnings import ExperimentalWarning
 
 #: The key the provenance record is stored under in the metadata of the generated data.
@@ -127,11 +133,20 @@ class _Generator(abc.ABC, Generic[OutputT]):
         Raises
         ------
         TypeError
-            If the generator has no ``name``, the seed is not an integer,
-            or a run parameter is unknown to the generator or missing.
+            If the generator is not a dataclass, one of its classes annotates fields without being
+            one, it has no ``name``, the seed is not an integer,
+            or a run parameter is unknown to the generator or missing, or if a sample generator
+            declares capabilities and ``events`` is not an ``Events`` object.
         ValueError
-            If the seed is negative, or the samples a sample generator made carry an experiment
-            with another sampling rate.
+            If the seed is negative.
+        InputContractError
+            If a sample generator declares capabilities and the events break them or cannot be
+            placed in time: a type it does not declare, gaps it does not declare, a null or
+            negative duration, only durations of zero, in all or in one trial, trial columns
+            named like ``Gaze`` columns, a null onset, overlaps within a trial, or no events.
+        OutputContractError
+            If the samples a sample generator made carry an experiment with another sampling
+            rate, or the generator declares capabilities and its samples break them.
 
         Warns
         -----
@@ -298,8 +313,9 @@ class EventGenerator(_Generator[Events], _auto_dataclass=False):
     Fields are keyword-only by default. Configure dataclass options as class keywords,
     for example ``class MyGenerator(EventGenerator, frozen=True)``. Remove any explicit
     ``@dataclasses.dataclass`` decorator and move its options to the class definition.
-    An explicit decorator runs after the automatic transformation and can change field
-    metadata without updating the generated methods. ``slots=True`` and ``weakref_slot=True``
+    An explicit decorator is unsupported. It runs after the automatic transformation and can
+    leave an inconsistent class, for example a frozen class whose ``__init__`` is not frozen
+    and raises ``FrozenInstanceError``. ``slots=True`` and ``weakref_slot=True``
     raise ``TypeError`` because these options require replacing the class.
     Subclasses of frozen generators inherit freezing. Some type checkers may require an
     override because the runtime inherits freezing independently of the dataclass defaults.
@@ -370,10 +386,13 @@ class SampleGenerator(_Generator[Gaze]):
     :py:class:`~pymovements.Experiment` carrying the sampling rate, as a recording would, unless
     ``_generate`` attached one, which then carries the same rate or none.
 
-    A generator built for one sampling rate redefines the field with that rate as its default,
-    with keyword-only fields applied automatically by the base class, and rejects other values
-    in its ``__post_init__``. A subclass that defines ``__post_init__`` calls
-    ``super().__post_init__()`` first, so the sampling rate is checked.
+    A subclass declares what it can render in ``capabilities``. A sampling rate it does not
+    declare is rejected, and so are events it cannot render, before ``_generate`` sees them. The
+    provenance record names the declared representation under ``'output'``, or ``None`` without
+    a declaration, so that a velocity norm is not read as positions. A generator built for one
+    sampling rate declares that rate and redefines the field with it as its default, with
+    keyword-only fields applied automatically by the base class. A subclass that defines ``__post_init__`` calls ``super().__post_init__()`` first, so the sampling rate
+    is checked.
 
     Attributes
     ----------
@@ -382,6 +401,8 @@ class SampleGenerator(_Generator[Gaze]):
         fields may follow it with or without defaults.
     level: ClassVar[Literal['events', 'samples']]
         ``'samples'``, the kind of data the generator produces.
+    capabilities: ClassVar[SampleGeneratorCapabilities | None]
+        What the generator can render, or ``None`` if it declares nothing. (default: None)
 
     Raises
     ------
@@ -389,6 +410,8 @@ class SampleGenerator(_Generator[Gaze]):
         If the sampling rate is not a number.
     ValueError
         If the sampling rate is not greater than zero.
+    InputContractError
+        If the sampling rate is not one the generator declares.
 
     Examples
     --------
@@ -405,7 +428,7 @@ class SampleGenerator(_Generator[Gaze]):
     ...
     ...     def _generate(self, *, rng, events):
     ...         ends = events.frame['onset'] + events.frame['duration']
-    ...         end = ends.dt.total_microseconds().max() / 1000
+    ...         end = ends.dt.total_milliseconds(fractional=True).max()
     ...         time = np.arange(0, end, 1000 / self.sampling_rate)
     ...         return pm.Gaze(
     ...             samples=pl.DataFrame({
@@ -426,28 +449,51 @@ class SampleGenerator(_Generator[Gaze]):
     1000.0
     >>> gaze.events.frame.equals(events.frame)
     True
+    >>> print(gaze.metadata['synthetic']['output'])
+    None
     """
 
     sampling_rate: float
 
     level: ClassVar[Literal['events', 'samples']] = 'samples'
+    capabilities: ClassVar[SampleGeneratorCapabilities | None] = None
 
     def __post_init__(self) -> None:
-        """Check the sampling rate and store it as a float."""
+        """Check the sampling rate against the declared ones and store it as a float."""
         self.sampling_rate = check_positive(self.sampling_rate, 'sampling_rate')
 
+        rates = self.capabilities.sampling_rates if self.capabilities else None
+        if rates is not None and self.sampling_rate not in rates:
+            raise InputContractError(
+                f"{_prefix(getattr(self, 'name', None))}sampling_rate must be one of "
+                f'{sorted(rates)}, the rates the generator supports, but is: {self.sampling_rate}',
+            )
+
     def _run(self, rng: np.random.Generator, run: dict[str, Any]) -> Gaze:
-        """Generate from a copy of the events, and attach that copy and the experiment."""
+        """Check the events, generate from a copy, and attach that copy and the experiment."""
         events = run.get('events')
+        if self.capabilities is not None and 'events' in run:
+            check_events(events, self.capabilities, generator=self.name)
         if isinstance(events, Events):
             run['events'] = events = events.clone()
 
         generated = self._generate(rng=rng, **run)
 
         self._attach_experiment(generated)
+        if self.capabilities is not None:
+            check_output(generated, self.capabilities, generator=self.name)
         if isinstance(events, Events):
             generated.events = events
         return generated
+
+    def _provenance(self, run: dict[str, Any], seed: int) -> dict[str, Any]:
+        """Return the provenance record of a run, with the representation the output holds."""
+        record = super()._provenance(run, seed)
+        capabilities = self.capabilities
+        record[PROVENANCE_KEY]['output'] = (
+            capabilities.representation.value if capabilities is not None else None
+        )
+        return record
 
     def _attach_experiment(self, generated: Gaze) -> None:
         """Attach an experiment with the sampling rate, or check the one ``_generate`` attached."""
@@ -457,7 +503,7 @@ class SampleGenerator(_Generator[Gaze]):
         elif experiment.sampling_rate is None:
             experiment.sampling_rate = self.sampling_rate
         elif experiment.sampling_rate != self.sampling_rate:
-            raise ValueError(
+            raise OutputContractError(
                 f'{type(self).__name__} generated samples whose experiment has a sampling rate '
                 f'of {experiment.sampling_rate} Hz, but its own is {self.sampling_rate} Hz',
             )
