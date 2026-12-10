@@ -617,14 +617,17 @@ class Gaze:
             If no split columns are specified or the sample and event key types are incompatible.
         ValueError
             If an event group matches multiple sample groups on the available split columns.
+        polars.exceptions.ColumnNotFoundError
+            If the gaze has no samples and the events contain none of the split columns.
 
         Notes
         -----
         Missing event split columns trigger a warning when events can be split by a subset
         or the gaze has sample groups. Events are matched to sample groups using the available
         split columns. Unmatched event groups follow the sample groups, sorted by the
-        available columns, with ``None`` for the missing parts of their split key. If no
-        split columns are available in the events, the sample groups contain no events.
+        available columns, with ``None`` for the missing parts of their split key. If the events
+        share no split columns with the samples, all events form one additional group keyed
+        with ``None`` for every split column. No events are dropped.
 
         Each split creates a new Gaze object.
 
@@ -740,7 +743,8 @@ class Gaze:
                 event_by = [by[i] for i in event_key_indices]
                 matching_message = (
                     f'Matching events using {event_by!r}.'
-                    if event_by else 'No events can be assigned to the sample groups.'
+                    if event_by
+                    else 'The events share no split columns and form their own group.'
                 )
                 warn(
                     f'Events are missing split columns {missing_event_columns!r}. '
@@ -782,6 +786,8 @@ class Gaze:
                         event_values = dict(zip(event_by, event_key))
                         split_key = tuple(event_values.get(column) for column in by)
                         unmatched_event_groups[split_key] = event_groups[event_key]
+                else:
+                    unmatched_event_groups[tuple(None for _ in by)] = self.events
 
         keys = sorted(
             set(grouped_samples.keys()) | set(grouped_events.keys()),

@@ -1619,19 +1619,23 @@ def test_gaze_split_checks_dtypes_of_available_event_columns():
         gaze.split(by=['block', 'trial'])
 
 
-def test_gaze_split_without_event_columns_returns_sample_groups():
+def test_gaze_split_without_event_columns_keeps_events_in_own_group():
     gaze = Gaze(
         samples=pl.DataFrame({'pixel': [[0, 0]] * 2, 'block': [1, 2]}),
         events=Events(name='fixation', onsets=[0], durations=[1]),
         trial_columns='block',
     )
 
-    with pytest.warns(UserWarning, match='No events can be assigned to the sample groups'):
-        splits = gaze.split(by='block')
+    with pytest.warns(UserWarning, match='form their own group'):
+        splits = gaze.split(by='block', as_dict=True)
 
-    assert [split.samples['block'].to_list() for split in splits] == [[1], [2]]
-    assert all(not split.events for split in splits)
-    assert all(split.events.frame.schema['block'] == pl.Int64 for split in splits)
+    assert list(splits) == [(1,), (2,), (None,)]
+    assert all(not splits[key].events for key in [(1,), (2,)])
+    assert all(splits[key].events.frame.schema['block'] == pl.Int64 for key in [(1,), (2,)])
+    events_only = splits[(None,)]
+    assert_frame_equal(events_only.samples, gaze.samples.clear())
+    assert_frame_equal(events_only.events.frame, gaze.events.frame)
+    assert events_only.metadata['block'] is None
     assert len(gaze.events) == 1
 
 
