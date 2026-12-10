@@ -391,8 +391,8 @@ class SampleGenerator(_Generator[Gaze]):
     provenance record names the declared representation under ``'output'``, or ``None`` without
     a declaration, so that a velocity norm is not read as positions. A generator built for one
     sampling rate declares that rate and redefines the field with it as its default, with
-    keyword-only fields applied automatically by the base class. A subclass that defines ``__post_init__`` calls ``super().__post_init__()`` first, so the sampling rate
-    is checked.
+    keyword-only fields applied automatically by the base class. A subclass that defines
+    ``__post_init__`` calls ``super().__post_init__()`` first, so the sampling rate is checked.
 
     Attributes
     ----------
