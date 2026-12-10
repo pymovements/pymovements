@@ -203,9 +203,14 @@ def resample(
                 series = series.cast(pl.Float64)
                 if times is None:
                     return series.interpolate(method=interpolate_method)
+                # Existing missing observations are NaN sentinels. Skip them as
+                # anchors, then only write interpolated values to newly added rows.
+                anchors = series.fill_nan(None)
                 if interpolate_method == 'linear':
-                    return series.interpolate_by(times)
-                return _nearest_by_time(series, times.to_numpy())
+                    filled = anchors.interpolate_by(times)
+                else:
+                    filled = _nearest_by_time(anchors, times.to_numpy())
+                return series.zip_with(series.is_not_null(), filled)
 
             samples = _apply_on_columns(
                 frame=samples,
