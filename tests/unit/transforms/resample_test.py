@@ -18,6 +18,8 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 """Test the resample transformation function."""
+import math
+
 import numpy as np
 import polars as pl
 import pytest
@@ -1012,7 +1014,7 @@ def test_off_grid_final_observation_does_not_extend_grid():
         pytest.param('interpolate_linear', 100 * 750 / 1450, id='linear'),
     ],
 )
-@pytest.mark.parametrize('missing', [None, float('nan')], ids=['null', 'nan'])
+@pytest.mark.parametrize('missing', [None, math.nan], ids=['null', 'nan'])
 def test_off_grid_interpolation_skips_missing_anchors(strategy, expected, missing):
     """Leave an original missing value intact without using it to fill another row."""
     df = pl.DataFrame({
