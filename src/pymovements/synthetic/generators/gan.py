@@ -176,6 +176,8 @@ class GANSampleGenerator(SampleGenerator):
     saccade_candidates: int = 1000
     amplitude_tolerance: float = 0.1
     max_attempts: int = 10
+    # pylint: disable=invalid-field-call
+    # The base class applies the dataclass transformation, which pylint does not see.
     networks: dict[str, Any] | None = dataclasses.field(
         init=False, repr=False, compare=False, default=None,
     )
