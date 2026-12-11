@@ -52,6 +52,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath('src'))))
 project = 'pymovements'
 copyright = '2022-2026 The pymovements Project Authors'
 author = 'The pymovements Project Authors'
+release = importlib.import_module(project).__version__
 
 
 # -- General configuration ---------------------------------------------------
