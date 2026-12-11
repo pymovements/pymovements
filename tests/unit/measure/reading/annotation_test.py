@@ -591,6 +591,15 @@ def test_annotate_fixations_custom_event_name():
     assert result['word_idx'].to_list() == [1]
 
 
+@pytest.mark.parametrize('onset_dtype', [pl.String, pl.Categorical])
+def test_annotate_fixations_empty_onsets(onset_dtype):
+    events = pl.DataFrame(
+        schema={'name': pl.String, 'word_idx': pl.Int64, 'onset': onset_dtype},
+    )
+
+    assert annotate_fixations(events).is_empty()
+
+
 def test_annotate_fixations_warns_when_nothing_to_annotate():
     events = pl.DataFrame({
         'trial': ['1'],

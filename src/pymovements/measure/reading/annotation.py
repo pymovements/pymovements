@@ -43,6 +43,7 @@ import warnings
 import polars as pl
 
 from pymovements._utils.expressions import as_expr
+from pymovements.events.validation import check_onsets_sorted
 
 # Expression parameters are deliberately named after the annotation columns they default to,
 # which shadows the sibling factory functions producing those columns.
@@ -873,15 +874,12 @@ def annotate_fixations(
         .with_row_index('fixation_id')
     )
 
-    if not fixations.is_empty():
-        onsets_sorted = fixations.select(
-            (_over(pl.col('onset').diff(), group_columns) >= 0).all(),
-        ).item()
-        if not onsets_sorted:
-            warnings.warn(
-                'fixation onsets are not sorted within a reading sequence; sorting by onset. '
-                'If these fixations span several trials or pages, pass group_columns.',
-            )
+    order = check_onsets_sorted(fixations, partition_columns=group_columns)
+    if order.severity == 'fail':
+        warnings.warn(
+            'fixation onsets are not sorted within a reading sequence; sorting by onset. '
+            'If these fixations span several trials or pages, pass group_columns.',
+        )
 
     fixations = (
         fixations

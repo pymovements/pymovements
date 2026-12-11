@@ -21,55 +21,15 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
-from dataclasses import field
 from typing import TYPE_CHECKING
 
 import polars as pl
 
 from pymovements._utils.time import duration_to_ms
+from pymovements.validation import CheckResult
 
 if TYPE_CHECKING:
     from pymovements.gaze.gaze import Gaze
-
-
-@dataclass(frozen=True, slots=True)
-class CheckResult:
-    """Result of a single validation check.
-
-    Attributes
-    ----------
-    code : str
-        Short identifier, e.g. ``'trial_columns_exist'``.
-    severity : str
-        One of ``'pass'``, ``'warning'``, ``'fail'``, or ``'error'``.
-        See the notes section for the semantics of each class.
-    message : str
-        Human-readable description of the outcome.
-    sources : list[str]
-        File paths of source files that were checked.
-
-    Notes
-    -----
-    On the meaning of each severity class:
-
-    - ``'pass'``: the check ran and the data satisfied the criterion
-    - ``'fail'``: the check ran but the data did not satisfy a required criterion
-    - ``'warning'``: the check ran but the data did not satisfy a warning-level criterion
-    - ``'error'``: a precondition for the check was not met so the check could not be performed.
-
-    Examples
-    --------
-    >>> from pymovements import CheckResult
-    >>> r = CheckResult('time_column_exists', 'pass', 'OK')
-    >>> r.severity
-    'pass'
-    """
-
-    code: str
-    severity: str
-    message: str
-    sources: list[str] = field(default_factory=list)
 
 
 def _time_ms(samples: pl.DataFrame) -> pl.Series:

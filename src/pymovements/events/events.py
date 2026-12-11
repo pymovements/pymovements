@@ -44,9 +44,11 @@ from pymovements._utils.time import normalize_duration_to_us
 from pymovements._utils.time import numeric_to_duration_us
 from pymovements._utils.time import sampling_interval_us
 from pymovements.events.correction import fixation_correction
+from pymovements.events.validation import check_onsets_sorted
 from pymovements.measure.reading import compute_reading_measures
 from pymovements.measure.reading import ReadingMeasures
 from pymovements.stimulus.text import TextStimulus
+from pymovements.validation import CheckResult
 
 # The time columns that are converted to ``polars.Duration('us')`` on construction.
 _TIME_COLUMNS = ('onset', 'duration', 'offset')
@@ -1568,6 +1570,34 @@ class Events:
             ``name`` starts with ``"microsaccade"`` (e.g., ``"microsaccade"``).
         """
         return self.filter_by_name('microsaccade')
+
+    def validate(
+            self,
+            *,
+            onsets_sorted: bool = True,
+            partition_columns: list[str] | None = None,
+            source_path: str = '',
+    ) -> list[CheckResult]:
+        """Run validation checks on the events.
+
+        Parameters
+        ----------
+        onsets_sorted : bool
+            Check whether onsets are non-decreasing within each sequence.
+        partition_columns : list[str] | None
+            Columns identifying independent sequences. Defaults to the event trial
+            columns. Pass an empty list to check the events as one sequence.
+        source_path : str
+            Optional file path to include in the results.
+
+        Returns
+        -------
+        list[CheckResult]
+            One result for each enabled check.
+        """
+        if onsets_sorted:
+            return [check_onsets_sorted(self, source_path, partition_columns=partition_columns)]
+        return []
 
     def clone(self) -> Events:
         """Return a copy of an Events object.
