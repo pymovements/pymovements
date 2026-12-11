@@ -133,7 +133,7 @@ def generate_samples(name: str, *, seed: int | None = None, **kwargs: Any) -> Ga
     ...
     ...     def _generate(self, *, rng, events):
     ...         ends = events.frame['onset'] + events.frame['duration']
-    ...         end = ends.dt.total_microseconds().max() / 1000
+    ...         end = ends.dt.total_milliseconds(fractional=True).max()
     ...         time = np.arange(0, end, 1000 / self.sampling_rate)
     ...         return pm.Gaze(
     ...             samples=pl.DataFrame({
