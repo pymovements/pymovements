@@ -763,6 +763,25 @@ def from_ipc(
         file previously saved with :py:meth:`~pymovements.Gaze.save`, the reloaded file
         itself is recorded, not the sources of the original data. (default: None)
 
+    Notes
+    -----
+    About using the arguments ``pixel_columns``, ``position_columns``, ``velocity_columns``,
+    and ``acceleration_columns``:
+
+    By passing a list of columns as any of these arguments, these columns will be merged into a
+    single column with the corresponding name, e.g. using `pixel_columns` will merge the
+    respective columns into the column `pixel`.
+
+    The supported number of component columns with the expected order are:
+
+    - **zero columns**: No nested component column will be created.
+    - **two columns**: monocular data; expected order: x-component, y-component
+    - **four columns**: binocular data; expected order: x-component left eye, y-component left eye,
+      x-component right eye, y-component right eye
+    - **six columns**: binocular data with additional cyclopian data; expected order: x-component
+      left eye, y-component left eye, x-component right eye, y-component right eye,
+      x-component cyclopian eye, y-component cyclopian eye
+
     Returns
     -------
     Gaze
@@ -794,6 +813,20 @@ def from_ipc(
     │ 9ms          ┆ [0, 0]    │
     └──────────────┴───────────┘
 
+    An IPC file that stores the components flat, one column each, can be nested on load by
+    naming the columns. The component columns follow the same ordering contract as
+    :py:func:`~pymovements.gaze.io.from_csv`, which the Notes above describe:
+
+    >>> from pymovements.gaze.io import from_ipc
+    >>> gaze = from_ipc(
+    ...     file='tests/files/flat_example.feather',
+    ...     time_column='t',
+    ...     time_unit='ms',
+    ...     pixel_columns=['x_pix', 'y_pix'],
+    ...     position_columns=['x_pos', 'y_pos'],
+    ...     distance_column='dist',
+    ... )  # doctest: +SKIP
+
     """
     if read_ipc_kwargs is None:
         read_ipc_kwargs = {}
@@ -816,6 +849,22 @@ def from_ipc(
             for column, value in add_columns.items()
             if column not in samples.columns
         ])
+
+    # Cast numerical columns to Float64 if they were incorrectly inferred to be Utf8.
+    # IPC keeps the stored dtype, so a numeric component column stored as text (for example
+    # one that only holds missing values) would otherwise nest as Utf8. This mirrors from_csv.
+    numerical_columns = (
+        (pixel_columns or [])
+        + (position_columns or [])
+        + (velocity_columns or [])
+        + (acceleration_columns or [])
+        + ([distance_column] if distance_column else [])
+    )
+    for column in numerical_columns:
+        if column in samples.columns and samples[column].dtype == pl.Utf8:
+            samples = samples.with_columns([
+                pl.col(column).cast(pl.Float64),
+            ])
 
     if column_schema_overrides is not None:
         samples = samples.with_columns([

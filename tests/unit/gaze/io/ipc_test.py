@@ -164,3 +164,18 @@ def test_from_ipc_without_column_parameters_keeps_samples(flat_ipc_file):
     gaze = from_ipc(flat_ipc_file)
 
     assert gaze.samples.columns == pl.read_ipc(flat_ipc_file).columns
+
+
+def test_from_ipc_casts_text_component_columns_to_float(tmp_path):
+    """Test that a numeric component column stored as text nests as Float64, as in from_csv."""
+    filepath = tmp_path / 'text_column.feather'
+    pl.DataFrame({
+        't': [0, 1, 2],
+        'x_pix': ['1.0', '2.0', '3.0'],
+        'y_pix': ['4.0', '5.0', '6.0'],
+    }).write_ipc(filepath)
+
+    gaze = from_ipc(filepath, time_column='t', time_unit='ms', pixel_columns=['x_pix', 'y_pix'])
+
+    assert gaze.samples.schema['pixel'] == pl.List(pl.Float64)
+    assert gaze.samples['pixel'].to_list() == [[1.0, 4.0], [2.0, 5.0], [3.0, 6.0]]
