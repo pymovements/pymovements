@@ -1639,6 +1639,18 @@ def test_gaze_split_without_event_columns_keeps_events_in_own_group():
     assert len(gaze.events) == 1
 
 
+@pytest.mark.parametrize('as_dict', (False, True))
+def test_gaze_split_rejects_event_only_key_collision(as_dict):
+    gaze = Gaze(
+        samples=pl.DataFrame({'pixel': [[0, 0]] * 2, 'block': [1, None]}),
+        events=Events(name='fixation', onsets=[0], durations=[1]),
+        trial_columns='block',
+    )
+
+    with pytest.raises(pl.exceptions.ColumnNotFoundError, match='identifies a sample group'):
+        gaze.split(as_dict=as_dict)
+
+
 @pytest.mark.parametrize(
     ('gaze', 'by'),
     [

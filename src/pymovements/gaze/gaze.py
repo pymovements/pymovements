@@ -618,7 +618,8 @@ class Gaze:
         ValueError
             If an event group matches multiple sample groups on the available split columns.
         polars.exceptions.ColumnNotFoundError
-            If the gaze has no samples and the events contain none of the split columns.
+            If the events contain none of the split columns and either the gaze has no samples or
+            a sample group already uses the all-``None`` key.
 
         Notes
         -----
@@ -626,8 +627,8 @@ class Gaze:
         or the gaze has sample groups. Events are matched to sample groups using the available
         split columns. Unmatched event groups follow the sample groups, sorted by the
         available columns, with ``None`` for the missing parts of their split key. If the events
-        share no split columns with the samples, all events form one additional group keyed
-        with ``None`` for every split column. No events are dropped.
+        share no split columns with the samples, all events form one additional group when
+        the key with ``None`` for every split column is available.
 
         Each split creates a new Gaze object.
 
@@ -741,6 +742,12 @@ class Gaze:
                 events_key_dtypes = [dtype.to_python() for dtype in self.events.frame[by].dtypes]
             else:
                 event_by = [by[i] for i in event_key_indices]
+                event_only_key = (None,) * len(by)
+                if not event_by and event_only_key in grouped_samples:
+                    raise polars.exceptions.ColumnNotFoundError(
+                        f'Events share none of the split columns {missing_event_columns!r}. '
+                        f'Event-only key {event_only_key!r} already identifies a sample group.',
+                    )
                 matching_message = (
                     f'Matching events using {event_by!r}.'
                     if event_by
@@ -787,7 +794,7 @@ class Gaze:
                         split_key = tuple(event_values.get(column) for column in by)
                         unmatched_event_groups[split_key] = event_groups[event_key]
                 else:
-                    unmatched_event_groups[tuple(None for _ in by)] = self.events
+                    unmatched_event_groups[event_only_key] = self.events
 
         keys = sorted(
             set(grouped_samples.keys()) | set(grouped_events.keys()),
