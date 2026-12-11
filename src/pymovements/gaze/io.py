@@ -815,7 +815,7 @@ def from_ipc(
 
     An IPC file that stores the components flat, one column each, can be nested on load by
     naming the columns. The component columns follow the same ordering contract as
-    :py:func:`~pymovements.gaze.io.from_csv`, which the Notes above describe:
+    :py:func:`~pymovements.gaze.from_csv`, which the Notes above describe:
 
     >>> from pymovements.gaze.io import from_ipc
     >>> gaze = from_ipc(
