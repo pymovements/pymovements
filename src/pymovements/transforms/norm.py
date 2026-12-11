@@ -39,6 +39,7 @@ def norm(
 
     The norm is defined by :math:`\sqrt{x^2 + y^2}` with :math:`x` being the yaw component and
     :math:`y` being the pitch component of a coordinate.
+    Integer components are converted to floating point before squaring.
 
     Parameters
     ----------
@@ -88,4 +89,8 @@ def norm(
         )
     else:
         raise TypeError('either column or columns must be provided but both are None')
-    return (x.pow(2) + y.pow(2)).sqrt()
+    # Coerce both components to a common dtype before using a floating-point exponent.
+    # Constant conditions let Polars resolve the type of each pair of expanded columns.
+    x_common = pl.when(True).then(x).otherwise(y)
+    y_common = pl.when(True).then(y).otherwise(x)
+    return (x_common.pow(2.0) + y_common.pow(2.0)).sqrt()
