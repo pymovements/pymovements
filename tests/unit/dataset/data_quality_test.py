@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import types
 import warnings as warn_mod
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -740,6 +741,27 @@ class TestVelocityNoiseDegenerate:
         result, = report.check_results
         assert result.severity == 'error'
         assert 'missing_trial' in result.message
+
+    @pytest.mark.parametrize('velocity', [[0.0], [[0.0]], [[0.0, 0.0, 0.0]]])
+    def test_invalid_velocity_components_are_reported_as_error(
+            self, velocity: list[float] | list[list[float]],
+    ) -> None:
+        gaze = _make_gaze(pl.DataFrame({'velocity': velocity}))
+        report = gaze.report_data_quality(checks=['velocity_noise_degenerate'], measures=[])
+        result, = report.check_results
+        assert result.severity == 'error'
+        assert 'two numeric components' in result.message
+
+    def test_decimal_velocity_is_assessed(self) -> None:
+        velocity = pl.Series(
+            'velocity', [[Decimal('0.00'), Decimal('0.00')]] * 3,
+            dtype=pl.List(pl.Decimal(precision=8, scale=2)),
+        )
+        gaze = _make_gaze(pl.DataFrame({'velocity': velocity}))
+        report = gaze.report_data_quality(checks=['velocity_noise_degenerate'], measures=[])
+        result, = report.check_results
+        assert result.severity == 'warning'
+        assert not report.warning_log
 
     def test_identifies_one_trial_in_report(self) -> None:
         smooth = [[float(i), float(i + 1)] for i in range(10)]

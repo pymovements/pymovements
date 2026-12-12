@@ -308,6 +308,7 @@ def microsaccades(
 
 
 def _threshold_below_minimum(threshold: numpy.ndarray, minimum_threshold: float) -> bool:
+    """Return whether a threshold component is below the minimum."""
     return bool((threshold < minimum_threshold).any())
 
 
