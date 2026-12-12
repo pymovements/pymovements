@@ -58,7 +58,7 @@ def tsplot(
         show_yticks: bool = True,
         figsize: tuple[int, int] = (15, 5),
         title: str | None = None,
-        show_events: bool = False,
+        show_events: bool | str | list[str] = False,
         gap_factor: float | None = 1.5,
         savepath: str | None = None,
         ax: plt.Axes | None = None,
@@ -110,12 +110,13 @@ def tsplot(
         Figure size. (default: (15, 5))
     title: str | None
         Figure title. (default: None)
-    show_events: bool
-        Whether to plot events as shaded areas. A span covers the samples of its event: it runs
-        from the onset to ``onset + duration``, ending half a sampling interval earlier when a
-        sampling rate is known, taken from the events metadata first and the experiment second.
-        Event spans are colored by event name and their labels are registered, so calling
-        ``fig.legend()`` on the returned figure shows one entry per event name. (default: False)
+    show_events: bool | str | list[str]
+        Set True to shade all events or pass a name or list of names to shade matching events.
+        False and an empty list hide all event spans. A ``UserWarning`` names any requested events
+        absent from ``gaze.events``. A span covers the samples of its event. It runs from the onset
+        to ``onset + duration``, ending half a sampling interval earlier when a sampling rate is
+        known, taken from the events metadata first and the experiment second. Spans retain their
+        colors by event name, and ``fig.legend()`` shows one entry per shaded name. (default: False)
     gap_factor: float | None
         Tolerance for detecting temporal gaps as a multiple of the nominal sample step. A step
         larger than ``gap_factor`` times the nominal step counts as a gap. Must be at least 1.
@@ -242,15 +243,18 @@ def tsplot(
     # will be overwritten if share_y is False
     ylims = _compute_ylims(arr, zero_centered_yaxis=zero_centered_yaxis)
 
-    if show_events:
+    if show_events or isinstance(show_events, str):
         # Convert onset and duration to milliseconds so the shaded spans line up with the
         # millisecond time axis. Each span covers the half-open sample selection of its event,
         # which the selection helper bounds in microseconds.
         events = event_times_to_ms(gaze.events.frame)
+        event_names = sorted(events['name'].unique())
+        if isinstance(show_events, (str, list)):
+            events = _select_events(events, event_names, show_events)
         palette = plt.colormaps['tab10'].colors
         event_colors = {
             name: palette[i % len(palette)]
-            for i, name in enumerate(sorted(events['name'].unique()))
+            for i, name in enumerate(event_names)
         }
         sampling_rate = resolve_sampling_rate(gaze.events, gaze.experiment)
         end = selection_end(
@@ -315,19 +319,17 @@ def tsplot(
         # share_y=True will automatically hide those that are not on the bottom
         ax.set_xlabel(xlabel)
 
-        # plot events as shaded areas
-        if show_events:
-            # only add each event to the legend once
-            add_to_legend = set(event_colors) if channel_id == 0 else set()
-            for event in event_rows:
-                event_name = event['name']
-                ax.axvspan(
-                    event['onset'], event['end'],
-                    alpha=0.5,
-                    label=event_name if event_name in add_to_legend else None,
-                    color=event_colors[event_name],
-                )
-                add_to_legend.discard(event_name)
+        # Plot shaded events and register each label once across the subplots.
+        add_to_legend = set(event_colors) if channel_id == 0 else set()
+        for event in event_rows:
+            event_name = event['name']
+            ax.axvspan(
+                event['onset'], event['end'],
+                alpha=0.5,
+                label=event_name if event_name in add_to_legend else None,
+                color=event_colors[event_name],
+            )
+            add_to_legend.discard(event_name)
 
     if title:
         axs[0].set_title(title)
@@ -336,6 +338,18 @@ def tsplot(
         fig.savefig(savepath)
 
     return fig, axs[0]
+
+
+def _select_events(
+        events: pl.DataFrame, available_names: list[str], selection: str | list[str],
+) -> pl.DataFrame:
+    """Filter events by name and warn about missing names at the call to tsplot."""
+    names = [selection] if isinstance(selection, str) else selection
+    missing_names = sorted(set(names).difference(available_names))
+    if missing_names:
+        missing = ', '.join(repr(name) for name in missing_names)
+        warn(f'tsplot: no events match {missing}.', UserWarning, stacklevel=3)
+    return events.filter(pl.col('name').is_in(names))
 
 
 def _insert_gap_breaks(
