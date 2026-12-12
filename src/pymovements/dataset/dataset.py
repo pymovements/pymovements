@@ -83,7 +83,8 @@ class Dataset:
     gaze: list[Gaze]
         Gaze objects containing loaded samples.
     precomputed_events: list[PrecomputedEventDataFrame]
-        Precomputed event dataframes (``PrecomputedEventDataFrame``) loaded for the dataset.
+        Precomputed event dataframes
+        (:class:`~pymovements.events.PrecomputedEventDataFrame`) loaded for the dataset.
     precomputed_reading_measures: list[ReadingMeasures]
         Precomputed reading measures loaded for the dataset.
     stimuli: list[ImageStimulus | TextStimulus]
