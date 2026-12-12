@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING
 
 from deprecated.sphinx import deprecated
 
+from pymovements._utils import SCREEN_EXTENT_ATTR
 from pymovements._utils.html import repr_html
 from pymovements._utils.paths import get_filepaths
 from pymovements._utils.sources import add_source
@@ -119,17 +120,17 @@ class ImageStimulus:
         Notes
         -----
         On axes created by :func:`~pymovements.plotting.make_screen_axes`, the image
-        covers the screen extent and uses upper origin to align with gaze coordinates.
+        starts at the screen's top-left corner at its native pixel size. It uses
+        upper origin to align with gaze coordinates.
         """
         fig = ax.figure if ax is not None else None
         # make_screen_axes records the full extent even when the view is zoomed.
-        screen_extent = getattr(ax, '_pymovements_screen_extent', None)
         return _draw_image_stimulus(
             self.images[stimulus_id],
             fig=fig,
             ax=ax,
-            origin=self.origin if screen_extent is None else 'upper',
-            extent=None if screen_extent is None else list(screen_extent),
+            origin=self.origin,
+            screen_extent=getattr(ax, SCREEN_EXTENT_ATTR, None),
         )
 
     @staticmethod
@@ -204,6 +205,8 @@ def _draw_image_stimulus(
         extent: list[float] | None = None,
         fig: plt.figure | None = None,
         ax: plt.Axes | None = None,
+        *,
+        screen_extent: tuple[float, float, float, float] | None = None,
 ) -> tuple[plt.figure, plt.Axes]:
     """Draw stimulus.
 
@@ -223,6 +226,8 @@ def _draw_image_stimulus(
         Matplotlib canvas. (default: None)
     ax: plt.Axes | None
         Matplotlib axes. (default: None)
+    screen_extent: tuple[float, float, float, float] | None
+        If provided, draw from the top-left of the screen at native pixel size.
 
     Returns
     -------
@@ -243,6 +248,11 @@ def _draw_image_stimulus(
     if not fig:
         fig, ax = plt.subplots(figsize=figsize)
     assert ax
+    if screen_extent is not None:
+        left, _, _, top = screen_extent
+        width, height = img.size
+        extent = [left, left + width, top + height, top]
+        origin = 'upper'
     ax.imshow(img, origin=origin, extent=extent)
     if show:
         plt.show()
