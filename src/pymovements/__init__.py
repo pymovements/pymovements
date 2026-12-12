@@ -47,7 +47,6 @@ from pymovements.gaze import Experiment
 from pymovements.gaze import EyeTracker
 from pymovements.gaze import Gaze
 from pymovements.gaze import Screen
-from pymovements.gaze.quality import CheckResult
 from pymovements.gaze.quality import DataQualityReport
 from pymovements.gaze.quality import ValidationError
 from pymovements.measure import annotate_fixations
@@ -59,6 +58,7 @@ from pymovements.measure import register_event_measure
 from pymovements.measure import register_sample_measure
 from pymovements.measure import SampleMeasureLibrary
 from pymovements.stimulus import text
+from pymovements.validation import CheckResult
 from pymovements.warnings import ExperimentalWarning
 
 

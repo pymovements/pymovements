@@ -17,6 +17,19 @@ All events have a starting time (onset) and a duration.
 
     Events
 
+.. rubric:: Validation
+
+:py:meth:`Events.validate` checks onset order within independent event sequences.
+
+.. currentmodule:: pymovements.events.validation
+
+.. autosummary::
+    :toctree: api
+    :nosignatures:
+    :template: function.rst
+
+    check_onsets_sorted
+
 .. currentmodule:: pymovements.events.detection
 
 .. rubric:: Detection Methods
