@@ -82,14 +82,14 @@ class Dataset:
         Parsed file information, keyed by content type (e.g. ``'gaze'``).
     gaze: list[Gaze]
         Gaze objects containing loaded samples.
-    events: tuple[Events, ...]
-        Event dataframes for all gaze objects.
-    precomputed_events: list
+    precomputed_events: list[PrecomputedEventDataFrame]
         Precomputed event dataframes (``PrecomputedEventDataFrame``) loaded for the dataset.
     precomputed_reading_measures: list[ReadingMeasures]
         Precomputed reading measures loaded for the dataset.
     stimuli: list[ImageStimulus | TextStimulus]
         Stimuli loaded for the dataset.
+    events: tuple[Events, ...]
+        Event dataframes for all gaze objects.
     path: Path
         Path to the dataset directory.
 
