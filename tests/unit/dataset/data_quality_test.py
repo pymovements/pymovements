@@ -796,7 +796,7 @@ class TestVelocityNoiseDegenerate:
         disabled = dataset.report_data_quality(
             checks=checks, measures=[], velocity_noise_degenerate=False,
         )
-        assert disabled.check_results == []
+        assert not disabled.check_results
 
 
 # ---------------------------------------------------------------------------
