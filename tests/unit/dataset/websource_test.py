@@ -29,7 +29,8 @@ from urllib.error import HTTPError
 import pytest
 
 from pymovements._version import __version__
-from pymovements.dataset.websource import ChecksumError, WebSource
+from pymovements.dataset.websource import ChecksumError
+from pymovements.dataset.websource import WebSource
 
 
 class FakeResponse(io.BytesIO):
