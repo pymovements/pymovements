@@ -26,37 +26,52 @@ from typing import Any
 import polars as pl
 import pytest
 
+from pymovements import Events
+from pymovements import Gaze
 from pymovements.stimulus.text import TextStimulus
 
 
-def test_text_stimulus_reports_missing_coordinate_columns() -> None:
-    aois = pl.DataFrame({'label': ['A'], 'x': [0], 'top': [0], 'right': [10]})
-    with pytest.raises(ValueError) as error:
-        TextStimulus(
-            aois=aois,
-            aoi_column='label',
-            start_x_column='left',
-            start_y_column='top',
-            end_x_column='right',
-            end_y_column='bottom',
+@pytest.mark.parametrize('map_events', [True, False], ids=['events', 'gaze'])
+@pytest.mark.parametrize(
+    'use_size_columns',
+    [False, True],
+    ids=['endpoints', 'size'],
+)
+def test_mapping_reports_missing_coordinate_columns(
+        map_events: bool, use_size_columns: bool,
+) -> None:
+    aois = pl.DataFrame({'label': ['A'], 'x': [0], 'top': [0], 'right': [10], 'width': [10]})
+    stimulus = TextStimulus(
+        aois=aois,
+        aoi_column='label',
+        start_x_column='left',
+        start_y_column='top',
+        width_column='width' if use_size_columns else None,
+        height_column='height' if use_size_columns else None,
+        end_x_column=None if use_size_columns else 'right',
+        end_y_column=None if use_size_columns else 'bottom',
+    )
+    target: Events | Gaze
+    if map_events:
+        target = Events(
+            pl.DataFrame({
+                'name': ['fixation'],
+                'onset': [0],
+                'duration': [10],
+                'location_x': [5.0],
+                'location_y': [5.0],
+            }),
         )
+    else:
+        target = Gaze(samples=pl.DataFrame({'pixel': [[5.0, 5.0]]}))
+
+    with pytest.raises(ValueError) as error:
+        target.map_to_aois(stimulus)
 
     assert "start_x_column='left'" in str(error.value)
-    assert "end_y_column='bottom'" in str(error.value)
-    assert "Available AOI columns are ['label', 'x', 'top', 'right']" in str(error.value)
-
-
-def test_text_stimulus_reports_missing_size_columns() -> None:
-    aois = pl.DataFrame({'label': ['A'], 'left': [0], 'top': [0], 'width': [10]})
-    with pytest.raises(ValueError, match=r"height_column='height'"):
-        TextStimulus(
-            aois=aois,
-            aoi_column='label',
-            start_x_column='left',
-            start_y_column='top',
-            width_column='width',
-            height_column='height',
-        )
+    expected_extent = "height_column='height'" if use_size_columns else "end_y_column='bottom'"
+    assert expected_extent in str(error.value)
+    assert "Available AOI columns are ['label', 'x', 'top', 'right', 'width']" in str(error.value)
 
 
 @pytest.fixture(name='text_stimulus_overlap')

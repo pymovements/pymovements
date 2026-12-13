@@ -68,6 +68,7 @@ from pymovements.measure.events.processing import measures_with_kwargs
 from pymovements.measure.reading import ReadingMeasures
 from pymovements.measure.samples.library import SampleMeasureLibrary
 from pymovements.stimulus import TextStimulus
+from pymovements.stimulus.text import _validate_mapping_coordinate_columns
 
 # Transforms whose output for a sample only depends on that sample's own values. They can be
 # applied to the whole frame at once and do not need the per-trial grouping that windowed
@@ -165,6 +166,7 @@ def _match_points_to_aois(
     warning reports the number of points with null coordinates. Matching is done with a single
     vectorized spatial join.
     """
+    _validate_mapping_coordinate_columns(aoi_dataframe)
     aoi_columns = list(aoi_dataframe.aois.columns)
 
     # Materialize the AOI geometry under reserved names (casting to Float64, as join_where
@@ -2186,6 +2188,11 @@ class Gaze:
             .. deprecated:: v0.29.0
                 The mapping no longer loops over all samples.
                 This argument will be removed in v0.34.0.
+
+        Raises
+        ------
+        ValueError
+            If a configured AOI coordinate column is absent from the stimulus table.
         """
         # pylint: disable=too-many-statements
         if verbose is not None:

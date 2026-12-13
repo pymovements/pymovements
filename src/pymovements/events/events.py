@@ -46,6 +46,7 @@ from pymovements._utils.time import sampling_interval_us
 from pymovements.events.correction import fixation_correction
 from pymovements.measure.reading import compute_reading_measures
 from pymovements.measure.reading import ReadingMeasures
+from pymovements.stimulus.text import _validate_mapping_coordinate_columns
 from pymovements.stimulus.text import TextStimulus
 
 # The time columns that are converted to ``polars.Duration('us')`` on construction.
@@ -412,6 +413,7 @@ def _map_fixations_to_aois(
         constrained = candidates
         wildcard = candidates.head(0)
 
+    _validate_mapping_coordinate_columns(aoi_dataframe)
     aois = aoi_dataframe.aois.with_columns(
         polars.int_range(polars.len()).alias(_AOI_MATCH_ORDER),
     )
@@ -1868,7 +1870,7 @@ class Events:
             If ``width_column`` and ``height_column`` or ``end_x_column`` and ``end_y_column``
             are not both defined or both ``None``.
         ValueError
-            If the events frame is empty.
+            If the events frame is empty or a configured AOI coordinate column is absent.
         """
         if verbose is not None:
             warnings.warn(
