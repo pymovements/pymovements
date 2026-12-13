@@ -212,6 +212,11 @@ class TextStimulus:
         (default: ``'left-to-right'``)
     metadata: dict[str, Any] | None
         Dictionary containing additional metadata. (default: None)
+
+    Raises
+    ------
+    ValueError
+        If a configured AOI coordinate column is absent from the input table.
     """
 
     def __init__(
@@ -231,6 +236,27 @@ class TextStimulus:
             writing_system: WritingSystem | str = 'left-to-right',
             metadata: dict[str, Any] | None = None,
     ) -> None:
+
+        coordinate_columns = {
+            'start_x_column': start_x_column,
+            'start_y_column': start_y_column,
+        }
+        if width_column is not None:
+            coordinate_columns.update(width_column=width_column, height_column=height_column)
+        elif end_x_column is not None:
+            coordinate_columns.update(end_x_column=end_x_column, end_y_column=end_y_column)
+
+        available_columns = aois.columns
+        missing = [
+            f'{parameter}={column!r}'
+            for parameter, column in coordinate_columns.items()
+            if column is not None and column not in available_columns
+        ]
+        if missing:
+            raise ValueError(
+                f'TextStimulus coordinate columns are missing for {", ".join(missing)}. '
+                f'Available AOI columns are {available_columns!r}.',
+            )
 
         self.aois = aois.clone()
         self.aoi_column = aoi_column

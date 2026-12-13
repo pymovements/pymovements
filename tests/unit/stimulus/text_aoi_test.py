@@ -29,6 +29,23 @@ import pytest
 from pymovements.stimulus.text import TextStimulus
 
 
+def test_text_stimulus_reports_missing_coordinate_columns() -> None:
+    aois = pl.DataFrame({'label': ['A'], 'x': [0], 'top': [0], 'right': [10]})
+    with pytest.raises(ValueError) as error:
+        TextStimulus(
+            aois=aois,
+            aoi_column='label',
+            start_x_column='left',
+            start_y_column='top',
+            end_x_column='right',
+            end_y_column='bottom',
+        )
+
+    assert "start_x_column='left'" in str(error.value)
+    assert "end_y_column='bottom'" in str(error.value)
+    assert "Available AOI columns are ['label', 'x', 'top', 'right']" in str(error.value)
+
+
 @pytest.fixture(name='text_stimulus_overlap')
 def fixture_text_stimulus_overlap() -> TextStimulus:
     """Text stimulus with overlapping AOIs."""
