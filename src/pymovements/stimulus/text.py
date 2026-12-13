@@ -237,7 +237,7 @@ class TextStimulus:
             metadata: dict[str, Any] | None = None,
     ) -> None:
 
-        coordinate_columns = {
+        coordinate_columns: dict[str, str | None] = {
             'start_x_column': start_x_column,
             'start_y_column': start_y_column,
         }
@@ -253,8 +253,9 @@ class TextStimulus:
             if column is not None and column not in available_columns
         ]
         if missing:
+            mappings = ', '.join(missing)
             raise ValueError(
-                f'TextStimulus coordinate columns are missing for {", ".join(missing)}. '
+                f'TextStimulus coordinate columns are missing for {mappings}. '
                 f'Available AOI columns are {available_columns!r}.',
             )
 

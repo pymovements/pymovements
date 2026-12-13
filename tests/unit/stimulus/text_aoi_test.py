@@ -46,6 +46,19 @@ def test_text_stimulus_reports_missing_coordinate_columns() -> None:
     assert "Available AOI columns are ['label', 'x', 'top', 'right']" in str(error.value)
 
 
+def test_text_stimulus_reports_missing_size_columns() -> None:
+    aois = pl.DataFrame({'label': ['A'], 'left': [0], 'top': [0], 'width': [10]})
+    with pytest.raises(ValueError, match=r"height_column='height'"):
+        TextStimulus(
+            aois=aois,
+            aoi_column='label',
+            start_x_column='left',
+            start_y_column='top',
+            width_column='width',
+            height_column='height',
+        )
+
+
 @pytest.fixture(name='text_stimulus_overlap')
 def fixture_text_stimulus_overlap() -> TextStimulus:
     """Text stimulus with overlapping AOIs."""
