@@ -933,6 +933,17 @@ def test_split_keeps_trial_columns():
         ),
         pytest.param(
             Events(name='a', onsets=[0], durations=[1]),
+            {'column': ['trial'], 'data': None},
+            Events(
+                pl.DataFrame(
+                    {'trial': [None], 'name': 'a', 'onset': [0], 'duration': [1]},
+                ),
+                trial_columns='trial',
+            ),
+            id='single_row_trial_list_data_none',
+        ),
+        pytest.param(
+            Events(name='a', onsets=[0], durations=[1]),
             {'column': ['trial'], 'data': [1]},
             Events(
                 pl.DataFrame(
