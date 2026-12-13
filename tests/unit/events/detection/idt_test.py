@@ -828,6 +828,17 @@ def test_idt_detects_fixations(kwargs, expected):
     assert_frame_equal(events.frame, expected.frame)
 
 
+def test_idt_minimum_duration_excludes_gap_after_window():
+    positions = np.array([[0., 0.], [0., 0.], [5., 5.], [5., 5.]])
+
+    events = idt(
+        positions, timesteps=[0, 10, 100, 110], minimum_duration=100,
+        dispersion_threshold=1, sampling_rate=100,
+    )
+
+    assert events.frame.is_empty()
+
+
 def test_idt_onsets_and_durations_on_a_constant_interval_grid():
     # Two fixations on a 1 ms grid: the sampling rate extends each duration by one interval
     # and leaves the onset samples where the dispersion window puts them.
