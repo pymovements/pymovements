@@ -1372,6 +1372,18 @@ def test_from_asc_tracked_eye_change_yields_binocular_gaze(make_text_file):
     assert gaze.experiment.eyetracker.left is True
     assert gaze.experiment.eyetracker.right is True
 
+    monocular = gaze.to_monocular()
+    assert monocular.n_components == 2
+    assert monocular.samples['pupil'].to_list() == [600.0, 778.0]
+    assert gaze.measure_samples('data_loss', column='pixel').item() == 1.0
+    # The two valid samples are 1000 milliseconds apart at a nominal rate of 1000 Hz.
+    data_loss = monocular.measure_samples('data_loss', column='pixel').item()
+    assert data_loss == pytest.approx(999 / 1001)
+    monocular.unnest('pixel')
+    assert monocular.samples['pixel_x'].to_list() == [500.0, 138.1]
+    assert monocular.samples['pixel_y'].to_list() == [400.0, 131.0]
+    assert_frame_equal(gaze.samples, expected_samples, check_column_order=False)
+
 
 @pytest.mark.parametrize(
     ('mode', 'encoding', 'buffering'), [
