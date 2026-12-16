@@ -46,7 +46,7 @@ class Experiment:
     eyetracker: EyeTracker
         Eye tracker configuration for the experiment.
     sampling_rate: float | None
-        Sampling rate of the eye tracker.
+        Sampling rate of the eye tracker in Hz.
 
     Parameters
     ----------
@@ -260,7 +260,7 @@ class Experiment:
         Returns
         -------
         np.ndarray
-            Velocity time series in input_unit / sec
+            Velocity time series in input position units per second (e.g., deg/s or px/s).
 
         Raises
         ------
