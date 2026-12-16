@@ -44,7 +44,7 @@ def blink(
         delta: float | None = None,
         minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr = 50,
         maximum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr | None = 500,
-        minimum_gap: float = 5,
+        minimum_gap: float | datetime.timedelta | numpy.timedelta64 | polars.Expr = 5,
         minimum_candidates_around_gap: tuple[int, int] | int = 2,
         name: str = 'blink',
         sampling_rate: float,
@@ -62,9 +62,9 @@ def blink(
     If ``delta`` is ``None``, it is automatically estimated as 5 times the 95th percentile of valid
     absolute differences (non-zero, not NaN) .
 
-    **Stage 3 — Combine blink candidates:** Combine consecutive blinks with a time gap lower than
-    the specified ``minimum_gap``. Blinks are only combined if the candidates before and after the
-    short gap have a ``minimum_candidate_duration_to_absorb_gap``.
+    **Stage 3 — Combine blink candidates:** Combine consecutive blink candidates if the unflagged
+    gap between them spans at most ``minimum_gap``. Candidates are only combined if at least
+    ``minimum_candidates_around_gap`` flagged samples lie on each side of the gap.
 
     Blink events shorter than ``minimum_duration`` and longer than ``maximum_duration`` are
     discarded. Following :cite:p:`Nystrom2024` typical blinks last 50–500 ms.
@@ -95,11 +95,10 @@ def blink(
         Maximum blink duration, in the same forms and units as ``minimum_duration``.
         Set to None to disable the upper bound.
         (default: 500)
-    minimum_gap: float
-        Minimum gap in-between two blinks. The gap is specified in the units used in
-        ``timesteps``. For a ``polars.Duration`` timesteps series the unit is milliseconds, and
-        if ``timesteps`` is None, the unit is milliseconds too. Unflagged runs spanning at most
-        this long are absorbed into the surrounding blink.
+    minimum_gap: float | datetime.timedelta | numpy.timedelta64 | polars.Expr
+        Minimum gap in-between two blinks, in the same forms and units as ``minimum_duration``.
+        Unflagged runs spanning at most this long are absorbed into the surrounding blink.
+        Set to 0 to disable the merging.
         (default: 5)
     minimum_candidates_around_gap: tuple[int, int] | int
         Minimum number of candidate samples required on each side of a gap for it to be absorbed. If
@@ -122,23 +121,24 @@ def blink(
     Raises
     ------
     TypeError
-        If minimum_candidate_duration_to_absorb_gap neither int nor tuple[int].
+        If minimum_candidates_around_gap is neither an int nor a sequence of int.
         If timesteps is neither a Duration series nor of a numeric dtype
-        If minimum_duration or maximum_duration is neither a number, a timedelta nor a polars
-        duration expression.
+        If minimum_duration, maximum_duration or minimum_gap is neither a number, a timedelta
+        nor a polars duration expression.
     ValueError
         If pupil is not 1D.
         If pupil and timesteps have different lengths.
         If timesteps are not in ascending order.
         If sampling_rate is not positive.
         If delta is not positive.
-        If minimum_duration or maximum_duration is a not-a-time or null duration.
+        If minimum_duration, maximum_duration or minimum_gap is a not-a-time or null duration.
         If minimum_duration is not positive.
         If maximum_duration is not positive or less than minimum_duration.
     """
     minimum_duration = duration_threshold_to_ms(minimum_duration, 'minimum_duration')
     if maximum_duration is not None:
         maximum_duration = duration_threshold_to_ms(maximum_duration, 'maximum_duration')
+    minimum_gap = duration_threshold_to_ms(minimum_gap, 'minimum_gap')
     numeric_dtypes = polars.datatypes.FloatType, polars.datatypes.IntegerType
 
     if isinstance(pupil, polars.Series):
@@ -222,7 +222,7 @@ def blink(
         exceeds_mask = abs_diff > delta
         candidate_mask = candidate_mask | exceeds_mask
 
-    # Stage 3: Combine blinks with less than minimum time gap in-between.
+    # Stage 3: Combine blink candidates with a gap of at most the minimum gap in-between.
     if minimum_gap > 0:
         minimum_gap_samples = minimum_gap / sampling_interval
         candidate_mask = _merge_blink_candidates(
