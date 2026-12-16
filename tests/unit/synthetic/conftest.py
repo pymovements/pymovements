@@ -23,7 +23,6 @@ The toy generators here exist for the tests only; they implement no published me
 fixtures write checkpoints with the variable names and shapes of the published SP-EyeGAN weights,
 so the networks run without a download.
 """
-import dataclasses
 import io
 
 import numpy as np
@@ -41,7 +40,6 @@ from pymovements.synthetic import SampleGeneratorRegistry
 from pymovements.synthetic import SignalRepresentation
 
 
-@dataclasses.dataclass
 class NoiseSampleGenerator(SampleGenerator):
     """Draws white-noise positions, ten samples per conditioning event or ten without events."""
 
@@ -63,7 +61,6 @@ class NoiseSampleGenerator(SampleGenerator):
         )
 
 
-@dataclasses.dataclass
 class RangedNoiseSampleGenerator(NoiseSampleGenerator):
     """The noise generator with a shift that is drawn from a range, in degrees."""
 
@@ -84,7 +81,6 @@ class RangedNoiseSampleGenerator(NoiseSampleGenerator):
         return gaze
 
 
-@dataclasses.dataclass
 class DeclaredSampleGenerator(NoiseSampleGenerator):
     """The noise generator, declaring fixations, saccades and smooth pursuits without gaps."""
 
@@ -100,7 +96,6 @@ class DeclaredSampleGenerator(NoiseSampleGenerator):
         return super()._generate(rng=rng, events=events)
 
 
-@dataclasses.dataclass
 class UniformEventGenerator(EventGenerator):
     """Fills the duration with fixations whose durations are drawn uniformly, in ms."""
 
