@@ -38,8 +38,9 @@ def dynamic_time_warping_points(
     cost[0][0] = 0.0
     n_dimensions = points1.shape[1]
     for i in range(n1):
-        # Accumulate the per-dimension squared differences in the same order as the
-        # scalar sum so that the step costs stay bitwise identical to the reference.
+        # Accumulate the squared differences one dimension at a time, in the order of a
+        # scalar left-to-right sum. A different summation order can change the last bit
+        # of a step cost and with it the tie decisions in the path.
         squared_distances = np.zeros(n2, dtype=np.float64)
         for dimension in range(n_dimensions):
             squared_distances += (points2[:, dimension] - points1[i, dimension]) ** 2
