@@ -73,7 +73,7 @@ def download_dataset(
     Raises
     ------
     AttributeError
-        If no downloadable sources are found in the dataset definition.
+        If no downloadable sources are found, or a source has no filename.
     RuntimeError
         If downloading a resource failed for all given mirrors.
     """
@@ -86,6 +86,9 @@ def download_dataset(
         )
 
     for source in sources:
+        # Dataset extraction locates downloads by the filenames stored in the definition.
+        if source.filename is None:
+            raise AttributeError('WebSource.filename must not be None')
         source.download(
             target_dirpath=paths.downloads,
             verbose=verbose,
