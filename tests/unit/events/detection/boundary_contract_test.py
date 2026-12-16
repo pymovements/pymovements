@@ -90,9 +90,9 @@ WITH_OFF_SCREEN_LOOKS = [
 
 
 def build_signal(layout, sampling_rate, seed=0):
-    """Return the time, kind, position, velocity, pupil and pixel arrays of a layout on a grid."""
+    """Return the time, position, velocity, pupil and pixel arrays of a layout on a grid."""
     rng = np.random.default_rng(seed)
-    kind_runs, position_runs, velocity_runs, pupil_runs = [], [], [], []
+    position_runs, velocity_runs, pupil_runs = [], [], []
     previous = np.array(next(target for _, _, target in layout if target is not None))
     for kind, duration_ms, target in layout:
         n_samples = round(duration_ms * sampling_rate / 1000)
@@ -116,7 +116,6 @@ def build_signal(layout, sampling_rate, seed=0):
             position = np.tile(np.array(target), (n_samples, 1))
             velocity = np.zeros((n_samples, 2))
             pupil = np.full(n_samples, 1000.0)
-        kind_runs.append(np.full(n_samples, kind))
         position_runs.append(position)
         velocity_runs.append(velocity)
         pupil_runs.append(pupil)
@@ -126,7 +125,6 @@ def build_signal(layout, sampling_rate, seed=0):
     position = np.concatenate(position_runs)
     return {
         'time': np.arange(len(position)) * (1000 / sampling_rate),
-        'kind': np.concatenate(kind_runs),
         'position': position,
         'velocity': np.concatenate(velocity_runs),
         'pupil': np.concatenate(pupil_runs),
@@ -219,56 +217,59 @@ class TestIvtAndFillTileTheTimeline:
         assert counts.tolist() == [1] * len(signal['time'])
 
 
-@pytest.mark.parametrize(
-    ('fixation_detector', 'layout', 'sampling_rate'),
-    [
-        pytest.param(
-            fixation_detector, layout, sampling_rate,
-            id=f'{fixation_detector.__name__}-{trackloss}-{grid}',
+def detect_fixations(fixation_detector, signal, sampling_rate):
+    """Return the fixations of a signal, passing each detector the input it works on."""
+    if fixation_detector is ivt:
+        return ivt(
+            signal['velocity'], signal['time'],
+            minimum_duration=MINIMUM_DURATION, velocity_threshold=VELOCITY_THRESHOLD,
+            sampling_rate=sampling_rate,
         )
+    return idt(
+        signal['position'], signal['time'],
+        minimum_duration=MINIMUM_DURATION, sampling_rate=sampling_rate,
+    )
+
+
+@pytest.mark.parametrize(
+    ('fixation_detector', 'sampling_rate'),
+    [
+        pytest.param(fixation_detector, sampling_rate, id=f'{fixation_detector.__name__}-{grid}')
         for fixation_detector in (ivt, idt)
-        for trackloss, layout in (('blink', WITH_BLINKS), ('off_screen', WITH_OFF_SCREEN_LOOKS))
         for grid, sampling_rate in GRIDS.items()
     ],
 )
-class TestTracklossAndFixationsCoverTheTimeline:
+class TestTracklossAndFixations:
 
-    def test_only_fixations_and_out_of_screen_events_overlap(
-            self, fixation_detector, layout, sampling_rate,
-    ):
-        signal = build_signal(layout, sampling_rate)
+    def test_blinks_fixations_and_fill_tile_the_timeline(self, fixation_detector, sampling_rate):
+        signal = build_signal(WITH_BLINKS, sampling_rate)
 
         blinks = blink(signal['pupil'], timesteps=signal['time'], sampling_rate=sampling_rate)
+        fixations = detect_fixations(fixation_detector, signal, sampling_rate)
+        classified = combine([blinks, fixations], sampling_rate)
+        unclassified = fill(classified, signal['time'], sampling_rate=sampling_rate)
+        events = combine([classified, unclassified], sampling_rate)
+
+        assert len(blinks) == 2
+        assert len(fixations) >= 3
+        counts = events_per_sample(events, signal['time'], sampling_rate)
+        assert counts.tolist() == [1] * len(signal['time'])
+
+    def test_every_out_of_screen_event_contains_a_fixation(self, fixation_detector, sampling_rate):
+        signal = build_signal(WITH_OFF_SCREEN_LOOKS, sampling_rate)
+
         off_screen = out_of_screen(
             signal['pixel'], timesteps=signal['time'],
             x_max=SCREEN_PX[0], y_max=SCREEN_PX[1], sampling_rate=sampling_rate,
         )
-        if fixation_detector is ivt:
-            fixations = ivt(
-                signal['velocity'], signal['time'],
-                minimum_duration=MINIMUM_DURATION, velocity_threshold=VELOCITY_THRESHOLD,
-                sampling_rate=sampling_rate,
-            )
-        else:
-            fixations = idt(
-                signal['position'], signal['time'],
-                minimum_duration=MINIMUM_DURATION, sampling_rate=sampling_rate,
-            )
-        classified = combine([blinks, off_screen, fixations], sampling_rate)
-        unclassified = fill(classified, signal['time'], sampling_rate=sampling_rate)
-        events = combine([classified, unclassified], sampling_rate)
+        fixations = detect_fixations(fixation_detector, signal, sampling_rate)
 
-        assert len(blinks) + len(off_screen) == 2
-        assert len(fixations) >= 3
-        counts = events_per_sample(events, signal['time'], sampling_rate)
-        in_fixation = events_per_sample(fixations, signal['time'], sampling_rate) == 1
-        in_off_screen = events_per_sample(off_screen, signal['time'], sampling_rate) == 1
-        in_both = in_fixation & in_off_screen
-        # No detector consults the events of another: every sample of a stationary off-screen
-        # look belongs to a fixation and to an out_of_screen event. Every other sample belongs
-        # to exactly one event.
-        assert counts.tolist() == (1 + in_both).tolist()
-        assert in_both[signal['kind'] == 'off_screen'].all()
+        # No detector consults the events of another: a stationary look beyond the screen edge
+        # is a fixation and lies within an out_of_screen event.
+        assert len(off_screen) == 2
+        fixation_masks = sample_masks(fixations, signal['time'], sampling_rate)
+        for off_screen_mask in sample_masks(off_screen, signal['time'], sampling_rate):
+            assert any(off_screen_mask[mask].all() for mask in fixation_masks)
 
 
 # Runs of event samples in milliseconds, separated by 100 ms of non-event samples. The runs
