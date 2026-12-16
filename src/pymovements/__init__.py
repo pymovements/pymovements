@@ -41,6 +41,7 @@ from pymovements.dataset import ResourceDefinitions
 from pymovements.dataset.websource import WebSource
 from pymovements.events import Events
 from pymovements.exceptions import ChecksumError
+from pymovements.exceptions import ColumnDtypeError
 from pymovements.exceptions import UnknownFileType
 from pymovements.exceptions import UnknownMeasure
 from pymovements.gaze import Experiment
@@ -107,6 +108,7 @@ __all__ = [
 
     'exceptions',
     'ChecksumError',
+    'ColumnDtypeError',
     'UnknownFileType',
     'UnknownMeasure',
 
