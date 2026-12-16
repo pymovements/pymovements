@@ -135,6 +135,16 @@ from pymovements.events.detection.library import EventDetectionLibrary
         pytest.param(
             {
                 'sampling_rate': 1000,
+                'pupil': np.ones(100),
+                'minimum_gap': -1,
+            },
+            ValueError,
+            'minimum_gap must not be negative, but got -1',
+            id='negative_minimum_gap_raises_value_error',
+        ),
+        pytest.param(
+            {
+                'sampling_rate': 1000,
                 'pupil': np.ones(10),
                 'maximum_duration': 0,
             },

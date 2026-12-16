@@ -134,6 +134,7 @@ def blink(
         If minimum_duration, maximum_duration or minimum_gap is a not-a-time or null duration.
         If minimum_duration is not positive.
         If maximum_duration is not positive or less than minimum_duration.
+        If minimum_gap is negative.
     """
     minimum_duration = duration_threshold_to_ms(minimum_duration, 'minimum_duration')
     if maximum_duration is not None:
@@ -177,6 +178,11 @@ def blink(
                 f'maximum_duration must be >= minimum_duration, but got '
                 f'maximum_duration={maximum_duration} < minimum_duration={minimum_duration}',
             )
+
+    if minimum_gap < 0:
+        raise ValueError(
+            f'minimum_gap must not be negative, but got {minimum_gap}',
+        )
 
     if isinstance(minimum_candidates_around_gap, int):
         minimum_candidates_around_gap = (
@@ -223,7 +229,7 @@ def blink(
         candidate_mask = candidate_mask | exceeds_mask
 
     # Stage 3: Combine blink candidates with a gap of at most the minimum gap in-between.
-    if minimum_gap > 0:
+    if minimum_gap:
         minimum_gap_samples = minimum_gap / sampling_interval
         candidate_mask = _merge_blink_candidates(
             candidate_mask, minimum_gap_samples, minimum_candidates_around_gap,
