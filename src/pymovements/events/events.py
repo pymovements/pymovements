@@ -2428,6 +2428,13 @@ class Events:
         verbose: bool
             If ``True``, print the number of events merged and the resulting number of events.
 
+        Raises
+        ------
+        TypeError
+            If ``max_gap`` is neither a number, a timedelta nor a polars duration expression.
+        ValueError
+            If ``max_gap`` is a not-a-time or null duration.
+
         Examples
         --------
         Let's create some example events first:

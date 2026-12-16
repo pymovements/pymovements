@@ -66,7 +66,8 @@ def bridge_gaps(
     TypeError
         If ``max_gap`` is neither a number, a timedelta nor a polars duration expression.
     ValueError
-        If ``max_gap`` is negative or not finite, or two events of a trial overlap.
+        If ``max_gap`` is negative, not finite, or a not-a-time or null duration, or if two
+        events of a trial overlap.
 
     Examples
     --------
