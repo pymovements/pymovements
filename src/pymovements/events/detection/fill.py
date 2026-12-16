@@ -78,8 +78,11 @@ def fill(
 
     Raises
     ------
+    TypeError
+        If minimum_duration is neither a number, a timedelta nor a polars duration expression.
     ValueError
         If sampling_rate is not positive.
+        If minimum_duration is a not-a-time or null duration.
     """
     minimum_duration = duration_threshold_to_ms(minimum_duration, 'minimum_duration')
     if isinstance(timesteps, polars.Series):

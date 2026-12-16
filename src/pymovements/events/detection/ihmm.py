@@ -1221,6 +1221,7 @@ def ihmm(
         If velocities is a polars Series whose lists don't all have length 2.
         If parameter shapes are incorrect (not (2,) or (2,2)).
         If minimum_duration is not greater than 0.
+        If minimum_duration is a not-a-time or null duration.
         If timesteps are not in ascending order.
         If transition_probabilities rows don't sum to 1, or contain values outside [0, 1].
         If init_state does not sum to 1, or contains values outside [0, 1].

@@ -121,6 +121,7 @@ def idt(
     TypeError
         If positions is a polars Series and dtype not List
         If timesteps is neither a Duration series nor of a numeric dtype
+        If minimum_duration is neither a number, a timedelta nor a polars duration expression
     ValueError
         If sampling_rate is not positive
         If positions is not shaped (N, 2)
@@ -128,6 +129,7 @@ def idt(
         If timesteps are not in ascending order
         If dispersion_threshold is not greater than 0
         If minimum_duration is not greater than 0
+        If minimum_duration is a not-a-time or null duration
 
     Examples
     --------
