@@ -23,6 +23,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 from unittest import mock
+from zipfile import ZipFile
 
 import pytest
 
@@ -1090,3 +1091,82 @@ def test_extract_dataset_resolves_named_source(mock_extract_archive, tmp_path):
         resume=True,
         verbose=1,
     )
+
+
+@pytest.mark.parametrize('requested', ['shared', ['shared', 'shared']])
+def test_dataset_download_selected_shared_source(tmp_path, requested):
+    """Select and extract a shared archive once, retaining it until both resources are extracted."""
+    definition = DatasetDefinition(
+        name='SelectedSource',
+        sources={
+            'shared': WebSource(url='https://example.com/shared.zip', filename='shared.zip'),
+            'skip': WebSource(url='https://example.com/skip.zip', filename='skip.zip'),
+        },
+        resources=[
+            ResourceDefinition(content='gaze', source='shared'),
+            ResourceDefinition(content='precomputed_events', source='shared'),
+            ResourceDefinition(content='imagestimulus', source='skip'),
+        ],
+    )
+    dataset = Dataset(definition, path=tmp_path)
+
+    def write_archive(target_dirpath, **_kwargs):
+        target_dirpath.mkdir(parents=True, exist_ok=True)
+        with ZipFile(target_dirpath / 'shared.zip', 'w') as archive:
+            archive.writestr('samples.csv', 'x,y\n1,2\n')
+
+    with mock.patch.object(WebSource, 'download', side_effect=write_archive) as download:
+        dataset.download(sources=requested, remove_finished=True)
+
+    download.assert_called_once()
+    assert list(dataset.paths.raw.rglob('samples.csv'))
+    assert list(dataset.paths.precomputed_events.rglob('samples.csv'))
+    assert not dataset.paths.stimuli.exists()
+    assert not list(dataset.paths.downloads.glob('*.zip'))
+
+
+def test_dataset_download_named_but_unreferenced_source(tmp_path):
+    """An explicitly selected source is downloadable even without a resource reference."""
+    source = WebSource(url='https://example.com/file.zip', filename='file.zip')
+    definition = DatasetDefinition(name='SelectedSource', sources={'optional': source})
+    dataset = Dataset(definition, path=tmp_path)
+
+    with mock.patch.object(WebSource, 'download', autospec=True) as download:
+        dataset.download(sources=['optional'])
+
+    download.assert_called_once_with(
+        source, target_dirpath=dataset.paths.downloads, verify_checksum=True, verbose=True,
+    )
+
+
+def test_dataset_download_validates_all_source_names_before_downloading(tmp_path):
+    """A misspelled source fails without any request to a valid source."""
+    source = WebSource(url='https://example.com/file.zip', filename='file.zip')
+    definition = DatasetDefinition(name='SelectedSource', sources={'optional': source})
+    dataset = Dataset(definition, path=tmp_path)
+
+    with (
+        mock.patch.object(WebSource, 'download') as download,
+        pytest.raises(ValueError, match='Unknown dataset sources: missing'),
+    ):
+        dataset.download(sources=['optional', 'missing'])
+
+    download.assert_not_called()
+
+
+def test_dataset_download_empty_source_selection(tmp_path):
+    """An empty selection skips download and extraction."""
+    definition = DatasetDefinition(
+        name='SelectedSource',
+        resources=[
+            ResourceDefinition(content='gaze', source='active'),
+        ],
+        sources={'active': WebSource(url='https://example.com/file.zip', filename='file.zip')},
+    )
+    dataset = Dataset(definition, path=tmp_path)
+
+    with mock.patch.object(WebSource, 'download') as download:
+        dataset.download(sources=[])
+
+    download.assert_not_called()
+    assert not dataset.paths.raw.exists()

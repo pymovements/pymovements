@@ -1839,6 +1839,7 @@ class Dataset:
     def download(
             self,
             *,
+            sources: str | Sequence[str] | None = None,
             extract: bool = True,
             remove_finished: bool = False,
             resume: bool = True,
@@ -1847,8 +1848,9 @@ class Dataset:
     ) -> Dataset:
         """Download dataset resources.
 
-        This downloads all resources of the dataset. Per default this also extracts all archives
-        into :py:attr:`~pymovements.DatasetPaths.raw`,
+        By default, this downloads and extracts all sources referenced by the dataset resources.
+        Select named sources to download only those sources and extract the resources that
+        reference them.
         To save space on your device, you can remove the archive files after
         successful extraction with ``remove_finished=True``.
 
@@ -1860,8 +1862,12 @@ class Dataset:
 
         Parameters
         ----------
+        sources: str | Sequence[str] | None
+            A key or sequence of keys in :py:attr:`~pymovements.DatasetDefinition.sources`.
+            If None, download all sources referenced by the resources. An empty sequence
+            skips download and extraction. (default: None)
         extract: bool
-            Extract dataset archive files. (default: True)
+            Extract downloaded dataset archive files. (default: True)
         remove_finished: bool
             Remove archive files after extraction. (default: False)
         resume: bool
@@ -1885,12 +1891,15 @@ class Dataset:
             If no downloadable sources are found in the dataset definition.
         RuntimeError
             If downloading a resource failed for all given mirrors.
+        ValueError
+            If a requested source name is missing from the dataset definition.
         """
         logger.info(self._disclaimer())
 
         dataset_download.download_dataset(
             definition=self.definition,
             paths=self.paths,
+            source_selection=sources,
             extract=extract,
             remove_finished=remove_finished,
             resume=resume,

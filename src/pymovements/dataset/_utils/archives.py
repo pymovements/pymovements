@@ -44,6 +44,7 @@ def extract_archive(
         *,
         recursive: bool = True,
         remove_finished: bool = False,
+        keep_source: bool = False,
         remove_top_level: bool = True,
         resume: bool = True,
         verbose: int = 1,
@@ -65,6 +66,8 @@ def extract_archive(
         Recursively extract archives which are included in the extracted archive. (default: True)
     remove_finished: bool
         If ``True``, remove the file after the extraction. (default: False)
+    keep_source: bool
+        Retain this archive when removing recursively extracted archives. (default: False)
     remove_top_level: bool
         If ``True``, remove the top-level directory if it has only one child. (default: True)
     resume: bool
@@ -86,7 +89,7 @@ def extract_archive(
         return _decompress(
             source_path=source_path,
             destination_path=destination_path,
-            remove_finished=remove_finished,
+            remove_finished=remove_finished and not keep_source,
         )
 
     # We don't need to check for a missing key, since this was already done in__detect_file_type().
@@ -106,7 +109,7 @@ def extract_archive(
         resume=resume,
         verbose=verbose,
     )
-    if remove_finished:
+    if remove_finished and not keep_source:
         source_path.unlink()
 
     if remove_top_level:
