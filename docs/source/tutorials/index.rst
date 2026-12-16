@@ -22,6 +22,7 @@ These How-Tos provide detailed guides to implement the most important use cases 
     creating-synthetic-data
     statistical-gaze-generation
     geometrical-gaze-generation
+    gan-gaze-generation
     blink-detection
     blink-cleaning
     R-tutorial

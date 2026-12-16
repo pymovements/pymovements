@@ -46,12 +46,17 @@ def previous_end(trial_columns: list[str]) -> pl.Expr:
     return expression
 
 
-def ordered_frame(events: Events, *, generator: str | None = None) -> pl.DataFrame:
+def ordered_frame(
+        events: Events,
+        *,
+        generator: str | None = None,
+        error: type[ValueError] = ValueError,
+) -> pl.DataFrame:
     """Return the events sorted by trial and onset, rejecting overlaps within a trial.
 
     One signal cannot follow two events at once, so an overlap is an error rather than something
     to resolve silently. Events of different trials may overlap, since each trial is its own
-    signal.
+    signal. ``error`` is the class raised, so that a generator's checks raise their own.
     """
     trial_columns = events.trial_columns or []
     frame = events.frame.sort([*trial_columns, 'onset'], maintain_order=True)
@@ -63,7 +68,7 @@ def ordered_frame(events: Events, *, generator: str | None = None) -> pl.DataFra
         first = overlapping.with_columns(
             pl.col('onset', 'previous_end').dt.total_milliseconds(fractional=True),
         ).row(0, named=True)
-        raise ValueError(
+        raise error(
             f"{_prefix(generator)}events overlap, a {first['name']} starts at "
             f"{first['onset']} ms before the previous event ends "
             f"at {first['previous_end']} ms",
@@ -72,84 +77,44 @@ def ordered_frame(events: Events, *, generator: str | None = None) -> pl.DataFra
     return frame
 
 
-def check_contiguous(events: Events, *, generator: str | None = None) -> None:
-    """Reject a gap between two events of a trial, for generators that cannot render one.
-
-    A gap is not necessarily a saccade; it may be a blink or data loss. Filling it is left to
-    the user, who knows which it is.
-    """
-    trial_columns = events.trial_columns or []
-    gaps = ordered_frame(events, generator=generator).with_columns(
-        previous_end=previous_end(trial_columns),
-    ).filter(pl.col('onset') > pl.col('previous_end'))
-
-    if gaps.height:
-        first = gaps.with_columns(
-            pl.col('onset', 'previous_end').dt.total_milliseconds(fractional=True),
-        ).row(0, named=True)
-        raise ValueError(
-            f"{_prefix(generator)}events leave a gap from "
-            f"{first['previous_end']} ms to {first['onset']} ms "
-            f"before a {first['name']}; fill it first, for example with "
-            'pymovements.synthetic.bridge_gaps',
-        )
-
-
-def check_durations(events: Events, *, generator: str | None = None) -> None:
-    """Reject an event without a known duration, or with a negative one.
-
-    Without a duration, the end of an event, and so the time after it, is unknown.
-    """
-    unknown_end = events.frame.filter(pl.col('duration').is_null())
-    if unknown_end.height:
-        first = unknown_end.with_columns(
-            pl.col('onset').dt.total_milliseconds(fractional=True),
-        ).row(0, named=True)
-        raise ValueError(
-            f"{_prefix(generator)}a {first['name']} at {first['onset']} ms has no known "
-            'duration, so the time after it cannot be generated; set its duration or drop it',
-        )
-
-    negative = events.frame.filter(pl.col('duration') < pl.duration(microseconds=0))
-    if negative.height:
-        first = negative.with_columns(
-            pl.col('onset', 'duration').dt.total_milliseconds(fractional=True),
-        ).row(0, named=True)
-        raise ValueError(
-            f"{_prefix(generator)}a {first['name']} at {first['onset']} ms has a "
-            f"negative duration of {first['duration']} ms; correct its duration or drop it",
-        )
-
-
-def drop_zero_durations(events: Events, *, generator: str | None = None) -> Events:
+def drop_zero_durations(events: Events) -> Events:
     """Return a copy of the events without those of zero duration.
 
     An event of zero duration selects no samples. The copy is what a generator renders, since the
-    events are attached to the output as they came. A trial whose events all have a duration of
-    zero would vanish from the output, so it is rejected, and so are events that all have one.
+    events are attached to the output as they came.
     """
-    has_duration = pl.col('duration') > pl.duration(microseconds=0)
     rendered = events.clone()
-    rendered.frame = rendered.frame.filter(has_duration)
+    rendered.frame = rendered.frame.filter(pl.col('duration') > pl.duration(microseconds=0))
+    return rendered
 
-    if events.trial_columns:
-        skipped = events.frame.group_by(events.trial_columns, maintain_order=True).agg(
-            has_duration.any().alias('has_duration'),
-        ).filter(~pl.col('has_duration'))
-        if skipped.height:
-            trial = skipped.drop('has_duration').row(0, named=True)
-            raise ValueError(
-                f'{_prefix(generator)}all events of the trial {trial} have a duration of zero, '
-                'so there is nothing to generate samples for; drop the trial',
-            )
 
-    if rendered.frame.is_empty() and not events.frame.is_empty():
+def fixation_locations(fixations: pl.DataFrame, *, generator: str | None = None) -> np.ndarray:
+    """Return the locations of the fixations, rejecting any that is not two finite numbers."""
+    if 'location' not in fixations.columns:
         raise ValueError(
-            f'{_prefix(generator)}all events have a duration of zero, so there is nothing to '
-            'generate samples for',
+            f"{_prefix(generator)}the events need a 'location' column holding the position of "
+            'each fixation, for example from the location event property, but the columns '
+            f'are: {fixations.columns}',
         )
 
-    return rendered
+    locations = fixations['location'].to_list()
+    for location in locations:
+        if not isinstance(location, list) or len(location) != 2:
+            raise ValueError(
+                f"{_prefix(generator)}every fixation needs a 'location' of two components, "
+                f'but one has: {location}',
+            )
+        if not all(
+            isinstance(value, numbers.Real) and not isinstance(value, bool)
+            and math.isfinite(value)
+            for value in location
+        ):
+            raise ValueError(
+                f"{_prefix(generator)}both components of a 'location' must be a finite "
+                f'number, but one fixation has: {location}',
+            )
+
+    return np.array(locations, dtype=float).reshape(-1, 2)
 
 
 def per_trial(
@@ -163,33 +128,10 @@ def per_trial(
     Each trial is generated as its own continuous signal, so the time between trials is never
     filled. ``synthesize`` receives one trial's events, ordered by onset, and returns its
     samples. A trial column named like a generated column is rejected, since the join would rename
-    one of them, and so is one named like a column ``Gaze`` keeps for itself, which it would
-    overwrite, fail on or read as the eye-to-screen distance. An event without a known onset
-    is rejected, since it cannot be placed in time.
+    one of them.
     """
     trial_columns = events.trial_columns or []
-
-    gaze_columns = {'position', 'pixel', 'velocity', 'acceleration', 'distance'}
-    reserved = sorted(gaze_columns & set(trial_columns))
-    if reserved:
-        raise ValueError(
-            f'{_prefix(generator)}the trial columns {reserved} have the names of Gaze columns; '
-            'rename them',
-        )
-
-    unplaced = events.frame.filter(pl.col('onset').is_null())
-    if unplaced.height:
-        raise ValueError(
-            f"{_prefix(generator)}a {unplaced['name'][0]} has no known onset, so it cannot "
-            'be placed in time; set its onset or drop it',
-        )
-
-    frame = ordered_frame(events, generator=generator)
-
-    if frame.is_empty():
-        raise ValueError(
-            f'{_prefix(generator)}events are empty, so there is nothing to generate samples for',
-        )
+    frame = events.frame.sort([*trial_columns, 'onset'], maintain_order=True)
 
     if not trial_columns:
         return synthesize(frame)

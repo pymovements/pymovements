@@ -166,8 +166,8 @@ A package that only a few features need goes into an extra. Import it with
 ``import_optional_dependency`` from ``pymovements._utils.optional`` on the code path that needs it.
 The helper raises an ``ImportError`` that names the extra to install.
 
-Heavy packages (scipy, matplotlib, pandas, scikit-learn, PIL) are imported inside the function that
-uses them, so that ``import pymovements`` stays fast. Bind the module to an alias with
+Heavy packages (scipy, matplotlib, scikit-learn, PIL) are imported inside the function that uses
+them, so that ``import pymovements`` stays fast. Bind the module to an alias with
 ``importlib.import_module``, which keeps pylint's ``import-outside-toplevel`` check on. Imports
 needed only for type annotations go under ``TYPE_CHECKING``.
 
@@ -216,6 +216,14 @@ In case you only want to run tests locally that do not require any network acces
 .. code:: bash
 
     tox -e py311 -- -m "not network"
+
+The tests of the GAN sample generator need TensorFlow, which the environments above leave out for
+its size, so they are skipped there. They run in an environment of their own, on Python 3.13 or
+older:
+
+.. code:: bash
+
+    tox -e gan
 
 .. _benchmarks:
 

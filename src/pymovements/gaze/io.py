@@ -55,7 +55,6 @@ def from_csv(
         column_schema_overrides: dict[str, type] | None = None,
         read_csv_kwargs: dict[str, Any] | None = None,
         metadata: dict[str, Any] | None = None,
-        **kwargs: Any,
 ) -> Gaze:
     """Initialize a :py:class:`~pymovements.Gaze`.
 
@@ -127,13 +126,6 @@ def from_csv(
         entry holding the path as given is added unless already present. When reloading a
         file previously saved with :py:meth:`~pymovements.Gaze.save`, the reloaded file
         itself is recorded, not the sources of the original data. (default: None)
-    **kwargs: Any
-        Additional keyword arguments to be passed to :py:func:`polars.read_csv` to read in the csv.
-        These can include custom separators, a subset of columns, or specific data types
-        for columns.
-
-        .. versionchanged:: 0.29.0
-            The loaded columns follow the order of ``columns`` instead of the file order.
 
     Returns
     -------
@@ -250,26 +242,6 @@ def from_csv(
     """
     if read_csv_kwargs is None:
         read_csv_kwargs = {}
-
-    if kwargs:
-        # Extract schema_overrides from deprecated kwargs before they reach pl.read_csv,
-        # as polars cannot apply Duration overrides at CSV-read time.
-        deprecated_schema_overrides = kwargs.pop('schema_overrides', {})
-        if deprecated_schema_overrides:
-            if column_schema_overrides is None:
-                column_schema_overrides = deprecated_schema_overrides
-            else:
-                column_schema_overrides = {**deprecated_schema_overrides, **column_schema_overrides}
-
-        warnings.warn(
-            DeprecationWarning(
-                "from_csv() argument '**kwargs' is deprecated since version v0.24.0. "
-                'This argument will be removed in v0.29.0.'
-                "Please use argument 'read_csv_kwargs' instead. ",
-            ),
-        )
-        # merge dictionaries, **kwargs takes precedence
-        read_csv_kwargs = {**read_csv_kwargs, **kwargs}
 
     # Read data.
     samples = pl.read_csv(file, **read_csv_kwargs)
@@ -720,7 +692,6 @@ def from_ipc(
         column_schema_overrides: dict[str, type] | None = None,
         read_ipc_kwargs: dict[str, Any] | None = None,
         metadata: dict[str, Any] | None = None,
-        **kwargs: Any,
 ) -> Gaze:
     """Initialize a :py:class:`~pymovements.Gaze`.
 
@@ -754,8 +725,6 @@ def from_ipc(
         entry holding the path as given is added unless already present. When reloading a
         file previously saved with :py:meth:`~pymovements.Gaze.save`, the reloaded file
         itself is recorded, not the sources of the original data. (default: None)
-    **kwargs: Any
-            Additional keyword arguments to be passed to :py:func:`polars.read_ipc`.
 
     Returns
     -------
@@ -791,17 +760,6 @@ def from_ipc(
     """
     if read_ipc_kwargs is None:
         read_ipc_kwargs = {}
-
-    if kwargs:
-        warnings.warn(
-            DeprecationWarning(
-                "from_ipc() argument '**kwargs' is deprecated since version v0.24.0. "
-                'This argument will be removed in v0.29.0.',
-                "Please use argument 'read_ipc_kwargs' instead. ",
-            ),
-        )
-        # merge dictionaries, **kwargs takes precedence
-        read_ipc_kwargs = {**read_ipc_kwargs, **kwargs}
 
     # Read data.
     samples = pl.read_ipc(file, **read_ipc_kwargs)

@@ -79,9 +79,9 @@ def blink(
         from ``sampling_rate`` as a grid in milliseconds starting at ``0``.
         (default: None)
     delta: float | None
-        Threshold on absolute pupil difference for flagging rapid changes. If None, it is
-        auto-estimated as ``5 * numpy.nanpercentile(abs_diff, 95)`` from valid absolute
-        differences.
+        Threshold on absolute pupil difference for flagging rapid changes, in the same unit as
+        ``pupil``. If None, it is auto-estimated as ``5 * numpy.nanpercentile(abs_diff, 95)`` from
+        valid absolute differences.
         (default: None)
     minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr
         Minimum blink duration. A plain number is in the units used in ``timesteps``, which are

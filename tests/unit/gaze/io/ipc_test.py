@@ -55,18 +55,6 @@ from pymovements.gaze import from_ipc
         pytest.param(
             'monocular_example.feather',
             {
-                'columns': ['time'],
-            },
-            (10, 1),
-            marks=pytest.mark.filterwarnings(
-                'ignore:Gaze contains samples but no.*:UserWarning',
-                'ignore:.*kwargs.*:DeprecationWarning',
-            ),
-            id='**kwargs',
-        ),
-        pytest.param(
-            'monocular_example.feather',
-            {
                 'column_map': {'pixel': 'pixel_coordinates'},
             },
             (10, 2),
@@ -117,31 +105,3 @@ def test_from_ipc_accepts_file_object(make_example_file):
 
     assert not buffer.closed
     assert_frame_equal(gaze.samples, expected_gaze.samples)
-
-
-@pytest.mark.parametrize(
-    ('filename', 'kwargs'),
-    [
-        pytest.param(
-            'monocular_example.feather',
-            {
-                'n_rows': 1,
-            },
-            id='**kwargs',
-        ),
-    ],
-)
-def test_from_ipc_parameter_is_deprecated(
-        filename, kwargs, make_example_file, assert_deprecation_is_removed,
-):
-    filepath = make_example_file(filename)
-
-    with pytest.raises(DeprecationWarning) as info:
-        from_ipc(filepath, **kwargs)
-
-    assert_deprecation_is_removed(
-        function_name=f'keyword argument {list(kwargs.keys())[0]}',
-        warning_message=info.value.args[0],
-        scheduled_version='0.29.0',
-
-    )
