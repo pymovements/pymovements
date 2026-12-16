@@ -37,8 +37,11 @@ from pymovements import Experiment
 from pymovements import ExperimentalWarning
 from pymovements import Gaze
 from pymovements.synthetic import EventGenerator
+from pymovements.synthetic import OutputContractError
 from pymovements.synthetic import register_generator
 from pymovements.synthetic import SampleGenerator
+from pymovements.synthetic import SampleGeneratorCapabilities
+from pymovements.synthetic import SignalRepresentation
 
 pytestmark = pytest.mark.filterwarnings(
     'ignore:Synthetic gaze generation is experimental:pymovements.ExperimentalWarning',
@@ -200,7 +203,7 @@ def test_sample_generator_rejects_samples_with_another_sampling_rate(noise_sampl
             gaze.experiment = Experiment(sampling_rate=250.0)
             return gaze
 
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(OutputContractError) as excinfo:
         OtherRateGenerator(sampling_rate=500.0).generate(seed=42)
 
     msg, = excinfo.value.args
@@ -226,26 +229,95 @@ def fixture_fixed_rate_generator(noise_sample_generator):
     """Return a toy generator bound to 250 Hz, the shape the SampleGenerator docstring gives."""
     @dataclasses.dataclass(kw_only=True)
     class FixedRateGenerator(noise_sample_generator):
-        sampling_rate: float = 250.0
+        capabilities = SampleGeneratorCapabilities(
+            representation=SignalRepresentation.POSITION,
+            event_types=frozenset({'fixation'}),
+            sampling_rates=frozenset({250.0}),
+        )
 
-        def __post_init__(self):
-            super().__post_init__()
-            if self.sampling_rate != 250.0:
-                raise ValueError('FixedRateGenerator generates at 250 Hz only')
+        sampling_rate: float = 250.0
 
     return FixedRateGenerator
 
 
-def test_sample_generator_bound_to_one_sampling_rate_redefines_the_field(fixed_rate_generator):
-    gaze = fixed_rate_generator().generate(seed=42)
+def test_sample_generator_bound_to_one_sampling_rate_redefines_the_field(
+        fixed_rate_generator, fixations,
+):
+    gaze = fixed_rate_generator().generate(events=fixations, seed=42)
 
     assert gaze.experiment.sampling_rate == 250.0
     assert gaze.metadata['synthetic']['hyperparameters'] == {'sampling_rate': 250.0, 'scale': 1.0}
 
 
 def test_sample_generator_bound_to_one_sampling_rate_rejects_another(fixed_rate_generator):
-    with pytest.raises(ValueError, match='250 Hz only'):
+    with pytest.raises(ValueError) as excinfo:
         fixed_rate_generator(sampling_rate=500.0)
+
+    msg, = excinfo.value.args
+    assert msg.startswith("generator 'test_noise': ")
+    for msg_substring in ('sampling_rate', '[250.0]', '500.0'):
+        assert msg_substring in msg
+
+
+@pytest.mark.parametrize(
+    ('sampling_rates', 'sampling_rate'),
+    [
+        pytest.param(None, 333.0, id='any_rate'),
+        pytest.param(frozenset({250.0, 500.0}), 500.0, id='one_of_two_rates'),
+        pytest.param(frozenset({1000.0}), np.int64(1000), id='numpy_rate'),
+    ],
+)
+def test_sample_generator_accepts_a_declared_sampling_rate(
+        noise_sample_generator, fixations, sampling_rates, sampling_rate,
+):
+    class DeclaredRateGenerator(noise_sample_generator):
+        capabilities = SampleGeneratorCapabilities(
+            representation=SignalRepresentation.POSITION,
+            event_types=frozenset({'fixation'}),
+            sampling_rates=sampling_rates,
+        )
+
+    gaze = DeclaredRateGenerator(sampling_rate=sampling_rate).generate(events=fixations, seed=42)
+
+    assert gaze.experiment.sampling_rate == float(sampling_rate)
+
+
+@pytest.mark.parametrize(
+    ('sampling_rates', 'sampling_rate', 'msg_substrings'),
+    [
+        pytest.param(
+            frozenset({250.0, 500.0}), 1000.0,
+            ('sampling_rate', '[250.0, 500.0]', '1000.0'),
+            id='rate_outside_two_rates',
+        ),
+        pytest.param(
+            frozenset({1000.0}), 999.9,
+            ('sampling_rate', '[1000.0]', '999.9'),
+            id='rate_near_the_declared_one',
+        ),
+    ],
+)
+def test_sample_generator_rejects_an_undeclared_sampling_rate(
+        noise_sample_generator, sampling_rates, sampling_rate, msg_substrings,
+):
+    class DeclaredRateGenerator(noise_sample_generator):
+        capabilities = SampleGeneratorCapabilities(
+            representation=SignalRepresentation.POSITION,
+            event_types=frozenset({'fixation'}),
+            sampling_rates=sampling_rates,
+        )
+
+    with pytest.raises(ValueError) as excinfo:
+        DeclaredRateGenerator(sampling_rate=sampling_rate)
+
+    msg, = excinfo.value.args
+    assert msg.startswith("generator 'test_noise': ")
+    for msg_substring in msg_substrings:
+        assert msg_substring in msg
+
+
+def test_sample_generator_declares_no_capabilities():
+    assert SampleGenerator.capabilities is None
 
 
 def test_sample_generator_bound_to_one_sampling_rate_keeps_the_field_keyword_only(
@@ -642,6 +714,25 @@ def test_sample_generator_records_provenance(request, noise_sample_generator, ru
         'run': expected_run,
         'seed': 42,
         'pymovements_version': __version__,
+        'output': None,
+    }
+
+
+def test_declared_sample_generator_records_its_output(
+        declared_sample_generator, contiguous_events,
+):
+    gaze = declared_sample_generator(sampling_rate=1000.0).generate(
+        events=contiguous_events, seed=42,
+    )
+
+    assert gaze.metadata['synthetic'] == {
+        'generator': 'test_declared',
+        'level': 'samples',
+        'hyperparameters': {'sampling_rate': 1000.0, 'scale': 1.0},
+        'run': {'n_events': 3},
+        'seed': 42,
+        'pymovements_version': __version__,
+        'output': 'position',
     }
 
 
