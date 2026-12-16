@@ -135,6 +135,75 @@ def test_merge(sample_fixations_and_lines, directionality, expected):
     assert res == expected
 
 
+def test_merge_collinear_points():
+    """Merge fits line candidates from sufficient statistics for three or more points."""
+    # Each line is split into two three-point sequences by a regressive x-step. The
+    # within-line pairs are the only candidates that pass the gradient and error
+    # constraints, so both lines are recovered by the sufficient-statistics fit.
+    fixations = make_location_frame(
+        [
+            100.0, 140.0, 180.0, 120.0, 160.0, 200.0,
+            100.0, 140.0, 180.0, 120.0, 160.0, 200.0,
+        ],
+        [
+            102.0, 98.0, 101.0, 101.0, 99.0, 102.0,
+            201.0, 198.0, 202.0, 202.0, 199.0, 201.0,
+        ],
+    )
+    res = corrected_y(fixations, correction.merge(pl.Series([100.0, 200.0])))
+    assert res == [100.0] * 6 + [200.0] * 6
+
+
+def test_merge_equal_x_candidates():
+    """Merge falls back to polyfit when a candidate has no x-variance."""
+    # All fixations share one x, so the centred second moment is zero and the
+    # statistics fit must fall back to the polyfit path. The y-jumps above y_thresh
+    # split three sequences that the unconstrained phase merges into one line.
+    fixations = make_location_frame(
+        [100.0] * 9,
+        [
+            100.0, 105.0, 95.0,
+            200.0, 205.0, 195.0,
+            300.0, 305.0, 295.0,
+        ],
+    )
+    res = corrected_y(fixations, correction.merge(pl.Series([150.0])))
+    assert res == [150.0] * 9
+
+
+def test_merge_two_point_candidate():
+    """A steep two-point candidate is merged in the unconstrained phase."""
+    # The y-jump splits two single-fixation sequences. The steep two-point candidate
+    # fails the gradient constraint, so it is only merged in the unconstrained phase,
+    # where production routes the two-point fit to polyfit.
+    fixations = make_location_frame([100.0, 200.0], [100.0, 300.0])
+    res = corrected_y(fixations, correction.merge(pl.Series([100.0])))
+    assert res == [100.0, 100.0]
+
+
+def test_merge_pinned_reference():
+    """Merge assigns the three line groups of a 23-point trial to their lines."""
+    x_values = [
+        100.0, 140.0, 180.0, 220.0,
+        200.0, 240.0, 280.0,
+        100.0, 140.0, 180.0, 220.0, 260.0, 300.0,
+        250.0, 290.0,
+        100.0, 140.0, 180.0,
+        130.0, 170.0, 210.0, 250.0, 290.0,
+    ]
+    y_values = [
+        102.0, 98.0, 101.0, 99.0,
+        101.0, 99.0, 102.0,
+        201.0, 198.0, 202.0, 199.0, 201.0, 200.0,
+        202.0, 198.0,
+        301.0, 299.0, 302.0,
+        298.0, 301.0, 299.0, 300.0, 302.0,
+    ]
+    fixations = make_location_frame(x_values, y_values)
+    res = corrected_y(fixations, correction.merge(pl.Series([100.0, 200.0, 300.0])))
+    assert res == [100.0] * 7 + [200.0] * 8 + [300.0] * 8
+
+
 def test_regress(sample_fixations_and_lines):
     fixations, line_ys = sample_fixations_and_lines
     res = corrected_y(fixations, correction.regress(line_ys))
