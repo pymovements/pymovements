@@ -293,8 +293,8 @@ intervals and is absorbed into the surrounding blink if it spans at most ``minim
      - runs of up to 5 samples (2.5 ms)
      - runs of up to 5 ms (10 samples)
 
-The same call runs without an error or a warning in both versions and yields different blinks at
-every sampling rate other than 1000 Hz. The default of ``5`` is affected in the same way, so a
+The same call runs without an error or a warning in both versions and can yield different blinks
+at every sampling rate other than 1000 Hz. The default of ``5`` is affected in the same way, so a
 call that does not pass ``minimum_gap`` changes too. Multiplying the old value by
 ``1000 / sampling_rate`` restores the merges of earlier versions.
 
@@ -306,8 +306,8 @@ call that does not pass ``minimum_gap`` changes too. Multiplying the old value b
    # from v0.29.0, merges as before
    gaze.detect('blink', minimum_gap=5 * 1000 / 500)
 
-A negative ``minimum_gap`` raises ``ValueError`` from v0.29.0. Earlier versions silently skipped
-the merge for a negative value. Pass ``minimum_gap=0`` to turn the merge off.
+A negative or NaN ``minimum_gap`` raises ``ValueError`` from v0.29.0. Earlier versions silently
+skipped the merge for such a value. Pass ``minimum_gap=0`` to turn the merge off.
 
 
 .. _migration_0_29_convention:

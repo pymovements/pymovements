@@ -96,8 +96,9 @@ def blink(
         Set to None to disable the upper bound.
         (default: 500)
     minimum_gap: float | datetime.timedelta | numpy.timedelta64 | polars.Expr
-        Minimum gap in-between two blinks, in the same forms and units as ``minimum_duration``.
-        Unflagged runs spanning at most this long are absorbed into the surrounding blink.
+        Minimum gap in-between two blinks in milliseconds, as a plain number or in one of the
+        duration forms of ``minimum_duration``. The gap is in milliseconds for ``timesteps`` in any
+        unit. Unflagged runs spanning at most this long are absorbed into the surrounding blink.
         Set to 0 to disable the merging.
         (default: 5)
     minimum_candidates_around_gap: tuple[int, int] | int
@@ -134,7 +135,7 @@ def blink(
         If minimum_duration, maximum_duration or minimum_gap is a not-a-time or null duration.
         If minimum_duration is not positive.
         If maximum_duration is not positive or less than minimum_duration.
-        If minimum_gap is negative.
+        If minimum_gap is negative or NaN.
     """
     minimum_duration = duration_threshold_to_ms(minimum_duration, 'minimum_duration')
     if maximum_duration is not None:
@@ -179,9 +180,10 @@ def blink(
                 f'maximum_duration={maximum_duration} < minimum_duration={minimum_duration}',
             )
 
-    if minimum_gap < 0:
+    # The negated comparison also rejects NaN, which would compare false against every run length.
+    if not minimum_gap >= 0:
         raise ValueError(
-            f'minimum_gap must not be negative, but got {minimum_gap}',
+            f'minimum_gap must not be negative or NaN, but got {minimum_gap}',
         )
 
     if isinstance(minimum_candidates_around_gap, int):
@@ -279,7 +281,7 @@ def blink(
 
 def _merge_blink_candidates(
         candidate_mask: numpy.ndarray,
-        minimum_gap: float,
+        minimum_gap_samples: float,
         minimum_candidate_duration_to_absorb_gap: tuple[int, int],
 ) -> numpy.ndarray:
     """Absorb short unflagged runs surrounded by masked samples.
@@ -288,7 +290,7 @@ def _merge_blink_candidates(
     ----------
     candidate_mask: numpy.ndarray
         Boolean array of flagged samples.
-    minimum_gap: float
+    minimum_gap_samples: float
         Maximum length in samples of an unflagged run to absorb. A run whose length equals this
         value up to floating point rounding is absorbed.
     minimum_candidate_duration_to_absorb_gap: tuple[int, int]
@@ -313,7 +315,7 @@ def _merge_blink_candidates(
         run_len = len(run)
         # A gap given as a time can land just below a whole number of samples after the division
         # by the sampling interval, so a run of that many samples counts as covered.
-        if run_len > minimum_gap and not math.isclose(run_len, minimum_gap):
+        if run_len > minimum_gap_samples and not math.isclose(run_len, minimum_gap_samples):
             continue
 
         start = run[0]

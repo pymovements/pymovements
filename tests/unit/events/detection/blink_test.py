@@ -139,8 +139,18 @@ from pymovements.events.detection.library import EventDetectionLibrary
                 'minimum_gap': -1,
             },
             ValueError,
-            'minimum_gap must not be negative, but got -1',
+            'minimum_gap must not be negative or NaN, but got -1',
             id='negative_minimum_gap_raises_value_error',
+        ),
+        pytest.param(
+            {
+                'sampling_rate': 1000,
+                'pupil': np.ones(100),
+                'minimum_gap': np.nan,
+            },
+            ValueError,
+            'minimum_gap must not be negative or NaN, but got nan',
+            id='nan_minimum_gap_raises_value_error',
         ),
         pytest.param(
             {
@@ -462,7 +472,7 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
             # Two NaN blinks with a 3-sample gap, which spans 3 ms at 1000 Hz and is covered by
             # minimum_gap=3.
             # Region 1: 10..89, gap: 90,91,92, Region 2: 93..172.
-            # Not absorbed because left region shorter than minimum candidate duration.
+            # Absorbed because both regions are longer than the minimum candidate duration.
             {
                 'sampling_rate': 1000,
                 'pupil': pl.concat([
@@ -486,7 +496,7 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
             # Two NaN blinks with a 3-sample gap, which spans 3 ms at 1000 Hz and is covered by
             # minimum_gap=3.
             # Region 1: 10..89, gap: 90,91,92, Region 2: 93..172.
-            # Not absorbed because left region shorter than minimum candidate duration.
+            # Absorbed because both regions are longer than the minimum candidate duration.
             {
                 'sampling_rate': 1000,
                 'pupil': np.concatenate([
@@ -1089,45 +1099,38 @@ def test_blink_registered_in_library():
 
 
 @pytest.mark.parametrize(
-    'duration',
+    'to_duration',
     [
-        pytest.param(timedelta(milliseconds=80), id='timedelta'),
-        pytest.param(np.timedelta64(80, 'ms'), id='timedelta64'),
-        pytest.param(pl.duration(milliseconds=80), id='polars_duration'),
+        pytest.param(lambda ms: timedelta(milliseconds=ms), id='timedelta'),
+        pytest.param(lambda ms: np.timedelta64(ms, 'ms'), id='timedelta64'),
+        pytest.param(lambda ms: pl.duration(milliseconds=ms), id='polars_duration'),
     ],
 )
-def test_blink_accepts_duration_thresholds(duration):
-    # An 80 ms pupil loss at 1000 Hz sits exactly on both thresholds, so a wrong unit would
-    # drop it.
-    pupil = np.concatenate([np.full(10, 500.0), np.full(80, np.nan), np.full(10, 500.0)])
+class TestBlinkAcceptsDurationForms:
+    def test_thresholds(self, to_duration):
+        # An 80 ms pupil loss at 1000 Hz sits exactly on both thresholds, so a wrong unit would
+        # drop it.
+        pupil = np.concatenate([np.full(10, 500.0), np.full(80, np.nan), np.full(10, 500.0)])
+        duration = to_duration(80)
 
-    events = blink(
-        pupil, minimum_duration=duration, maximum_duration=duration, sampling_rate=1000,
-    )
-    expected = blink(pupil, minimum_duration=80, maximum_duration=80, sampling_rate=1000)
+        events = blink(
+            pupil, minimum_duration=duration, maximum_duration=duration, sampling_rate=1000,
+        )
+        expected = blink(pupil, minimum_duration=80, maximum_duration=80, sampling_rate=1000)
 
-    assert expected.frame.height == 1
-    assert_frame_equal(events.frame, expected.frame)
+        assert expected.frame.height == 1
+        assert_frame_equal(events.frame, expected.frame)
 
+    def test_minimum_gap(self, to_duration):
+        # Two pupil losses at 500 Hz with a 2-sample gap of 4 ms, which sits exactly on the
+        # threshold, so a smaller unit would keep them apart.
+        pupil = np.concatenate([
+            np.full(10, 500.0), np.full(80, np.nan), np.full(2, 500.0), np.full(80, np.nan),
+            np.full(28, 500.0),
+        ])
 
-@pytest.mark.parametrize(
-    'gap',
-    [
-        pytest.param(timedelta(milliseconds=4), id='timedelta'),
-        pytest.param(np.timedelta64(4, 'ms'), id='timedelta64'),
-        pytest.param(pl.duration(milliseconds=4), id='polars_duration'),
-    ],
-)
-def test_blink_accepts_duration_minimum_gap(gap):
-    # Two pupil losses at 500 Hz with a 2-sample gap of 4 ms, which sits exactly on the
-    # threshold, so a smaller unit would keep them apart.
-    pupil = np.concatenate([
-        np.full(10, 500.0), np.full(80, np.nan), np.full(2, 500.0), np.full(80, np.nan),
-        np.full(28, 500.0),
-    ])
+        events = blink(pupil, minimum_gap=to_duration(4), sampling_rate=500)
+        expected = blink(pupil, minimum_gap=4, sampling_rate=500)
 
-    events = blink(pupil, minimum_gap=gap, sampling_rate=500)
-    expected = blink(pupil, minimum_gap=4, sampling_rate=500)
-
-    assert expected.frame.height == 1
-    assert_frame_equal(events.frame, expected.frame)
+        assert expected.frame.height == 1
+        assert_frame_equal(events.frame, expected.frame)
