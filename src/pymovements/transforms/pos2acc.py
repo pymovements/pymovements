@@ -39,6 +39,9 @@ def pos2acc(
 ) -> pl.Expr:
     """Compute acceleration data from positional data.
 
+    Samples whose window reaches past either end of the series follow ``padding``, and the
+    default ``nearest`` repeats the edge sample to complete the window.
+
     Parameters
     ----------
     sampling_rate: float
