@@ -23,7 +23,9 @@ Every detector returns events whose samples are those with ``onset <= time < end
 end lies half a sampling interval before ``onset + duration``. The tests here pin what follows
 from that contract when detectors run on the same signal: an I-DT fixation never exceeds the
 dispersion threshold, fixations and the unclassified intervals of ``fill`` tile the timeline
-without overlap or gap, and so do fixations combined with blink and out-of-screen events.
+without overlap or gap, and so do fixations combined with blink events. The detectors are
+independent of each other, so a stationary look beyond the screen edge is a fixation and an
+out-of-screen event at once.
 """
 from __future__ import annotations
 
@@ -88,9 +90,9 @@ WITH_OFF_SCREEN_LOOKS = [
 
 
 def build_signal(layout, sampling_rate, seed=0):
-    """Return the time, position, velocity, pupil and pixel arrays of a layout on a grid."""
+    """Return the time, kind, position, velocity, pupil and pixel arrays of a layout on a grid."""
     rng = np.random.default_rng(seed)
-    position_runs, velocity_runs, pupil_runs = [], [], []
+    kind_runs, position_runs, velocity_runs, pupil_runs = [], [], [], []
     previous = np.array(next(target for _, _, target in layout if target is not None))
     for kind, duration_ms, target in layout:
         n_samples = round(duration_ms * sampling_rate / 1000)
@@ -114,6 +116,7 @@ def build_signal(layout, sampling_rate, seed=0):
             position = np.tile(np.array(target), (n_samples, 1))
             velocity = np.zeros((n_samples, 2))
             pupil = np.full(n_samples, 1000.0)
+        kind_runs.append(np.full(n_samples, kind))
         position_runs.append(position)
         velocity_runs.append(velocity)
         pupil_runs.append(pupil)
@@ -123,6 +126,7 @@ def build_signal(layout, sampling_rate, seed=0):
     position = np.concatenate(position_runs)
     return {
         'time': np.arange(len(position)) * (1000 / sampling_rate),
+        'kind': np.concatenate(kind_runs),
         'position': position,
         'velocity': np.concatenate(velocity_runs),
         'pupil': np.concatenate(pupil_runs),
@@ -221,19 +225,15 @@ class TestIvtAndFillTileTheTimeline:
         pytest.param(
             fixation_detector, layout, sampling_rate,
             id=f'{fixation_detector.__name__}-{trackloss}-{grid}',
-            marks=[] if trackloss == 'blink' else pytest.mark.xfail(
-                reason='a stationary off-screen look is both a fixation and an out_of_screen '
-                'event: the fixation detectors do not exclude out-of-screen samples',
-            ),
         )
         for fixation_detector in (ivt, idt)
         for trackloss, layout in (('blink', WITH_BLINKS), ('off_screen', WITH_OFF_SCREEN_LOOKS))
         for grid, sampling_rate in GRIDS.items()
     ],
 )
-class TestTracklossAndFixationsTileTheTimeline:
+class TestTracklossAndFixationsCoverTheTimeline:
 
-    def test_every_sample_belongs_to_exactly_one_event(
+    def test_only_fixations_and_out_of_screen_events_overlap(
             self, fixation_detector, layout, sampling_rate,
     ):
         signal = build_signal(layout, sampling_rate)
@@ -261,7 +261,14 @@ class TestTracklossAndFixationsTileTheTimeline:
         assert len(blinks) + len(off_screen) == 2
         assert len(fixations) >= 3
         counts = events_per_sample(events, signal['time'], sampling_rate)
-        assert counts.tolist() == [1] * len(signal['time'])
+        in_fixation = events_per_sample(fixations, signal['time'], sampling_rate) == 1
+        in_off_screen = events_per_sample(off_screen, signal['time'], sampling_rate) == 1
+        in_both = in_fixation & in_off_screen
+        # No detector consults the events of another: every sample of a stationary off-screen
+        # look belongs to a fixation and to an out_of_screen event. Every other sample belongs
+        # to exactly one event.
+        assert counts.tolist() == (1 + in_both).tolist()
+        assert in_both[signal['kind'] == 'off_screen'].all()
 
 
 # Runs of event samples in milliseconds, separated by 100 ms of non-event samples. The runs
