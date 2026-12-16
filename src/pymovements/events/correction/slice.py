@@ -27,6 +27,7 @@ from statistics import fmean
 
 import polars as pl
 
+from pymovements.events.correction._utils import Axis
 from pymovements.events.correction._utils import locations_to_lists
 from pymovements.events.correction._utils import map_locations
 from pymovements.events.correction._utils import nearest_index
@@ -41,6 +42,8 @@ def slice(
     y_thresh: float = 32,
     w_thresh: float = 32,
     n_thresh: float = 90,
+    line_axis: Axis = 'y',
+    line_descending: bool = False,
     location: str | pl.Expr = 'location',
 ) -> pl.Expr:
     """Slice algorithm to assign fixations in multi-line reading tasks.
@@ -56,13 +59,19 @@ def slice(
     line_ys: pl.Series | Sequence[float]
         Vertical y-coordinates (midlines) of lines of text.
     x_thresh: float
-        Horizontal run segmentation threshold. (default: 192)
+        Run segmentation threshold along the reading axis. (default: 192)
     y_thresh: float
-        Vertical run segmentation threshold. (default: 32)
+        Run segmentation threshold along the line-stacking axis. (default: 32)
     w_thresh: float
-        Proto-line merger threshold. (default: 32)
+        Proto-line merger threshold along the line-stacking axis. (default: 32)
     n_thresh: float
         Adjacent proto-line merger threshold. (default: 90)
+    line_axis: Axis
+        Axis along which text lines are stacked: 'y' for horizontal text, 'x' for
+        vertical text. (default: 'y')
+    line_descending: bool
+        Whether lines are stacked along decreasing coordinates, e.g. right-to-left
+        columns. (default: False)
     location: str | pl.Expr
         Column name or expression of [x, y] fixation locations. The returned expression
         operates on the full fixation sequence of a single trial, so it must be evaluated
@@ -93,6 +102,8 @@ def slice(
         w_thresh=w_thresh,
         n_thresh=n_thresh,
         line_height=line_height,
+        line_axis=line_axis,
+        line_descending=line_descending,
     )
     return map_locations(location, core, 'y_slice')
 
@@ -100,13 +111,14 @@ def slice(
 def _run_offset(
     run: list[int],
     proto_line: list[tuple[float, float]],
-    x_values: list[float],
-    y_values: list[float],
+    reading_values: list[float],
+    line_coordinates: list[float],
 ) -> float:
-    """Mean vertical offset of a run to the horizontally closest proto line points."""
-    proto_x = [point[0] for point in proto_line]
+    """Mean line-axis offset of a run to the closest proto line points."""
+    proto_reading = [point[0] for point in proto_line]
     return fmean(
-        y_values[index] - proto_line[nearest_index(proto_x, x_values[index])][1]
+        line_coordinates[index]
+        - proto_line[nearest_index(proto_reading, reading_values[index])][1]
         for index in run
     )
 
@@ -115,13 +127,13 @@ def _proto_line_points(
     proto_line_index: int,
     proto_lines: dict[int, list[int]],
     phantom_proto_lines: dict[int, list[tuple[float, float]]],
-    x_values: list[float],
-    y_values: list[float],
+    reading_values: list[float],
+    line_coordinates: list[float],
 ) -> list[tuple[float, float]]:
     """Points of a proto line, falling back to its phantom points while it is empty."""
     if proto_lines[proto_line_index]:
         return [
-            (x_values[index], y_values[index])
+            (reading_values[index], line_coordinates[index])
             for index in proto_lines[proto_line_index]
         ]
     return phantom_proto_lines[proto_line_index]
@@ -136,26 +148,31 @@ def _slice_core(
     w_thresh: float,
     n_thresh: float,
     line_height: float,
+    line_axis: Axis,
+    line_descending: bool,
 ) -> pl.Series:
     """Grow proto lines from the fixation runs of a single trial and map them to lines."""
     x_values, y_values = locations_to_lists(locations)
-    n = len(x_values)
+    reading_values = x_values if line_axis == 'y' else y_values
+    line_coordinates = y_values if line_axis == 'y' else x_values
+    n = len(reading_values)
 
-    # 1. Segment runs of horizontally and vertically close fixations.
+    # 1. Segment runs of fixations close along both axes.
     boundaries = [
         index + 1 for index in range(n - 1)
-        if abs(x_values[index + 1] - x_values[index]) > x_thresh
-        or abs(y_values[index + 1] - y_values[index]) > y_thresh
+        if abs(reading_values[index + 1] - reading_values[index]) > x_thresh
+        or abs(line_coordinates[index + 1] - line_coordinates[index]) > y_thresh
     ]
     runs = [
         list(range(start, end))
         for start, end in zip([0] + boundaries, boundaries + [n])
     ]
 
-    # 2. The horizontally longest run starts the first proto line.
+    # 2. The run spanning the longest distance along the reading axis starts the first
+    # proto line.
     longest_run = max(
         range(len(runs)),
-        key=lambda index: x_values[runs[index][-1]] - x_values[runs[index][0]],
+        key=lambda index: reading_values[runs[index][-1]] - reading_values[runs[index][0]],
     )
     proto_lines: dict[int, list[int]] = {0: runs.pop(longest_run)}
     phantom_proto_lines: dict[int, list[tuple[float, float]]] = {}
@@ -163,12 +180,13 @@ def _slice_core(
         _proto_line_points,
         proto_lines=proto_lines,
         phantom_proto_lines=phantom_proto_lines,
-        x_values=x_values,
-        y_values=y_values,
+        reading_values=reading_values,
+        line_coordinates=line_coordinates,
     )
 
-    # 3. Grow proto lines above and below by merging runs within the thresholds. Where
-    # nothing merges, a phantom proto line one line height away keeps the search going.
+    # 3. Grow proto lines along both line-axis directions by merging runs within the
+    # thresholds. Where nothing merges, a phantom proto line one line height away keeps
+    # the search going.
     while runs:
         merged_on_this_iteration = False
         for proto_line_index, direction in (
@@ -177,7 +195,10 @@ def _slice_core(
             proto_lines[proto_line_index + direction] = []
             points = points_of(proto_line_index)
 
-            offsets = [_run_offset(run, points, x_values, y_values) for run in runs]
+            offsets = [
+                _run_offset(run, points, reading_values, line_coordinates)
+                for run in runs
+            ]
             merge_into_current = [
                 index for index, offset in enumerate(offsets)
                 if abs(offset) < w_thresh
@@ -193,10 +214,10 @@ def _slice_core(
                 proto_lines[proto_line_index + direction].extend(runs[index])
 
             if not merge_into_adjacent:
-                average_x = fmean(point[0] for point in points)
-                average_y = fmean(point[1] for point in points)
+                average_reading = fmean(point[0] for point in points)
+                average_line = fmean(point[1] for point in points)
                 phantom_proto_lines[proto_line_index + direction] = [
-                    (average_x, average_y + line_height * direction),
+                    (average_reading, average_line + line_height * direction),
                 ]
 
             for index in sorted(merge_into_current + merge_into_adjacent, reverse=True):
@@ -206,12 +227,16 @@ def _slice_core(
         if not merged_on_this_iteration:
             break
 
-    # 4. Assign leftover runs to the vertically closest proto line.
+    # 4. Assign leftover runs to the closest proto line along the line axis.
     for run in runs:
         best_distance = math.inf
         best_proto_line = next(iter(proto_lines))
         for proto_line_index in proto_lines:
-            distance = abs(_run_offset(run, points_of(proto_line_index), x_values, y_values))
+            distance = abs(
+                _run_offset(
+                    run, points_of(proto_line_index), reading_values, line_coordinates,
+                ),
+            )
             if distance < best_distance:
                 best_distance = distance
                 best_proto_line = proto_line_index
@@ -220,15 +245,16 @@ def _slice_core(
     # 5. Merge the smaller of the outermost proto lines inwards until the number of
     # proto lines matches the number of text lines.
     while len(proto_lines) > len(line_values):
-        top, bottom = min(proto_lines), max(proto_lines)
-        if len(proto_lines[top]) < len(proto_lines[bottom]):
-            proto_lines[top + 1].extend(proto_lines.pop(top))
+        first, last = min(proto_lines), max(proto_lines)
+        if len(proto_lines[first]) < len(proto_lines[last]):
+            proto_lines[first + 1].extend(proto_lines.pop(first))
         else:
-            proto_lines[bottom - 1].extend(proto_lines.pop(bottom))
+            proto_lines[last - 1].extend(proto_lines.pop(last))
 
-    # 6. Proto lines map to the text lines top to bottom.
+    # 6. Proto lines map to the text lines in stacking order.
     corrected_y = [0.0] * n
-    for line_index, proto_line_index in enumerate(sorted(proto_lines)):
+    proto_order = sorted(proto_lines, reverse=line_descending)
+    for line_index, proto_line_index in enumerate(proto_order):
         for fixation_index in proto_lines[proto_line_index]:
             corrected_y[fixation_index] = line_values[line_index]
     return pl.Series(corrected_y)

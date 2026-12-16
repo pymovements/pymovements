@@ -24,7 +24,8 @@ from collections.abc import Sequence
 
 import polars as pl
 
-from pymovements.events.correction._utils import location_y
+from pymovements.events.correction._utils import Axis
+from pymovements.events.correction._utils import location_coordinate
 from pymovements.events.correction._utils import nearest_line_y
 from pymovements.events.correction._utils import to_line_values
 
@@ -32,9 +33,10 @@ from pymovements.events.correction._utils import to_line_values
 def attach(
     line_ys: pl.Series | Sequence[float],
     *,
+    line_axis: Axis = 'y',
     location: str | pl.Expr = 'location',
 ) -> pl.Expr:
-    """Attach each fixation to the vertically closest text line center.
+    """Attach each fixation to the closest text line center.
 
     Each fixation is corrected in isolation, making attach the most basic of the drift
     correction algorithms.
@@ -45,6 +47,9 @@ def attach(
     ----------
     line_ys: pl.Series | Sequence[float]
         Vertical y-coordinates (midlines) of lines of text.
+    line_axis: Axis
+        Axis along which text lines are stacked: 'y' for horizontal text, 'x' for
+        vertical text. (default: 'y')
     location: str | pl.Expr
         Column name or expression of [x, y] fixation locations. The returned expression
         operates on the full fixation sequence of a single trial, so it must be evaluated
@@ -80,4 +85,6 @@ def attach(
     └──────────┘
     """
     line_values = to_line_values(line_ys)
-    return nearest_line_y(location_y(location), line_values).alias('y_attach')
+    return nearest_line_y(
+        location_coordinate(location, line_axis), line_values,
+    ).alias('y_attach')

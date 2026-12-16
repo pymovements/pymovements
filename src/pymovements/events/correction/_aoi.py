@@ -22,8 +22,25 @@ from __future__ import annotations
 
 import polars as pl
 
+from pymovements.events.correction._utils import Axis
+from pymovements.events.correction._utils import other_axis
 
-def with_line_centers(aois: pl.DataFrame) -> tuple[pl.DataFrame, str]:
+
+def _line_columns(line_axis: Axis) -> tuple[tuple[str, ...], str]:
+    """Return the candidate start columns and the size column along the line axis."""
+    if line_axis == 'y':
+        return ('start_y', 'top_left_y'), 'height'
+    return ('start_x', 'left_x'), 'width'
+
+
+def _reading_columns(reading_axis: Axis) -> tuple[str, str]:
+    """Return the start and size columns along the reading axis."""
+    if reading_axis == 'x':
+        return 'start_x', 'width'
+    return 'start_y', 'height'
+
+
+def with_line_centers(aois: pl.DataFrame, line_axis: Axis = 'y') -> tuple[pl.DataFrame, str]:
     """Annotate each AOI row with the y-center of the text line it belongs to.
 
     Lines are identified by 'line_idx' if present, otherwise by the top y-coordinate.
@@ -33,6 +50,9 @@ def with_line_centers(aois: pl.DataFrame) -> tuple[pl.DataFrame, str]:
     ----------
     aois: pl.DataFrame
         AOIs dataframe to annotate.
+    line_axis: Axis
+        Axis along which text lines are stacked. 'y' for horizontal text, 'x' for
+        vertical text. (default: 'y')
 
     Returns
     -------
@@ -43,29 +63,29 @@ def with_line_centers(aois: pl.DataFrame) -> tuple[pl.DataFrame, str]:
     Raises
     ------
     ValueError
-        If the AOIs dataframe has neither a 'start_y' nor a 'top_left_y' column, or no
-        'height' column.
+        If the AOIs dataframe lacks the start column or the size column for the line axis.
     """
-    if 'start_y' in aois.columns:
-        y_col = 'start_y'
-    elif 'top_left_y' in aois.columns:
-        y_col = 'top_left_y'
-    else:
+    candidate_start_columns, size_column = _line_columns(line_axis)
+    start_column = next(
+        (column for column in candidate_start_columns if column in aois.columns), None,
+    )
+    if start_column is None:
         raise ValueError(
-            "AOIs dataframe requires a 'start_y' or 'top_left_y' column to derive text "
-            'line positions.',
+            'AOIs dataframe requires a '
+            f"{' or '.join(repr(column) for column in candidate_start_columns)} column "
+            f'to derive text line positions along the {line_axis}-axis.',
         )
-    if 'height' not in aois.columns:
+    if size_column not in aois.columns:
         raise ValueError(
-            "AOIs dataframe requires a 'height' column, or 'start_y' and 'end_y' columns "
-            'to derive it, to compute text line centers.',
+            f"AOIs dataframe requires a '{size_column}' column to compute text line "
+            f'centers along the {line_axis}-axis.',
         )
-    line_key = 'line_idx' if 'line_idx' in aois.columns else y_col
+    line_key = 'line_idx' if 'line_idx' in aois.columns else start_column
 
     aois_with_line_centers = (
         aois.filter(pl.col(line_key).is_not_null())
         .with_columns(
-            (pl.col(y_col) + pl.col('height') / 2.0)
+            (pl.col(start_column) + pl.col(size_column) / 2.0)
             .mean()
             .over(line_key)
             .alias('line_center'),
@@ -74,32 +94,43 @@ def with_line_centers(aois: pl.DataFrame) -> tuple[pl.DataFrame, str]:
     return aois_with_line_centers, line_key
 
 
-def get_lines_of_text_from_aois(aois: pl.DataFrame) -> list[float]:
+def get_lines_of_text_from_aois(
+    aois: pl.DataFrame,
+    line_axis: Axis = 'y',
+    descending: bool = False,
+) -> list[float]:
     """Calculate line positions of text based on AOIs.
 
-    Assumes that the line of text is vertically centered within each AOI.
+    Assumes that the line of text is centered within each AOI along the line axis.
 
     Parameters
     ----------
     aois: pl.DataFrame
         AOIs dataframe to calculate line positions from.
+    line_axis: Axis
+        Axis along which text lines are stacked. 'y' for horizontal text, 'x' for
+        vertical text. (default: 'y')
+    descending: bool
+        Whether lines are stacked along decreasing coordinates. (default: False)
 
     Returns
     -------
     list[float]
-        Line center y-coordinates of the text.
+        Line center coordinates of the text along the line axis, ordered by the stacking
+        direction.
     """
-    aois_with_line_centers, line_key = with_line_centers(aois)
+    aois_with_line_centers, line_key = with_line_centers(aois, line_axis)
     return (
         aois_with_line_centers
         .unique(subset=line_key)
-        .sort(line_key)['line_center']
+        .sort('line_center', descending=descending)['line_center']
         .to_list()
     )
 
 
 def get_word_locations_from_aois(
     aois: pl.DataFrame,
+    line_axis: Axis = 'y',
     character_level: bool = False,
     word_column: str | None = None,
 ) -> pl.Series:
@@ -119,6 +150,10 @@ def get_word_locations_from_aois(
     ----------
     aois: pl.DataFrame
         AOIs dataframe to calculate word locations from.
+    line_axis: Axis
+        Axis along which text lines are stacked. 'y' for horizontal text, 'x' for
+        vertical text. The line position of each word is derived along this axis.
+        (default: 'y')
     character_level: bool
         Set to True when the AOIs are finer than words, e.g. one row per character. The
         AOIs are then aggregated to one location per word via the ``word_column`` column,
@@ -145,26 +180,36 @@ def get_word_locations_from_aois(
             'column to aggregate the character-level AOIs by.',
         )
 
-    aois_with_line_centers, line_key = with_line_centers(aois)
+    aois_with_line_centers, line_key = with_line_centers(aois, line_axis)
+    reading_axis = other_axis(line_axis)
+    reading_start, reading_size = _reading_columns(reading_axis)
+    reading_center = pl.col(reading_start) + pl.col(reading_size) / 2.0
+    size = pl.col(reading_size)
+    line_center = pl.col('line_center')
+    x_expr = reading_center if reading_axis == 'x' else line_center
+    y_expr = line_center if line_axis == 'y' else reading_center
 
     if character_level:
         word_run = pl.struct([pl.col(line_key), pl.col(word_column)]).rle_id()
-        return (
+        aggregated = (
             aois_with_line_centers
             .group_by(word_run.alias('word_run'), maintain_order=True)
             .agg(
-                ((pl.col('start_x').min() + pl.col('end_x').max()) / 2.0).alias('word_x'),
-                pl.col('line_center').first(),
+                (
+                    pl.col(reading_start).min()
+                    + (pl.col(reading_start) + size).max()
+                ).alias('__reading_center'),
+                line_center.first().alias('__line_center'),
             )
-            .select(pl.concat_list(['word_x', 'line_center']).alias('word_location'))
-            .to_series()
         )
+        x_expr = pl.col('__reading_center') if reading_axis == 'x' else pl.col('__line_center')
+        y_expr = pl.col('__line_center') if line_axis == 'y' else pl.col('__reading_center')
+        return aggregated.select(
+            pl.concat_list([x_expr, y_expr]).alias('word_location'),
+        ).to_series()
 
     return aois_with_line_centers.select(
-        pl.concat_list([
-            (pl.col('start_x') + pl.col('end_x')) / 2.0,
-            pl.col('line_center'),
-        ]).alias('word_location'),
+        pl.concat_list([x_expr, y_expr]).alias('word_location'),
     ).to_series()
 
 
@@ -176,8 +221,9 @@ def has_word_x_coords(aois: pl.DataFrame) -> bool:
 def normalize_aois(aois: pl.DataFrame) -> pl.DataFrame:
     """Derive missing AOI geometry columns from the available ones.
 
-    Derives 'height' from 'start_y' and 'end_y', and 'end_x' from 'start_x' and 'width',
-    whenever the derived column is missing but its sources are present.
+    Derives 'height' from 'start_y' and 'end_y', 'width' from 'start_x' and 'end_x',
+    and 'end_x' from 'start_x' and 'width', whenever the derived column is missing but
+    its sources are present.
 
     Parameters
     ----------
@@ -192,6 +238,8 @@ def normalize_aois(aois: pl.DataFrame) -> pl.DataFrame:
     derived_columns = []
     if 'height' not in aois.columns and {'start_y', 'end_y'} <= set(aois.columns):
         derived_columns.append((pl.col('end_y') - pl.col('start_y')).alias('height'))
+    if 'width' not in aois.columns and {'start_x', 'end_x'} <= set(aois.columns):
+        derived_columns.append((pl.col('end_x') - pl.col('start_x')).alias('width'))
     if 'end_x' not in aois.columns and {'start_x', 'width'} <= set(aois.columns):
         derived_columns.append((pl.col('start_x') + pl.col('width')).alias('end_x'))
     if derived_columns:
@@ -199,13 +247,31 @@ def normalize_aois(aois: pl.DataFrame) -> pl.DataFrame:
     return aois
 
 
-def count_text_lines(aois: pl.DataFrame, word_locations: pl.Series | None) -> int | None:
+def count_text_lines(
+    aois: pl.DataFrame,
+    word_locations: pl.Series | None,
+    line_axis: Axis = 'y',
+) -> int | None:
     """Count the text lines of a trial, or None if no line information is available."""
-    if (
-        ('start_y' in aois.columns or 'top_left_y' in aois.columns)
-        and 'height' in aois.columns
-    ):
-        return len(get_lines_of_text_from_aois(aois))
+    candidate_start_columns, size_column = _line_columns(line_axis)
+    has_line_info = (
+        any(column in aois.columns for column in candidate_start_columns)
+        and size_column in aois.columns
+    )
+    if has_line_info:
+        return len(get_lines_of_text_from_aois(aois, line_axis))
     if word_locations is not None:
-        return word_locations.cast(pl.List(pl.Float64)).list.get(1).n_unique()
+        index = 1 if line_axis == 'y' else 0
+        return word_locations.cast(pl.List(pl.Float64)).list.get(index).n_unique()
     return None
+
+
+def has_word_coords(aois: pl.DataFrame, line_axis: Axis = 'y') -> bool:
+    """Check whether word locations can be derived from the aois dataframe."""
+    reading_start, reading_size = _reading_columns(other_axis(line_axis))
+    return (
+        reading_start in aois.columns
+        and reading_size in aois.columns
+        and any(column in aois.columns for column in _line_columns(line_axis)[0])
+        and _line_columns(line_axis)[1] in aois.columns
+    )

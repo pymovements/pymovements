@@ -1359,13 +1359,14 @@ class Dataset:
             algorithm: str | list[str] = 'wisdom_of_the_crowd',
             *,
             directionality: str | None = None,
+            lining: str | None = None,
             word_locations: pl.Series | None = None,
             algorithm_kwargs: dict[str, Any] | None = None,
             fixation_name: str = 'fixation',
             character_level: bool = False,
             verbose: bool = True,
     ) -> Dataset:
-        """Correct vertical drift of fixations for all events in the dataset.
+        """Correct drift of fixations for all events in the dataset.
 
         Fixations of each :py:class:`~pymovements.Events` object are corrected per trial
         using the specified drift correction algorithm. Fixation locations are replaced
@@ -1380,16 +1381,21 @@ class Dataset:
         aois: TextStimulus
             Text stimulus used for line position extraction. Its configured column names
             are mapped to the column names expected by the drift correction algorithms and
-            its writing system provides the default reading direction.
+            its writing system provides the default reading direction and line lining.
         algorithm: str | list[str]
             Name of drift algorithm or list of algorithm names.
             (default: 'wisdom_of_the_crowd')
         directionality: str | None
-            Reading direction of the text, either 'left-to-right' or 'right-to-left',
-            mirroring the directionality of a text stimulus writing system.
-            'top-to-bottom' is not supported and raises a ValueError. If None, the
-            reading direction is inferred from the writing system of the text stimulus.
-            (default: None)
+            Reading direction of the text, either 'left-to-right', 'right-to-left' or
+            'top-to-bottom', mirroring the directionality of a text stimulus writing
+            system. If None, the reading direction is inferred from the writing system of
+            the text stimulus. (default: None)
+        lining: str | None
+            Direction in which lines of text are stacked, either 'top-to-bottom',
+            'left-to-right' or 'right-to-left', mirroring the lining of a text stimulus
+            writing system. It selects the corrected axis: horizontal text is corrected
+            along y, vertical text along x. If None, the lining is inferred from the
+            writing system of the text stimulus. (default: None)
         word_locations: pl.Series | None
             Series of [x, y] word center coordinates for the DTW-based algorithms
             'compare' and 'warp'. If None, word locations are derived from the aois
@@ -1475,6 +1481,7 @@ class Dataset:
                 aois,
                 algorithm=algorithm,
                 directionality=directionality,
+                lining=lining,
                 word_locations=word_locations,
                 algorithm_kwargs=algorithm_kwargs,
                 fixation_name=fixation_name,

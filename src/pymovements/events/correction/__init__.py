@@ -20,10 +20,11 @@
 """Fixation drift correction for gaze data recorded during reading tasks.
 
 Each drift correction algorithm returns a :py:class:`polars.Expr` that computes the
-corrected y-coordinates from a column of ``[x, y]`` fixation locations. All coordinates
+corrected line coordinates from a column of ``[x, y]`` fixation locations. All coordinates
 and distance thresholds are expressed in pixels in the coordinate system of the fixation
-locations, with the y-axis pointing downward: lines of text are ordered top to bottom by
-increasing y-coordinate.
+locations. The corrected axis is selected by the writing system's lining: horizontal text
+is corrected along the y-axis (lines stacked top to bottom), vertical text along the
+x-axis (columns stacked left to right or right to left).
 
 The implementations follow the reference implementation of Carr et al. :cite:p:`Carr2022`.
 Algorithms that build on k-means clustering, numerical optimization or line fitting
