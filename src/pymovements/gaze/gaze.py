@@ -1067,8 +1067,8 @@ class Gaze:
         window_length: int
             The window size to use in number of samples. (default: 7)
         padding: str | float | int | None
-            The padding method to use. The default fits the polynomial at each edge and requires at
-            least ``window_length`` samples per series. Pass ``'nearest'`` to repeat edge values.
+            The default fits the polynomial at each edge. Series shorter than the window return
+            missing acceleration values. Pass ``'nearest'`` to repeat edge values.
 
         Raises
         ------

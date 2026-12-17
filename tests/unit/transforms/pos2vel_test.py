@@ -128,35 +128,17 @@ def test_pos2vel_init_raises_error(kwargs, exception, msg_substrings):
 
 
 @pytest.mark.parametrize(
-    ('kwargs', 'series', 'exception', 'msg_substrings'),
+    ('kwargs', 'series', 'expected_df'),
     [
         pytest.param(
             {
-                'method': 'savitzky_golay', 'window_length': 3,
-                'degree': 1, 'padding': None, 'sampling_rate': 1, 'n_components': 2,
+                'window_length': 3, 'degree': 1, 'sampling_rate': 1, 'n_components': 2,
+                'method': 'savitzky_golay',
             },
             pl.Series('position', [[1, 1]], pl.List(pl.Float64)),
-            ValueError,
-            ('If mode is \'interp\', window_length must be less than or equal to the size of x',),
-            id='no_padding_input_shorter_than_window_length_raises_valueerror',
+            pl.Series('velocity', [[float('nan')] * 2], pl.List(pl.Float64)),
+            id='input_shorter_than_window_returns_missing_values',
         ),
-    ],
-)
-def test_pos2vel_raises_error(kwargs, series, exception, msg_substrings):
-    df = series.to_frame()
-    expression = pos2vel(**kwargs)
-
-    with pytest.raises(exception) as excinfo:
-        df.select(expression)
-
-    msg, = excinfo.value.args
-    for msg_substring in msg_substrings:
-        assert msg_substring.lower() in msg.lower()
-
-
-@pytest.mark.parametrize(
-    ('kwargs', 'series', 'expected_df'),
-    [
         pytest.param(
             {
                 'method': 'savitzky_golay', 'window_length': 3, 'degree': 1,

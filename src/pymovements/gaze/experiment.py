@@ -265,8 +265,7 @@ class Experiment:
         Raises
         ------
         ValueError
-            If the selected method is invalid, the input array is too short for the
-            selected method or the sampling rate is below zero
+            If the selected method is invalid or the sampling rate is below zero.
 
         Examples
         --------

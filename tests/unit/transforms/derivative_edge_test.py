@@ -162,3 +162,50 @@ def test_polynomial_fits_handle_missing_values_in_python_lists():
         positions, 1, 'savitzky_golay', window_length=5, polyorder=2, axis=-1,
     )
     np.testing.assert_allclose(actual, [np.nan, np.nan, np.nan, np.nan, 8, 10, 12, 14, 16])
+
+
+def test_single_sample_polynomial_windows_preserve_missing_derivatives():
+    positions = [1., np.nan, 4.]
+    expected = [0., np.nan, 0.]
+
+    velocity = numpy_transforms.pos2vel(
+        positions, 500, 'savitzky_golay', window_length=1, polyorder=0,
+    )
+    acceleration = numpy_transforms.pos2acc(positions, 500, window_length=1, degree=0)
+
+    np.testing.assert_allclose(velocity, expected)
+    np.testing.assert_allclose(acceleration, expected)
+
+
+def test_short_polynomial_trials_leave_other_trials_unchanged():
+    sampling_rate = 500
+    xy = np.array([4., -8.])
+    short = np.arange(3)[:, None] * xy / sampling_rate
+    full = np.arange(5)[:, None] * xy / sampling_rate
+    frame = pl.DataFrame({
+        'trial': [0] * len(short) + [1] * len(full),
+        'position': np.concatenate([short, full]).tolist(),
+    })
+
+    velocity = transforms.pos2vel(
+        sampling_rate=sampling_rate, n_components=2, method='savitzky_golay',
+        degree=2, window_length=5,
+    )
+    acceleration = transforms.pos2acc(
+        sampling_rate=sampling_rate, n_components=2, window_length=5,
+    )
+    result = frame.select(velocity.over('trial'), acceleration.over('trial'))
+    expected_velocity = np.vstack((np.full(short.shape, np.nan), np.broadcast_to(xy, full.shape)))
+    expected_acceleration = np.vstack((np.full(short.shape, np.nan), np.zeros(full.shape)))
+    np.testing.assert_allclose(result['velocity'].to_list(), expected_velocity, atol=1e-9)
+    np.testing.assert_allclose(result['acceleration'].to_list(), expected_acceleration, atol=1e-9)
+    np.testing.assert_allclose(
+        numpy_transforms.pos2vel(
+            short, sampling_rate, 'savitzky_golay', window_length=5, polyorder=2,
+        ),
+        expected_velocity[:len(short)],
+    )
+    np.testing.assert_allclose(
+        numpy_transforms.pos2acc(short, sampling_rate, window_length=5),
+        expected_acceleration[:len(short)],
+    )

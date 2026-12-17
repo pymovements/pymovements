@@ -55,8 +55,8 @@ def pos2vel(
         The window size to use in number of samples. This has only an effect if using
         ``savitzky_golay`` as calculation method. (default: None)
     padding: str | float | int | None
-        Only used by ``savitzky_golay``. The default fits the polynomial at each edge and requires
-        at least ``window_length`` samples per series. Pass ``'nearest'`` to repeat edge values.
+        Only used by ``savitzky_golay``. The default fits the polynomial at each edge. Series
+        shorter than the window return missing values. Pass ``'nearest'`` to repeat edge values.
     position_column: str
         The input position column name. (default: 'position')
     velocity_column: str

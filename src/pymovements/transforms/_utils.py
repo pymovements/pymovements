@@ -152,7 +152,14 @@ def _savgol_filter(
         axis=axis,
         cval=cval,
     )
-    if mode != 'interp' or (axis not in (0, -x.ndim)) or len(x) < window_length:
+    if mode != 'interp' or axis not in (0, -x.ndim):
+        return filter_signal(x, mode=mode)
+
+    if len(x) < window_length:
+        if deriv > 0 and len(x) > 0:
+            # Validate the filter parameters even though no complete window is available.
+            scipy_signal.savgol_coeffs(window_length, polyorder, deriv=deriv, delta=delta)
+            return np.full(x.shape, np.nan)
         return filter_signal(x, mode=mode)
 
     width = window_length // 2

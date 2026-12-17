@@ -50,8 +50,8 @@ def savitzky_golay(
     ----------
     window_length: int
         The length of the filter window in number of samples (i.e., the number of coefficients).
-        If `padding` is ``None``, `window_length` must be less than or equal
-        to the length of the input.
+        With ``padding=None``, smoothing requires at least `window_length` samples.
+        Differentiation returns NaN where the entire series is shorter than the window.
     degree: int
         The degree of the polynomial used to fit the samples.
         `degree` must be less than `window_length`.

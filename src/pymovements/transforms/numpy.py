@@ -191,8 +191,9 @@ def pos2acc(
         The degree of the polynomial to use. (default: 2)
     mode: str
         The padding mode to use. The default fits a polynomial to each edge window.
-        An edge window containing a missing value produces NaN at its fitted samples. Pass
-        ``'nearest'`` to repeat edge values. (default: 'interp')
+        An edge window containing a missing value produces NaN at its fitted samples. Series
+        shorter than the window return NaN. Pass ``'nearest'`` to repeat edge values.
+        (default: 'interp')
     cval: float
         A constant value for padding, in the same unit as ``arr``. (default: 0.0)
 
@@ -286,7 +287,7 @@ def pos2vel(
         * ``preceding``: Use the current and preceding sample. The first is NaN.
         * ``savitzky_golay``: Fit a polynomial over a window of fixed length. By default a
           polynomial is fit to each edge window as well. An edge window containing a missing
-          value produces NaN at its fitted samples.
+          value produces NaN at its fitted samples. Series shorter than the window return NaN.
 
         (default: 'smooth')
     **kwargs: int | float | str
@@ -300,8 +301,7 @@ def pos2vel(
     Raises
     ------
     ValueError
-        If the selected method is invalid, the polynomial window exceeds the input,
-        or the sampling rate is below zero.
+        If the selected method is invalid or the sampling rate is below zero.
 
     Examples
     --------
