@@ -472,7 +472,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
             # Two NaN blinks with a 3-sample gap, which spans 3 ms at 1000 Hz and is covered by
             # minimum_gap=3.
             # Region 1: 10..89, gap: 90,91,92, Region 2: 93..172.
-            # Absorbed because both regions are longer than the minimum candidate duration.
+            # Not absorbed because the 80 flagged samples left of the gap are fewer than the 81
+            # required. Two events remain: 10..89 and 93..172, duration = 80 each.
             {
                 'sampling_rate': 1000,
                 'pupil': pl.concat([
@@ -484,19 +485,20 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 ]),
                 'timesteps': pl.arange(200, eager=True),
                 'minimum_gap': 3,
-                'minimum_candidates_around_gap': (15, 2),
+                'minimum_candidates_around_gap': (81, 2),
             },
             Events(
-                name='blink', onsets=[10], durations=[163],
+                name='blink', onsets=[10, 93], durations=[80, 80],
                 sampling_rate=1000,
             ),
-            id='island_absorption_left_canidate_too_short',
+            id='island_absorption_left_candidate_too_short',
         ),
         pytest.param(
             # Two NaN blinks with a 3-sample gap, which spans 3 ms at 1000 Hz and is covered by
             # minimum_gap=3.
             # Region 1: 10..89, gap: 90,91,92, Region 2: 93..172.
-            # Absorbed because both regions are longer than the minimum candidate duration.
+            # Not absorbed because the 80 flagged samples left of the gap are fewer than the 81
+            # required. Two events remain: 10..89 and 93..172, duration = 80 each.
             {
                 'sampling_rate': 1000,
                 'pupil': np.concatenate([
@@ -508,13 +510,13 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 ]),
                 'timesteps': np.arange(200, dtype=int),
                 'minimum_gap': 3,
-                'minimum_candidates_around_gap': (15, 2),
+                'minimum_candidates_around_gap': (81, 2),
             },
             Events(
-                name='blink', onsets=[10], durations=[163],
+                name='blink', onsets=[10, 93], durations=[80, 80],
                 sampling_rate=1000,
             ),
-            id='island_absorption_left_canidate_too_short_numpy',
+            id='island_absorption_left_candidate_too_short_numpy',
         ),
         pytest.param(
             # Same layout but absorption disabled — two separate blink events.
