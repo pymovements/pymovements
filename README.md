@@ -49,6 +49,22 @@ conda install -c conda-forge pymovements
 For other options, including uv and installing from source for development, see the
 [installation guide](https://pymovements.readthedocs.io/en/stable/user-guide/getting-started/installation.html).
 
+### Development installation
+
+To work on pymovements itself, clone the repository, install it in editable mode with the
+development dependencies and register the pre-commit hook:
+
+```bash
+git clone https://github.com/pymovements/pymovements.git
+cd pymovements
+pip install -e '.[dev]'
+pre-commit install --hook-type pre-push
+```
+
+The [development installation section](https://github.com/pymovements/pymovements/blob/main/CONTRIBUTING.md#development-installation)
+of the contributing guide explains the rest of the workflow, from creating a branch to running
+the tests and opening a pull request.
+
 ## Getting Started
 
 If you are new to pymovements or to eye-tracking data analysis, we recommend starting with the **User Guide**, which introduces the concepts, data
