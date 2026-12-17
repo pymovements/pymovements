@@ -1232,3 +1232,163 @@ def test_correct_fixations_preserves_non_fixation_rows(sample_events_and_aois):
     assert saccade_row['correction_algorithm'].to_list() == [None]
     # Row order is unchanged.
     assert res_df['name'].to_list() == events_with_saccade['name'].to_list()
+
+
+def _dot_event_frame():
+    """Return a single final fixation dot event frame row."""
+    return pl.DataFrame({
+        'trial': ['TRIAL1'],
+        'name': ['fixation'],
+        'onset': [600],
+        'location': [[125.0, 340.0]],
+    })
+
+
+def _dot_exclude_mask():
+    """Select the final fixation dot by its y-coordinate."""
+    return (
+        (pl.col('name') == 'fixation')
+        & (pl.col('location').list.get(1) > 330.0)
+    )
+
+
+@pytest.mark.parametrize(
+    'algorithm',
+    [
+        'attach', 'chain', 'cluster', 'compare', 'merge',
+        'regress', 'segment', 'slice', 'split', 'stretch', 'warp',
+    ],
+)
+def test_correct_fixations_excluded_do_not_affect_remaining(sample_events_and_aois, algorithm):
+    events_df, aois_df = sample_events_and_aois
+    events_with_dot = pl.concat([events_df, _dot_event_frame()])
+
+    expected = correct_fixations(events_df, aois_df, algorithm=algorithm)
+    res_df = correct_fixations(
+        events_with_dot, aois_df, algorithm=algorithm, exclude=_dot_exclude_mask(),
+    )
+
+    # The remaining fixations are corrected as if the dot were not in the frame.
+    assert res_df['location'].to_list()[:6] == expected['location'].to_list()
+    # The excluded dot keeps its location and bookkeeping columns stay null.
+    dot_row = res_df.row(-1, named=True)
+    assert dot_row['location'] == [125.0, 340.0]
+    assert dot_row['location_original'] is None
+    assert dot_row['correction_algorithm'] is None
+
+
+def test_correct_fixations_excluded_rows_stay_in_original_order(sample_events_and_aois):
+    events_df, aois_df = sample_events_and_aois
+    events_with_dot = pl.concat([events_df, _dot_event_frame()])
+
+    res_df = correct_fixations(
+        events_with_dot, aois_df, algorithm='attach', exclude=_dot_exclude_mask(),
+    )
+
+    assert res_df.height == 7
+    assert res_df['onset'].to_list() == [0, 100, 200, 300, 400, 500, 600]
+    assert res_df['correction_algorithm'].to_list() == ['attach'] * 6 + [None]
+
+
+def test_correct_fixations_boolean_series_mask(sample_events_and_aois):
+    events_df, aois_df = sample_events_and_aois
+    exclude = pl.Series([False, False, False, False, False, True])
+
+    res_df = correct_fixations(events_df, aois_df, algorithm='attach', exclude=exclude)
+
+    assert res_df['location'].to_list()[5] == [200.0, 301.0]
+    assert res_df['correction_algorithm'].to_list() == ['attach'] * 5 + [None]
+
+
+def test_correct_fixations_all_fixations_excluded_in_trial_leaves_trial_unchanged(
+        sample_events_and_aois, recwarn,
+):
+    events_df, aois_df = sample_events_and_aois
+    events_two_trials = pl.concat([
+        events_df,
+        events_df.with_columns(pl.lit('TRIAL2').alias('trial')),
+    ])
+    aois_two_trials = pl.concat([
+        aois_df,
+        aois_df.with_columns(pl.lit('TRIAL2').alias('trial')),
+    ])
+
+    res_df = correct_fixations(
+        events_two_trials, aois_two_trials, algorithm='attach',
+        trial_columns='trial', exclude=pl.col('trial') == 'TRIAL2',
+    )
+
+    # No warning about an empty trial.
+    assert not [warning for warning in recwarn.list if issubclass(warning.category, UserWarning)]
+
+    trial1_rows = res_df.filter(pl.col('trial') == 'TRIAL1')
+    assert trial1_rows['correction_algorithm'].to_list() == ['attach'] * 6
+    trial2_rows = res_df.filter(pl.col('trial') == 'TRIAL2')
+    assert trial2_rows['location'].to_list() == events_df['location'].to_list()
+    assert trial2_rows['location_original'].to_list() == [None] * 6
+    assert trial2_rows['correction_algorithm'].to_list() == [None] * 6
+
+
+def test_correct_fixations_exclude_split_columns(sample_events_and_aois):
+    _, aois_df = sample_events_and_aois
+    events_df = pl.DataFrame({
+        'name': ['fixation', 'saccade', 'fixation', 'fixation'],
+        'location_x': [100.0, 150.0, 200.0, 1214.0],
+        'location_y': [105.0, 150.0, 198.0, 1028.0],
+    })
+    exclude = (pl.col('name') == 'fixation') & (pl.col('location_x') == 1214.0)
+
+    res_df = correct_fixations(events_df, aois_df.head(4), algorithm='attach', exclude=exclude)
+
+    assert res_df['location_x'].to_list() == [100.0, 150.0, 200.0, 1214.0]
+    assert res_df['location_y'].to_list() == [100.0, 150.0, 200.0, 1028.0]
+    assert res_df['location_x_original'].to_list() == [100.0, None, 200.0, None]
+    assert res_df['location_y_original'].to_list() == [105.0, None, 198.0, None]
+    assert res_df['correction_algorithm'].to_list() == ['attach', None, 'attach', None]
+
+
+def test_events_correct_fixations_exclude_inplace(sample_events_and_aois):
+    events_df, aois_df = sample_events_and_aois
+    stimulus = make_text_stimulus(aois_df)
+    events = pm.Events(events_df, trial_columns='trial')
+
+    result = events.correct_fixations(
+        stimulus, algorithm='attach',
+        exclude=pl.col('location') == pl.lit([200.0, 301.0]), inplace=True,
+    )
+
+    assert result is None
+    assert events.frame.row(-1, named=True)['location'] == [200.0, 301.0]
+    assert 'location_original' in events.frame.columns
+    assert events.frame['correction_algorithm'].to_list() == ['attach'] * 5 + [None]
+
+
+def test_events_correct_fixations_exclude_not_inplace(sample_events_and_aois):
+    events_df, aois_df = sample_events_and_aois
+    stimulus = make_text_stimulus(aois_df)
+    events = pm.Events(events_df, trial_columns='trial')
+
+    result = events.correct_fixations(
+        stimulus, algorithm='attach',
+        exclude=pl.col('location') == pl.lit([200.0, 301.0]), inplace=False,
+    )
+
+    assert 'correction_algorithm' not in events.frame.columns
+    assert result is not None
+    assert result.frame.row(-1, named=True)['location'] == [200.0, 301.0]
+    assert result.frame['correction_algorithm'].to_list() == ['attach'] * 5 + [None]
+
+
+@pytest.mark.parametrize(
+    ('exclude', 'match'),
+    [
+        (pl.Series([True]), 'exclude series has length 1, but events dataframe has 6 rows'),
+        (pl.Series([1, 2, 3, 4, 5, 6]), 'exclude must be a boolean series'),
+        (pl.lit(1), 'exclude must be a boolean series'),
+        ([True] * 6, 'exclude must be a polars Series, a polars Expr or None'),
+    ],
+)
+def test_correct_fixations_invalid_exclude_raises(sample_events_and_aois, exclude, match):
+    events_df, aois_df = sample_events_and_aois
+    with pytest.raises((TypeError, ValueError), match=match):
+        correct_fixations(events_df, aois_df, algorithm='attach', exclude=exclude)

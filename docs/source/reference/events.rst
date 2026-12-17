@@ -54,6 +54,16 @@ character, additionally require the column grouping those rows into words to be 
 via the ``word_column`` attribute of
 :py:class:`~pymovements.stimulus.TextStimulus`.
 
+Non-text fixations, for example a final fixation dot at the end of a stimulus page, can be
+excluded from correction with the ``exclude`` parameter of
+:py:meth:`Events.correct_fixations` and
+:func:`~pymovements.events.correction.correct_fixations`. Pass a boolean
+:py:class:`polars.Series` aligned with the events frame or a :py:class:`polars.Expr`
+evaluated against it. The mask applies to fixation rows only. Excluded fixations take no
+part in line assignment, algorithm fitting, ensemble votes or trial-level algorithm
+selection, keep their original locations, receive a null ``correction_algorithm`` and stay
+in their original row order. A trial whose fixations are all excluded is left unchanged.
+
 .. currentmodule:: pymovements.events.correction
 
 .. autosummary::
