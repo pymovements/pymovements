@@ -267,12 +267,13 @@ Subtracting one interval from ``max_gap`` restores the merges of earlier version
 The blink gap is a time
 =======================
 
-Before v0.29.0, ``minimum_gap`` of the ``blink`` detector was documented as a time in the units of
-``timesteps``, like ``minimum_duration`` and ``maximum_duration``, but it was compared against the
-number of samples in a gap. The same value therefore merged gaps of different lengths at different
-sampling rates. From v0.29.0 ``minimum_gap`` is a time in milliseconds, as documented. An unflagged
-run of ``k`` samples spans ``k`` sampling intervals and is absorbed into the surrounding blink if
-it spans at most ``minimum_gap``.
+Before v0.29.0, the API reference documented ``minimum_gap`` of the ``blink`` detector as a time in
+the units of ``timesteps``, like ``minimum_duration`` and ``maximum_duration``. The tutorial
+described it as a number of samples, and the implementation compared it against the number of
+samples in a gap. The same value therefore merged gaps of different lengths at different sampling
+rates. From v0.29.0 ``minimum_gap`` is a time in milliseconds. An unflagged run of ``k`` samples
+spans ``k`` sampling intervals and is absorbed into the surrounding blink if it spans at most
+``minimum_gap``.
 
 .. list-table::
    :header-rows: 1
