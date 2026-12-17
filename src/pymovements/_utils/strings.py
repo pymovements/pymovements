@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import re
+from string import Formatter
 
 CURLY_TO_REGEX = re.compile(
     r'(?:^|(?<=[^{])|(?<={{)){(?P<name>[^{][0-9a-zA-z_]*?)(?:\:(?P<quantity>\d*)(?P<type>[sd])?)?}',
@@ -46,7 +47,17 @@ def curly_to_regex(s: str) -> re.Pattern:
     -------
     re.Pattern
         Converted regex patterns.
+
+    Raises
+    ------
+    SyntaxError
+        If the pattern contains unbalanced braces.
     """
+    try:
+        # Consume the parser before the regex replacement removes escaped braces.
+        list(Formatter().parse(s))
+    except ValueError as error:
+        raise SyntaxError(f'Invalid filename pattern {s!r} ({error})') from error
 
     def replace_aux(match: re.Match) -> str:     # Auxiliary replacement function
         pattern = r'.'
