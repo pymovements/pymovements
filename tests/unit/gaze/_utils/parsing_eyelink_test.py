@@ -295,6 +295,35 @@ def test_parse_eyelink(make_text_file):
     assert messages_df['time'].max() == 10000017
 
 
+def test_parse_eyelink_warns_once_on_incomplete_sample_lines(make_text_file):
+    """Incomplete sample coordinates become NaN and are reported once with their line numbers."""
+    body = (
+        '** DATE: Wed Mar  8 09:25:20 2023\n'
+        '** TYPE: EDF_FILE BINARY EVENT SAMPLE TAGGED\n'
+        '** VERSION: EYELINK II 1\n'
+        '** EYELINK II CL v6.12 Feb  1 2018 (EyeLink Portable Duo)\n'
+        '** RECORDED BY pymovements\n'
+        '**\n'
+        'MSG\t100 RECCFG CR 1000 2 1 L\n'
+        'MSG\t100 ELCLCFG BTABLER\n'
+        'MSG\t100 GAZE_COORDS 0.00 0.00 1279.00 1023.00\n'
+        'START\t200 \tLEFT\tSAMPLES\tEVENTS\n'
+        'SAMPLES\tGAZE\tLEFT\tRATE\t1000.00\tTRACKING\tCR\tFILTER\t2\n'
+        '1000\t10.0\t20.0\t3.0\t0.0\t.....\n'
+        '1001\t10\t20\t3\n'
+        '1002   \n'
+        '1003\t10.0\t20.0\t3.0\t0.0\t.....\n'
+    )
+    filepath = make_text_file(filename='sub_incomplete.asc', body=body)
+
+    with pytest.warns(Warning, match=r'contains 2 sample line\(s\).*line number\(s\): 13, 14\.'):
+        gaze_df, _, _, _ = parsing_eyelink.parse_eyelink(filepath)
+
+    assert gaze_df['time'].to_list() == [1000.0, 1001.0, 1002.0, 1003.0]
+    assert np.isnan(gaze_df['x_pix'].to_list()[1])
+    assert np.isnan(gaze_df['y_pix'].to_list()[2])
+
+
 def test_parse_eyelink_no_messages(make_text_file):
     filepath = make_text_file(filename='sub.asc', body=ASC_TEXT)
 
@@ -1288,6 +1317,43 @@ def test_parse_eyelink_tracked_eye_change_promotes_to_binocular(make_text_file, 
     assert_frame_equal(gaze_df, pl.from_dict(expected), check_column_order=False, rel_tol=0)
     assert metadata['tracked_eye'] == 'LR'
     assert metadata['recorded_eye'] == 'LR'
+
+
+def test_parse_eyelink_tracked_eye_change_batches_each_layout(make_text_file):
+    """Each SAMPLES block is parsed with its own layout when the tracked eye changes."""
+    asc_text = (
+        '** VERSION: EYELINK II 1\n'
+        '** DATE: Wed Mar 10 12:00:00 2021\n'
+        'MSG\t1 ELCLCFG BTABLER\n'
+        'MSG\t1000 RECCFG CR 1000 2 1 L\n'
+        'START\t1000 \tLEFT\tSAMPLES\tEVENTS\n'
+        'SAMPLES\tGAZE\tLEFT\tRATE\t1000.00\tTRACKING\tCR\tFILTER\t2\n'
+        '1000\t138.1\t131.0\t778.0\t0.0\t.....\n'
+        '1001\t138.2\t131.1\t779.0\t0.0\t.....\n'
+        'END\t1001 \tSAMPLES\tEVENTS\tRES\t38.54\t31.12\n'
+        'MSG\t2000 RECCFG CR 1000 2 1 R\n'
+        'START\t2000 \tRIGHT\tSAMPLES\tEVENTS\n'
+        'SAMPLES\tGAZE\tRIGHT\tRATE\t1000.00\tTRACKING\tCR\tFILTER\t2\n'
+        '2000\t500.0\t400.0\t600.0\t0.0\t.....\n'
+        '2001\t501.0\t401.0\t601.0\t0.0\t.....\n'
+        'END\t2001 \tSAMPLES\tEVENTS\tRES\t38.54\t31.12\n'
+    )
+    filepath = make_text_file(filename='sub_eye_change_batches.asc', body=asc_text)
+
+    gaze_df, _, metadata, _ = parsing_eyelink.parse_eyelink(filepath)
+
+    expected = {
+        'time': [1000.0, 1001.0, 2000.0, 2001.0],
+        'x_left_pix': [138.1, 138.2, None, None],
+        'y_left_pix': [131.0, 131.1, None, None],
+        'pupil_left': [778.0, 779.0, None, None],
+        'x_right_pix': [None, None, 500.0, 501.0],
+        'y_right_pix': [None, None, 400.0, 401.0],
+        'pupil_right': [None, None, 600.0, 601.0],
+    }
+
+    assert_frame_equal(gaze_df, pl.from_dict(expected), check_column_order=False, rel_tol=0)
+    assert metadata['tracked_eye'] == 'LR'
 
 
 def test_parse_eyelink_same_eye_in_two_blocks_stays_monocular(make_text_file):
