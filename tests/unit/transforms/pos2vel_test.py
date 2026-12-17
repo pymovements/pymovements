@@ -164,7 +164,7 @@ def test_pos2vel_raises_error(kwargs, series, exception, msg_substrings):
             },
             pl.Series('position', [], pl.List(pl.Float64)),
             pl.Series('velocity', [], pl.List(pl.Float64)),
-            id='empty_series_raises_compute_error',
+            id='empty_series_returns_empty_series',
         ),
         pytest.param(
             {
@@ -332,9 +332,7 @@ def test_pos2vel_raises_error(kwargs, series, exception, msg_substrings):
             pl.Series('position', [[1, 1], [1, 1], [1, 1], [1, 1], [1, 1]], pl.List(pl.Float64)),
             pl.Series(
                 'velocity', [
-                    [None, None], [None, None], [0, 0], [
-                        None, None,
-                    ], [None, None],
+                    [0, 0], [0, 0], [0, 0], [0, 0], [0, 0],
                 ], pl.List(pl.Float64),
             ),
             id='five_equal_elements_method_smooth_results_zero',
@@ -346,12 +344,10 @@ def test_pos2vel_raises_error(kwargs, series, exception, msg_substrings):
             pl.Series('position', [[1, 1], [2, 2], [3, 3], [4, 4], [5, 5]], pl.List(pl.Float64)),
             pl.Series(
                 'velocity', [
-                    [None, None], [None, None], [1, 1], [
-                        None, None,
-                    ], [None, None],
+                    [0, 0], [1, 1], [1, 1], [1, 1], [0, 0],
                 ], pl.List(pl.Float64),
             ),
-            id='three_rising_elements_method_smooth_results_one',
+            id='five_rising_elements_method_smooth_results_one',
         ),
         pytest.param(
             {
@@ -360,11 +356,10 @@ def test_pos2vel_raises_error(kwargs, series, exception, msg_substrings):
             pl.Series('position', [[1, 1], [2, 2], [3, 3], [4, 4], [5, 5]], pl.List(pl.Float64)),
             pl.Series(
                 'velocity', [
-                    [None, None], [None, None], [1000, 1000],
-                    [None, None], [None, None],
+                    [0, 0], [1000, 1000], [1000, 1000], [1000, 1000], [0, 0],
                 ], pl.List(pl.Float64),
             ),
-            id='three_rising_elements_method_smooth_sampling_rate_1000_results_1000',
+            id='five_rising_elements_method_smooth_sampling_rate_1000_results_1000',
         ),
     ],
 )

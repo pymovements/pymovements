@@ -89,7 +89,7 @@ def test_pos2acc_init_raises_error(kwargs, exception, msg_substrings):
     [
         pytest.param(
             {
-                'window_length': 3, 'degree': 1, 'padding': None, 'sampling_rate': 1,
+                'window_length': 3, 'degree': 1, 'sampling_rate': 1,
                 'n_components': 2,
             },
             pl.Series('position', [[1, 1]], pl.List(pl.Float64)),
@@ -119,12 +119,6 @@ def test_pos2acc_raises_error(kwargs, series, exception, msg_substrings):
             pl.Series('position', [], pl.List(pl.Float64)),
             pl.Series('acceleration', [], pl.List(pl.Float64)),
             id='empty_series_returns_empty_series',
-        ),
-        pytest.param(
-            {'window_length': 3, 'degree': 1, 'sampling_rate': 1, 'n_components': 2},
-            pl.Series('position', [[1, 1]], pl.List(pl.Float64)),
-            pl.Series('acceleration', [[0, 0]], pl.List(pl.Float64)),
-            id='single_element_results_zero',
         ),
         pytest.param(
             {

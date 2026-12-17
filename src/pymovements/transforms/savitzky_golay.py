@@ -20,15 +20,15 @@
 """Module for py:func:`pymovements.transforms.savitzky_golay`."""
 from __future__ import annotations
 
-import importlib
-from functools import partial
 from typing import Any
 
+import numpy as np
 import polars as pl
 
 from pymovements._utils import checks
 from pymovements.transforms._utils import _check_padding
 from pymovements.transforms._utils import _check_window_length
+from pymovements.transforms._utils import _savgol_filter
 from pymovements.transforms.library import register_transform
 
 
@@ -73,8 +73,9 @@ def savitzky_golay(
         This determines the type of extension to use for the padded signal to
         which the filter is applied.
         When passing ``None``, no extension padding is used. Instead, a degree `degree` polynomial
-        is fit to the last ``window_length`` values of the edges, and this polynomial is used to
-        evaluate the last ``window_length // 2`` output values.
+        is fit to the ``window_length`` samples at each edge and evaluated at that edge's output
+        samples. If a component's edge window contains non-finite values, its fitted edge
+        samples are NaN.
         When passing a scalar value, data will be padded using the passed value, in the same unit
         as ``input_column``.
         See the Notes for more details on the padding methods ``mirror``, ``nearest`` or ``wrap``.
@@ -117,8 +118,6 @@ def savitzky_golay(
     | ``wrap``    | ``6  7  8`` | ``1  2  3  4  5  6  7  8`` | ``1  2  3`` |
     +-------------+-------------+----------------------------+-------------+
     """
-    scipy_signal = importlib.import_module('scipy.signal')
-
     _check_window_length(window_length=window_length)
     _check_degree(degree=degree, window_length=window_length)
     _check_derivative(derivative=derivative)
@@ -136,25 +135,26 @@ def savitzky_golay(
     elif padding is None:
         padding = 'interp'
 
-    func = partial(
-        scipy_signal.savgol_filter,
-        window_length=window_length,
-        polyorder=degree,
-        deriv=derivative,
-        delta=delta,
-        axis=0,
-        mode=padding,
-        cval=constant_value,
-    )
+    def filter_channels(series: pl.Series) -> pl.Series:
+        if series.is_empty():
+            return pl.Series([], dtype=pl.List(pl.Float64))
+        channels = np.column_stack([
+            series.list.get(component).to_numpy() for component in range(n_components)
+        ])
+        values = _savgol_filter(
+            channels,
+            window_length=window_length,
+            polyorder=degree,
+            deriv=derivative,
+            delta=delta,
+            axis=0,
+            mode=padding,
+            cval=constant_value,
+        )
+        return pl.Series(values).arr.to_list().cast(pl.List(pl.Float64))
 
-    return pl.concat_list(
-        [
-            pl.col(input_column)
-            .list.get(component)
-            .map_batches(func, return_dtype=pl.Float64)
-            .list.explode(empty_as_null=True)
-            for component in range(n_components)
-        ],
+    return pl.col(input_column).map_batches(
+        filter_channels, return_dtype=pl.List(pl.Float64),
     ).alias(output_column)
 
 

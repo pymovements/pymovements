@@ -20,7 +20,11 @@
 """Module for py:func:`pymovements.transforms."""
 from __future__ import annotations
 
+import importlib
+from functools import partial
 from typing import Any
+
+import numpy as np
 
 from pymovements._utils import checks
 
@@ -125,3 +129,51 @@ def _check_screen_size(screen_size: tuple[float, float]) -> None:
     for element in screen_size:
         checks.check_is_scalar(screen_size=element)
         checks.check_is_greater_than_zero(screen_size=element)
+
+
+def _savgol_filter(
+        x: np.ndarray,
+        window_length: int,
+        polyorder: int,
+        deriv: int = 0,
+        delta: float = 1.0,
+        axis: int = 0,
+        mode: str = 'interp',
+        cval: float = 0.0,
+) -> np.ndarray:
+    """Fit finite edge windows independently when an edge contains missing samples."""
+    scipy_signal = importlib.import_module('scipy.signal')
+    filter_signal = partial(
+        scipy_signal.savgol_filter,
+        window_length=window_length,
+        polyorder=polyorder,
+        deriv=deriv,
+        delta=delta,
+        axis=axis,
+        cval=cval,
+    )
+    if mode != 'interp' or (axis not in (0, -x.ndim)) or len(x) < window_length:
+        return filter_signal(x, mode=mode)
+
+    width = window_length // 2
+    if not width:
+        return filter_signal(x, mode=mode)
+
+    # Each column is an independent series. Keep unavailable edge fits local to that column.
+    if x.dtype not in (np.float32, np.float64):
+        x = x.astype(np.float64)
+    channels = x.reshape(len(x), -1)
+    edges = (slice(0, width), slice(-width, None))
+    windows = (channels[:window_length], channels[-window_length:])
+    finite = tuple(np.isfinite(window).all(axis=0) for window in windows)
+    if all(valid.all() for valid in finite):
+        return filter_signal(x, mode=mode)
+
+    # Padding has no effect inside a full window. Replace only the fitted edge samples.
+    filtered = filter_signal(channels, mode='nearest', axis=0)
+    for window, edge, valid in zip(windows, edges, finite):
+        filtered[edge, ~valid] = np.nan
+        if valid.any():
+            filtered[edge, valid] = filter_signal(window[:, valid], mode=mode, axis=0)[edge]
+
+    return filtered.reshape(x.shape)

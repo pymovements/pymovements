@@ -1051,7 +1051,7 @@ class Gaze:
             *,
             degree: int = 2,
             window_length: int = 7,
-            padding: str | float | int | None = 'nearest',
+            padding: str | float | int | None = None,
     ) -> None:
         """Compute gaze acceleration in dva/s^2 from dva position coordinates.
 
@@ -1067,7 +1067,8 @@ class Gaze:
         window_length: int
             The window size to use in number of samples. (default: 7)
         padding: str | float | int | None
-            The padding method to use. See ``savitzky_golay`` for details. (default: 'nearest')
+            The padding method to use. The default fits the polynomial at each edge and requires at
+            least ``window_length`` samples per series. Pass ``'nearest'`` to repeat edge values.
 
         Raises
         ------
@@ -1079,7 +1080,7 @@ class Gaze:
     def pos2vel(
             self,
             method: str = 'fivepoint',
-            **kwargs: int | float | str,
+            **kwargs: int | float | str | None,
     ) -> None:
         """Compute gaze velocity in dva/s from dva position coordinates.
 
@@ -1093,7 +1094,7 @@ class Gaze:
             Computation method. See :func:`~pymovements.transforms.pos2vel()` for details.
             (default: 'fivepoint')
 
-        **kwargs: int | float | str
+        **kwargs: int | float | str | None
             Additional keyword arguments to be passed to the
             :func:`~pymovements.transforms.pos2vel()` method.
 
