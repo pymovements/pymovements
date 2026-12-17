@@ -25,7 +25,6 @@ from typing import Any
 import numpy as np
 
 from pymovements._utils import checks
-
 from pymovements.transforms._utils import _savgol_filter
 
 
