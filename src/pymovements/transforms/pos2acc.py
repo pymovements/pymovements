@@ -33,7 +33,7 @@ def pos2acc(
         n_components: int,
         degree: int = 2,
         window_length: int = 7,
-        padding: str | float | int | None = 'nearest',
+        padding: str | float | int | None = None,
         position_column: str = 'position',
         acceleration_column: str = 'acceleration',
 ) -> pl.Expr:
@@ -50,7 +50,8 @@ def pos2acc(
     window_length: int
         The window size to use in number of samples. (default: 7)
     padding: str | float | int | None
-        The padding method to use. See ``savitzky_golay`` for details. (default: 'nearest')
+        The default fits the polynomial at each edge. Series shorter than the window return
+        missing acceleration values. Pass ``'nearest'`` to repeat edge values.
     position_column: str
         The input position column name. (default: 'position')
     acceleration_column: str

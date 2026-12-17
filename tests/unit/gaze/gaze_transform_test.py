@@ -1182,22 +1182,25 @@ def test_gaze_deg2pix_exceptions(init_kwargs, exception, expected_msg):
     ('samples', 'position_columns'),
     [
         pytest.param(
-            {'x': [0.0], 'y': [0.0]},
+            {'x': [0.0] * 7, 'y': [0.0] * 7},
             ['x', 'y'],
             id='two_components',
         ),
         pytest.param(
-            {'t': [0], 'x': [0.0], 'y': [0.0]},
+            {'t': list(range(7)), 'x': [0.0] * 7, 'y': [0.0] * 7},
             ['x', 'y'],
             id='two_components_and_time',
         ),
         pytest.param(
-            {'xl': [0.0], 'yl': [0.0], 'xr': [0.0], 'yr': [0.0]},
+            {'xl': [0.0] * 7, 'yl': [0.0] * 7, 'xr': [0.0] * 7, 'yr': [0.0] * 7},
             ['xl', 'yl', 'xr', 'yr'],
             id='four_components',
         ),
         pytest.param(
-            {'xl': [0.0], 'yl': [0.0], 'xr': [0.0], 'yr': [0.0], 'xa': [0.0], 'ya': [0.0]},
+            {
+                'xl': [0.0] * 7, 'yl': [0.0] * 7, 'xr': [0.0] * 7,
+                'yr': [0.0] * 7, 'xa': [0.0] * 7, 'ya': [0.0] * 7,
+            },
             ['xl', 'yl', 'xr', 'yr', 'xa', 'ya'],
             id='six_components',
         ),
@@ -1283,22 +1286,25 @@ def test_gaze_pos2acc_exceptions(init_kwargs, exception, expected_msg):
     ('samples', 'position_columns'),
     [
         pytest.param(
-            {'x': [0.0], 'y': [0.0]},
+            {'x': [0.0] * 7, 'y': [0.0] * 7},
             ['x', 'y'],
             id='two_components',
         ),
         pytest.param(
-            {'t': [0], 'x': [0.0], 'y': [0.0]},
+            {'t': list(range(7)), 'x': [0.0] * 7, 'y': [0.0] * 7},
             ['x', 'y'],
             id='two_components_and_time',
         ),
         pytest.param(
-            {'xl': [0.0], 'yl': [0.0], 'xr': [0.0], 'yr': [0.0]},
+            {'xl': [0.0] * 7, 'yl': [0.0] * 7, 'xr': [0.0] * 7, 'yr': [0.0] * 7},
             ['xl', 'yl', 'xr', 'yr'],
             id='four_components',
         ),
         pytest.param(
-            {'xl': [0.0], 'yl': [0.0], 'xr': [0.0], 'yr': [0.0], 'xa': [0.0], 'ya': [0.0]},
+            {
+                'xl': [0.0] * 7, 'yl': [0.0] * 7, 'xr': [0.0] * 7,
+                'yr': [0.0] * 7, 'xa': [0.0] * 7, 'ya': [0.0] * 7,
+            },
             ['xl', 'yl', 'xr', 'yr', 'xa', 'ya'],
             id='six_components',
         ),

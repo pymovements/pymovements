@@ -18,6 +18,8 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 """Test pymovements.transforms.pos2acc."""
+import math
+
 import polars as pl
 import pytest
 from polars.testing import assert_frame_equal
@@ -85,46 +87,21 @@ def test_pos2acc_init_raises_error(kwargs, exception, msg_substrings):
 
 
 @pytest.mark.parametrize(
-    ('kwargs', 'series', 'exception', 'msg_substrings'),
+    ('kwargs', 'series', 'expected_df'),
     [
         pytest.param(
             {
-                'window_length': 3, 'degree': 1, 'padding': None, 'sampling_rate': 1,
-                'n_components': 2,
+                'window_length': 3, 'degree': 1, 'sampling_rate': 1, 'n_components': 2,
             },
             pl.Series('position', [[1, 1]], pl.List(pl.Float64)),
-            ValueError,
-            ('If mode is \'interp\', window_length must be less than or equal to the size of x',),
-            id='no_padding_input_shorter_than_window_length_raises_valueerror',
+            pl.Series('acceleration', [[math.nan] * 2], pl.List(pl.Float64)),
+            id='input_shorter_than_window_returns_missing_values',
         ),
-    ],
-)
-def test_pos2acc_raises_error(kwargs, series, exception, msg_substrings):
-    df = series.to_frame()
-    expression = pos2acc(**kwargs)
-
-    with pytest.raises(exception) as excinfo:
-        df.select(expression)
-
-    msg, = excinfo.value.args
-    for msg_substring in msg_substrings:
-        assert msg_substring.lower() in msg.lower()
-
-
-@pytest.mark.parametrize(
-    ('kwargs', 'series', 'expected_df'),
-    [
         pytest.param(
             {'window_length': 3, 'degree': 1, 'sampling_rate': 1, 'n_components': 2},
             pl.Series('position', [], pl.List(pl.Float64)),
             pl.Series('acceleration', [], pl.List(pl.Float64)),
             id='empty_series_returns_empty_series',
-        ),
-        pytest.param(
-            {'window_length': 3, 'degree': 1, 'sampling_rate': 1, 'n_components': 2},
-            pl.Series('position', [[1, 1]], pl.List(pl.Float64)),
-            pl.Series('acceleration', [[0, 0]], pl.List(pl.Float64)),
-            id='single_element_results_zero',
         ),
         pytest.param(
             {
