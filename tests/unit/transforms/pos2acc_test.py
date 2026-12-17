@@ -18,6 +18,8 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 """Test pymovements.transforms.pos2acc."""
+import math
+
 import polars as pl
 import pytest
 from polars.testing import assert_frame_equal
@@ -92,7 +94,7 @@ def test_pos2acc_init_raises_error(kwargs, exception, msg_substrings):
                 'window_length': 3, 'degree': 1, 'sampling_rate': 1, 'n_components': 2,
             },
             pl.Series('position', [[1, 1]], pl.List(pl.Float64)),
-            pl.Series('acceleration', [[float('nan')] * 2], pl.List(pl.Float64)),
+            pl.Series('acceleration', [[math.nan] * 2], pl.List(pl.Float64)),
             id='input_shorter_than_window_returns_missing_values',
         ),
         pytest.param(

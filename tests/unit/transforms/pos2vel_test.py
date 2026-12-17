@@ -18,6 +18,8 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 """Test pymovements.transforms.pos2vel."""
+import math
+
 import polars as pl
 import pytest
 from polars.testing import assert_frame_equal
@@ -136,7 +138,7 @@ def test_pos2vel_init_raises_error(kwargs, exception, msg_substrings):
                 'method': 'savitzky_golay',
             },
             pl.Series('position', [[1, 1]], pl.List(pl.Float64)),
-            pl.Series('velocity', [[float('nan')] * 2], pl.List(pl.Float64)),
+            pl.Series('velocity', [[math.nan] * 2], pl.List(pl.Float64)),
             id='input_shorter_than_window_returns_missing_values',
         ),
         pytest.param(
