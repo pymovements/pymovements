@@ -43,3 +43,4 @@ Synthetic
     generate_samples
     bridge_gaps
     step_function
+    trapezoid

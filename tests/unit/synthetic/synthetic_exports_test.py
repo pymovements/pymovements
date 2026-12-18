@@ -44,6 +44,7 @@ from pymovements import synthetic
         pytest.param('generate_samples', id='generate_samples'),
         pytest.param('bridge_gaps', id='bridge_gaps'),
         pytest.param('step_function', id='step_function'),
+        pytest.param('trapezoid', id='trapezoid'),
     ],
 )
 def test_synthetic_exports_public_name(name):
