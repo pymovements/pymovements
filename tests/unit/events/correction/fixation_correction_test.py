@@ -21,10 +21,9 @@
 # pylint: disable=redefined-outer-name
 from __future__ import annotations
 
-import importlib
-
 import polars as pl
 import pytest
+import scipy.optimize
 
 import pymovements as pm
 from pymovements.events.correction.fixation_correction import correct_fixation_locations
@@ -332,22 +331,21 @@ def test_correct_fixation_locations_ensemble_runs_udf_once_per_trial(
 ):
     """The ensemble must materialize each UDF once instead of once per text line."""
     events_df, aois_df = sample_events_and_aois
-    stretch_module = importlib.import_module('pymovements.events.correction.stretch')
-    core_runs = []
-    original_core = getattr(stretch_module, '_stretch_core')
+    minimize_calls = 0
+    original_minimize = scipy.optimize.minimize
 
-    def counting_core(locations, **kwargs):
-        core_runs.append(1)
-        return original_core(locations, **kwargs)
+    def counting_minimize(*args, **kwargs):
+        nonlocal minimize_calls
+        minimize_calls += 1
+        return original_minimize(*args, **kwargs)
 
-    monkeypatch.setattr(stretch_module, '_stretch_core', counting_core)
+    monkeypatch.setattr(scipy.optimize, 'minimize', counting_minimize)
 
     locs = correct_fixation_locations(events_df, aois_df, algorithm=['stretch', 'attach'])
 
     # The fixture has three text lines, so inlining the stretch expression into
-    # nearest_line_index would run the core at least once per line. Polars may evaluate a
-    # materialized UDF twice, so allow up to two runs for the single full-trial batch.
-    assert len(core_runs) <= 2
+    # nearest_line_index would invoke minimize once per line instead of once per trial.
+    assert minimize_calls == 1
     assert corrected_ys(locs) == [100.0, 100.0, 200.0, 200.0, 300.0, 300.0]
 
 
