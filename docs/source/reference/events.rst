@@ -3,7 +3,7 @@
 Events
 ======
 
-All events have a starting time (onset) and an ending time (offset, inclusive).
+All events have a starting time (onset) and a duration.
 
 
 .. currentmodule:: pymovements

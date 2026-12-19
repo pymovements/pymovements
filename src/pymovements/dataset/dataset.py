@@ -190,7 +190,8 @@ class Dataset:
             Convention of the ``offset`` column of the saved files, forwarded to
             :py:class:`~pymovements.Events` per file: ``True`` if the offset is the last sample
             of the event, ``False`` if it is the first sample after it. ``None`` leaves the
-            convention to the ``offset`` entry of the metadata. (default: None)
+            convention to the ``offset`` entry of the metadata. A saved ``offset`` column without
+            an entry raises. (default: None)
         durations_from_offsets: bool
             If ``True``, replace the saved durations by the ones derived from the offsets under
             the declared convention, forwarded to :py:class:`~pymovements.Events` per file.
@@ -588,7 +589,8 @@ class Dataset:
             Convention of the ``offset`` column of the saved files, forwarded to
             :py:class:`~pymovements.Events` per file: ``True`` if the offset is the last sample
             of the event, ``False`` if it is the first sample after it. ``None`` leaves the
-            convention to the ``offset`` entry of the metadata. (default: None)
+            convention to the ``offset`` entry of the metadata. A saved ``offset`` column without
+            an entry raises. (default: None)
         durations_from_offsets: bool
             If ``True``, replace the saved durations by the ones derived from the offsets under
             the declared convention, forwarded to :py:class:`~pymovements.Events` per file.
@@ -764,9 +766,9 @@ class Dataset:
         Parameters
         ----------
         lower_bound : int | float | None
-            Lower bound of the clipped column.
+            Lower bound of the clipped column, in the same unit as ``input_column``.
         upper_bound : int | float | None
-            Upper bound of the clipped column.
+            Upper bound of the clipped column, in the same unit as ``input_column``.
         input_column : str
             Name of the input column.
         output_column : str
@@ -803,7 +805,7 @@ class Dataset:
             self,
             resampling_rate: float,
             columns: str | list[str] = 'all',
-            fill_null_strategy: str = 'interpolate_linear',
+            fill_null_strategy: str | None = 'interpolate_linear',
             verbose: bool = True,
     ) -> Dataset:
         """Resample a DataFrame to a new sampling rate by timestamps in the time column.
@@ -814,14 +816,16 @@ class Dataset:
         Parameters
         ----------
         resampling_rate: float
-            The new sampling rate.
+            The new sampling rate in Hz.
         columns: str | list[str]
             The columns to apply the fill null strategy. Specify a single column name or a list of
             column names. If 'all' is specified, the fill null strategy is applied to all columns.
             (default: 'all')
-        fill_null_strategy: str
+        fill_null_strategy: str | None
             The strategy to fill null values of the resampled DataFrame. Supported strategies
-            are: 'forward', 'backward', 'interpolate_linear', 'interpolate_nearest'.
+            are: 'forward', 'backward', 'interpolate_linear', 'interpolate_nearest'. If None, no
+            values are filled: rows added by resampling and pre-existing missing samples stay
+            null.
             (default: 'interpolate_linear')
         verbose: bool
             If True, show a progress of computation. (default: True)
@@ -874,7 +878,7 @@ class Dataset:
 
         This method requires a properly initialized ``experiment`` attribute.
 
-        After success, the gaze dataframe is extended by the resulting dva columns.
+        After success, the gaze dataframe is extended by the resulting pixel position columns.
 
         Parameters
         ----------
@@ -926,7 +930,7 @@ class Dataset:
         degree: int
             The degree of the polynomial to use. (default: 2)
         window_length: int
-            The window size to use. (default: 7)
+            The window size to use in number of samples. (default: 7)
         padding: str | float | int | None
             The padding method to use. See ``savitzky_golay`` for details. (default: 'nearest')
         verbose: bool
@@ -1117,12 +1121,19 @@ class Dataset:
             name: str | None = None,
             verbose: bool = True,
     ) -> Dataset:
-        """Calculate an event property and add it as a column to the event dataframe.
+        """Calculate event properties and add them as columns to the event dataframes.
+
+        Calls :py:meth:`~pymovements.Gaze.compute_event_properties` on every gaze object: each
+        property is an event measure (:ref:`event-measures`) or a sample measure
+        (:ref:`sample-measures`), a measure that accepts ``sampling_rate`` receives the rate of
+        the events when none is given, and a column that already exists is overwritten with a
+        warning.
 
         Parameters
         ----------
         event_properties: str | tuple[str, dict[str, Any]] | list[str | tuple[str, dict[str, Any]]]
-            The event properties to compute.
+            The event properties to compute, each a measure name or a tuple of a name and its
+            keyword arguments.
         name: str | None
             Process only events that match the name. (default: None)
         verbose : bool
@@ -1135,8 +1146,6 @@ class Dataset:
             :ref:`event-measures` for an overview of supported measures.
         RuntimeError
             If specified event name ``name`` is missing from ``events``.
-        ValueError
-            If the computed property already exists in the event dataframe.
 
         Returns
         -------
@@ -1418,7 +1427,7 @@ class Dataset:
         ...     pl.DataFrame({
         ...         'name': ['fixation', 'fixation', 'fixation'],
         ...         'onset': [0, 200, 400],
-        ...         'offset': [100, 300, 500],
+        ...         'duration': [100, 100, 100],
         ...         'location': [[100.0, 105.0], [110.0, 195.0], [120.0, 302.0]],
         ...     }),
         ... )

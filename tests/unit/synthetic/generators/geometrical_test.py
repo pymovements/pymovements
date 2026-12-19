@@ -67,6 +67,7 @@ def _fixations(
             schema_overrides={'location': pl.List(pl.Float64)},
         ),
         trial_columns=list(trials) or None,
+        offsets_inclusive=False,
     )
 
 
@@ -458,7 +459,7 @@ def test_keeps_sub_millisecond_times():
 
 def test_orders_unsorted_events():
     events = _fixations()
-    shuffled = Events(events.frame.reverse())
+    shuffled = Events(events.frame.reverse(), metadata=events.metadata)
 
     assert_frame_equal(_generate(shuffled).samples, _generate(events).samples)
 
@@ -649,6 +650,20 @@ def test_records_its_hyperparameters():
     assert provenance['run'] == {'n_events': 3}
 
 
+@pytest.mark.parametrize(
+    'location_column_group',
+    [
+        pytest.param('position', id='position'),
+        pytest.param('pixel', id='pixel'),
+    ],
+)
+def test_records_its_output(location_column_group):
+    """Pixels are positions too, so the record names the representation, not the column."""
+    gaze = _generate(location_column_group=location_column_group)
+
+    assert gaze.metadata['synthetic']['output'] == 'position'
+
+
 def test_output_can_be_saved_and_written_to_json(tmp_path):
     """The provenance holds the deviation as plain values, so it comes back equal."""
     gaze = _generate(fixation_deviation=Range(0.1, 0.2, 'normal', std=0.05))
@@ -741,7 +756,10 @@ def test_geometrical_raises_error(hyperparameters, exception, msg_substrings):
     ('events', 'sampling_rate', 'msg_substrings'),
     [
         pytest.param(
-            Events(name=['fixation'], onsets=[0], offsets=[250], time_unit='ms'),
+            Events(
+                name=['fixation'], onsets=[0], offsets=[250], time_unit='ms',
+                offsets_inclusive=False,
+            ),
             1000.0,
             ('geometrical', "'location'", 'columns'),
             id='missing_location_column',
@@ -769,6 +787,7 @@ def test_geometrical_raises_error(hyperparameters, exception, msg_substrings):
                 pl.DataFrame({
                     'name': ['fixation'], 'onset': [0], 'offset': [250], 'location': [['a', 'b']],
                 }),
+                offsets_inclusive=False,
             ),
             1000.0,
             ('geometrical', 'location', 'finite number', "['a', 'b']"),
@@ -782,6 +801,7 @@ def test_geometrical_raises_error(hyperparameters, exception, msg_substrings):
                     'offset': [250],
                     'location': [[True, False]],
                 }),
+                offsets_inclusive=False,
             ),
             1000.0,
             ('geometrical', 'location', 'finite number', '[True, False]'),
@@ -895,7 +915,7 @@ def test_geometrical_raises_error(hyperparameters, exception, msg_substrings):
             id='null_event_name_beside_an_unknown_type',
         ),
         pytest.param(
-            Events(name=[], onsets=[], offsets=[], time_unit='ms'),
+            Events(name=[], onsets=[], offsets=[], time_unit='ms', offsets_inclusive=False),
             1000.0,
             ('geometrical', 'empty'),
             id='empty_events',
