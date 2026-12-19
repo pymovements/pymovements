@@ -100,8 +100,6 @@ def _transform(y_values: np.ndarray, params: Sequence[float]) -> np.ndarray:
 
 def _nearest_lines(transformed: np.ndarray, line_values: np.ndarray) -> np.ndarray:
     """Return the nearest line value for each y-value, ties favoring the first line."""
-    if transformed.size == 0:
-        return np.empty(0, dtype=line_values.dtype)
     nearest_indices = np.abs(transformed[:, None] - line_values[None, :]).argmin(axis=1)
     return line_values[nearest_indices]
 
