@@ -20,6 +20,8 @@
 """Test functionality of the blink detection algorithm."""
 from __future__ import annotations
 
+from datetime import timedelta
+
 import numpy as np
 import polars as pl
 import pytest
@@ -208,7 +210,7 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'pupil': pl.repeat(500.0, 200, eager=True),
                 'timesteps': pl.arange(200, eager=True),
             },
-            Events(onsets=[], offsets=[]),
+            Events(),
             id='constant_pupil_no_blinks',
         ),
         pytest.param(
@@ -217,7 +219,7 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'pupil': np.full(200, 500.0),
                 'timesteps': np.arange(200, dtype=int),
             },
-            Events(onsets=[], offsets=[]),
+            Events(),
             id='constant_pupil_no_blinks_numpy',
         ),
         pytest.param(
@@ -234,8 +236,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'timesteps': pl.arange(200, eager=True),
             },
             Events(
-                name='blink', onsets=[10], offsets=[90],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[10], durations=[81],
+                sampling_rate=1000,
             ),
             id='zero_pupil_detected_as_blink',
         ),
@@ -253,8 +255,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'timesteps': np.arange(200, dtype=int),
             },
             Events(
-                name='blink', onsets=[10], offsets=[90],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[10], durations=[81],
+                sampling_rate=1000,
             ),
             id='zero_pupil_detected_as_blink_numpy',
         ),
@@ -272,8 +274,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'timesteps': pl.arange(200, eager=True),
             },
             Events(
-                name='blink', onsets=[10], offsets=[89],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[10], durations=[80],
+                sampling_rate=1000,
             ),
             id='nan_pupil_detected_as_blink',
         ),
@@ -291,8 +293,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'timesteps': np.arange(200, dtype=int),
             },
             Events(
-                name='blink', onsets=[10], offsets=[89],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[10], durations=[80],
+                sampling_rate=1000,
             ),
             id='nan_pupil_detected_as_blink_numpy',
         ),
@@ -308,8 +310,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'timesteps': pl.arange(1000, 1200, eager=True),
             },
             Events(
-                name='blink', onsets=[1010], offsets=[1089],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[1010], durations=[80],
+                sampling_rate=1000,
             ),
             id='with_explicit_timesteps',
         ),
@@ -326,8 +328,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'timesteps': pl.Series(np.arange(1000, 1200)).cast(pl.Duration('ms')),
             },
             Events(
-                name='blink', onsets=[1010], offsets=[1089],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[1010], durations=[80],
+                sampling_rate=1000,
             ),
             id='with_explicit_timesteps_with_duration_timesteps',
         ),
@@ -343,8 +345,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'timesteps': np.arange(1000, 1200, dtype=int),
             },
             Events(
-                name='blink', onsets=[1010], offsets=[1089],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[1010], durations=[80],
+                sampling_rate=1000,
             ),
             id='with_explicit_timesteps_numpy',
         ),
@@ -363,8 +365,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'minimum_gap': 0,
             },
             Events(
-                name='blink', onsets=[10, 190], offsets=[89, 269],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[10, 190], durations=[80, 80],
+                sampling_rate=1000,
             ),
             id='two_separate_blinks',
         ),
@@ -383,8 +385,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'minimum_gap': 0,
             },
             Events(
-                name='blink', onsets=[10, 190], offsets=[89, 269],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[10, 190], durations=[80, 80],
+                sampling_rate=1000,
             ),
             id='two_separate_blinks_numpy',
         ),
@@ -406,8 +408,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'minimum_candidates_around_gap': 2,
             },
             Events(
-                name='blink', onsets=[10], offsets=[172],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[10], durations=[163],
+                sampling_rate=1000,
             ),
             id='island_absorption_merges_nearby_events',
         ),
@@ -429,8 +431,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'minimum_candidates_around_gap': 2,
             },
             Events(
-                name='blink', onsets=[10], offsets=[172],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[10], durations=[163],
+                sampling_rate=1000,
             ),
             id='island_absorption_merges_nearby_events_numpy',
         ),
@@ -452,8 +454,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'minimum_candidates_around_gap': (15, 2),
             },
             Events(
-                name='blink', onsets=[10], offsets=[172],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[10], durations=[163],
+                sampling_rate=1000,
             ),
             id='island_absorption_left_canidate_too_short',
         ),
@@ -475,8 +477,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'minimum_candidates_around_gap': (15, 2),
             },
             Events(
-                name='blink', onsets=[10], offsets=[172],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[10], durations=[163],
+                sampling_rate=1000,
             ),
             id='island_absorption_left_canidate_too_short_numpy',
         ),
@@ -495,8 +497,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'minimum_gap': 0,
             },
             Events(
-                name='blink', onsets=[10, 93], offsets=[89, 172],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[10, 93], durations=[80, 80],
+                sampling_rate=1000,
             ),
             id='max_value_run_0_disables_absorption',
         ),
@@ -515,8 +517,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'minimum_gap': 0,
             },
             Events(
-                name='blink', onsets=[10, 93], offsets=[89, 172],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[10, 93], durations=[80, 80],
+                sampling_rate=1000,
             ),
             id='max_value_run_0_disables_absorption_numpy',
         ),
@@ -532,7 +534,7 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'timesteps': pl.arange(200, eager=True),
                 'minimum_gap': 0,
             },
-            Events(onsets=[], offsets=[]),
+            Events(),
             id='minimum_duration_filters_short_events',
         ),
         pytest.param(
@@ -547,7 +549,7 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'timesteps': np.arange(200, dtype=int),
                 'minimum_gap': 0,
             },
-            Events(onsets=[], offsets=[]),
+            Events(),
             id='minimum_duration_filters_short_events_numpy',
         ),
         pytest.param(
@@ -562,7 +564,7 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'timesteps': pl.arange(700, eager=True),
                 'minimum_gap': 0,
             },
-            Events(onsets=[], offsets=[]),
+            Events(),
             id='maximum_duration_filters_long_events',
         ),
         pytest.param(
@@ -577,7 +579,7 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'timesteps': np.arange(700, dtype=int),
                 'minimum_gap': 0,
             },
-            Events(onsets=[], offsets=[]),
+            Events(),
             id='maximum_duration_filters_long_events_numpy',
         ),
         pytest.param(
@@ -595,8 +597,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'minimum_duration': 1,
             },
             Events(
-                name='blink', onsets=[10], offsets=[610],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[10], durations=[601],
+                sampling_rate=1000,
             ),
             id='maximum_duration_none_disables_upper_bound',
         ),
@@ -615,8 +617,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'minimum_duration': 1,
             },
             Events(
-                name='blink', onsets=[10], offsets=[610],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[10], durations=[601],
+                sampling_rate=1000,
             ),
             id='maximum_duration_none_disables_upper_bound_numpy',
         ),
@@ -625,7 +627,7 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'sampling_rate': 1000,
                 'pupil': pl.Series([], dtype=float),
             },
-            Events(onsets=[], offsets=[]),
+            Events(),
             id='empty_input_no_events',
         ),
         pytest.param(
@@ -633,7 +635,7 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'sampling_rate': 1000,
                 'pupil': np.array([], dtype=float),
             },
-            Events(onsets=[], offsets=[]),
+            Events(),
             id='empty_input_no_events_numpy',
         ),
         pytest.param(
@@ -646,8 +648,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'maximum_duration': None,
             },
             Events(
-                name='blink', onsets=[0], offsets=[99],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[0], durations=[100],
+                sampling_rate=1000,
             ),
             id='all_nan_single_blink_event',
         ),
@@ -661,8 +663,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'maximum_duration': None,
             },
             Events(
-                name='blink', onsets=[0], offsets=[99],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[0], durations=[100],
+                sampling_rate=1000,
             ),
             id='all_nan_single_blink_event_numpy',
         ),
@@ -678,8 +680,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'name': 'my_blink',
             },
             Events(
-                name='my_blink', onsets=[10], offsets=[89],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='my_blink', onsets=[10], durations=[80],
+                sampling_rate=1000,
             ),
             id='custom_name_parameter',
         ),
@@ -695,8 +697,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'name': 'my_blink',
             },
             Events(
-                name='my_blink', onsets=[10], offsets=[89],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='my_blink', onsets=[10], durations=[80],
+                sampling_rate=1000,
             ),
             id='custom_name_parameter_numpy',
         ),
@@ -712,8 +714,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'maximum_duration': None,
             },
             Events(
-                name='blink', onsets=[0], offsets=[99],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[0], durations=[100],
+                sampling_rate=1000,
             ),
             id='explicit_delta_all_nan_no_valid_diffs',
         ),
@@ -729,8 +731,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'maximum_duration': None,
             },
             Events(
-                name='blink', onsets=[0], offsets=[99],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[0], durations=[100],
+                sampling_rate=1000,
             ),
             id='explicit_delta_all_nan_no_valid_diffs_numpy',
         ),
@@ -744,7 +746,7 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'minimum_duration': 2,
                 'maximum_duration': None,
             },
-            Events(onsets=[], offsets=[]),
+            Events(),
             id='single_nan_sample_filtered_by_duration',
         ),
         pytest.param(
@@ -757,7 +759,7 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'minimum_duration': 2,
                 'maximum_duration': None,
             },
-            Events(onsets=[], offsets=[]),
+            Events(),
             id='single_nan_sample_filtered_by_duration_numpy',
         ),
         pytest.param(
@@ -779,8 +781,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'minimum_gap': 0,
             },
             Events(
-                name='blink', onsets=[10, 90], offsets=[10, 90],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[10, 90], durations=[1, 1],
+                sampling_rate=1000,
             ),
             id='explicit_delta_with_valid_diffs',
         ),
@@ -803,8 +805,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'minimum_gap': 0,
             },
             Events(
-                name='blink', onsets=[10, 90], offsets=[10, 90],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[10, 90], durations=[1, 1],
+                sampling_rate=1000,
             ),
             id='explicit_delta_with_valid_diffs_numpy',
         ),
@@ -827,8 +829,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'minimum_gap': 0,
             },
             Events(
-                name='blink', onsets=[10, 90], offsets=[10, 90],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[10, 90], durations=[1, 1],
+                sampling_rate=1000,
             ),
             id='explicit_delta_with_valid_diffs_minimum_duration_one_interval',
         ),
@@ -851,8 +853,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'minimum_gap': 0,
             },
             Events(
-                name='blink', onsets=[10, 90], offsets=[10, 90],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[10, 90], durations=[1, 1],
+                sampling_rate=1000,
             ),
             id='explicit_delta_with_valid_diffs_minimum_duration_one_interval_numpy',
         ),
@@ -874,8 +876,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'maximum_duration': None,
             },
             Events(
-                name='blink', onsets=[2], offsets=[81],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[2], durations=[80],
+                sampling_rate=1000,
             ),
             id='absorption_rejected_at_boundary',
         ),
@@ -897,8 +899,8 @@ def test_blink_raise_error(kwargs, expected_error, expected_message):
                 'maximum_duration': None,
             },
             Events(
-                name='blink', onsets=[2], offsets=[81],
-                offsets_inclusive=True, sampling_rate=1000,
+                name='blink', onsets=[2], durations=[80],
+                sampling_rate=1000,
             ),
             id='absorption_rejected_at_boundary_numpy',
         ),
@@ -914,3 +916,25 @@ def test_blink_detects_events(kwargs, expected):
 def test_blink_registered_in_library():
     """Test that blink is registered in EventDetectionLibrary."""
     assert 'blink' in EventDetectionLibrary.methods
+
+
+@pytest.mark.parametrize(
+    'duration',
+    [
+        pytest.param(timedelta(milliseconds=80), id='timedelta'),
+        pytest.param(np.timedelta64(80, 'ms'), id='timedelta64'),
+        pytest.param(pl.duration(milliseconds=80), id='polars_duration'),
+    ],
+)
+def test_blink_accepts_duration_thresholds(duration):
+    # An 80 ms pupil loss at 1000 Hz sits exactly on both thresholds, so a wrong unit would
+    # drop it.
+    pupil = np.concatenate([np.full(10, 500.0), np.full(80, np.nan), np.full(10, 500.0)])
+
+    events = blink(
+        pupil, minimum_duration=duration, maximum_duration=duration, sampling_rate=1000,
+    )
+    expected = blink(pupil, minimum_duration=80, maximum_duration=80, sampling_rate=1000)
+
+    assert expected.frame.height == 1
+    assert_frame_equal(events.frame, expected.frame)

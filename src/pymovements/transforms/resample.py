@@ -35,7 +35,7 @@ def resample(
         samples: pl.DataFrame,
         resampling_rate: float,
         columns: str | list[str] = 'all',
-        fill_null_strategy: str = 'interpolate_linear',
+        fill_null_strategy: str | None = 'interpolate_linear',
         n_components: int | None = None,
 ) -> pl.DataFrame:
     """Resample a DataFrame to a new sampling rate by timestamps in time column.
@@ -54,15 +54,16 @@ def resample(
     samples: pl.DataFrame
         The samples DataFrame to resample.
     resampling_rate: float
-        The new sampling rate.
+        The new sampling rate in Hz.
     columns: str | list[str]
         The columns to apply the fill null strategy. Specify a single column name or a list of
         column names. If 'all' is specified, the fill null strategy is applied to all columns.
         (default: 'all')
-    fill_null_strategy: str
+    fill_null_strategy: str | None
         The strategy to fill null values of the resampled DataFrame. Supported strategies
         are: 'forward', 'backward', 'interpolate_linear', 'interpolate_nearest'. Columns
-        must be numeric when using interpolation.
+        must be numeric when using interpolation. If None, no values are filled: rows added
+        by resampling and pre-existing missing samples stay null.
         (default: 'interpolate_linear')
     n_components: int | None
         Number of components of nested columns in columns. (default: None)
@@ -85,6 +86,7 @@ def resample(
     * ``backward``: Fill null values with the next non-null value.
     * ``interpolate_linear``: Fill null values by linear interpolation.
     * ``interpolate_nearest``: Fill null values by the nearest interpolation.
+    * ``None``: Do not fill. Rows added by resampling and pre-existing missing samples stay null.
 
     """
     if columns == 'all':
@@ -205,8 +207,9 @@ def resample(
                 'forward, backward, interpolate_linear, interpolate_nearest',
             )
 
-        # Replace the pre-existing NaN values with Null. Use numeric_columns so nested numeric
-        # columns (e.g. pixel/position lists) are included while String and Duration are excluded.
+    # Replace the pre-existing NaN values with Null. Use numeric_columns so nested numeric
+    # columns (e.g. pixel/position lists) are included while String and Duration are excluded.
+    if numeric_columns:
         samples = _apply_on_columns(
             samples,
             columns=numeric_columns,

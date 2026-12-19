@@ -20,10 +20,13 @@
 """Provides the implementation of the I-VT algorithm."""
 from __future__ import annotations
 
+import datetime
+
 import numpy
 import polars
 
 from pymovements._utils import checks
+from pymovements._utils.time import duration_threshold_to_ms
 from pymovements._utils.time import normalize_timesteps
 from pymovements._utils.time import sampling_interval_ms
 from pymovements.events._utils.filters import filter_candidates_remove_nans
@@ -37,7 +40,7 @@ from pymovements.transforms.numpy import norm
 def ivt(
         velocities: list[list[float]] | list[tuple[float, float]] | numpy.ndarray | polars.Series,
         timesteps: list[int] | list[float] | numpy.ndarray | polars.Series | None = None,
-        minimum_duration: int = 100,
+        minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr = 100,
         velocity_threshold: float = 20.0,
         include_nan: bool = False,
         name: str = 'fixation',
@@ -57,19 +60,23 @@ def ivt(
     ----------
     velocities: list[list[float]] | list[tuple[float, float]] | numpy.ndarray | polars.Series
         shape (N, 2)
-        Corresponding continuous 2D velocity time series.
+        Corresponding continuous 2D velocity time series in velocity units (e.g., deg/s or px/s).
     timesteps: list[int] | list[float] | numpy.ndarray | polars.Series | None
         shape (N, )
         Corresponding continuous 1D timestep time series. Fractional (float) timesteps are
         accepted. If None, the timesteps are built from ``sampling_rate`` as a grid in milliseconds
         starting at ``0``. (default: None)
-    minimum_duration: int
-        Minimum fixation duration. The duration is specified in the units used in ``timesteps``;
-        for a ``polars.Duration`` timesteps series the unit is milliseconds. If ``timesteps`` is
-        None, the unit is milliseconds. (default: 100)
+    minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr
+        Minimum fixation duration. A plain number is in the units used in ``timesteps``, which
+        are milliseconds for a ``polars.Duration`` timesteps series and for ``timesteps=None``.
+        A :py:class:`datetime.timedelta`, a :py:class:`numpy.timedelta64` or a polars duration
+        expression such as ``pl.duration(milliseconds=100)`` is converted to milliseconds, which
+        presumes millisecond ``timesteps``.
+        (default: 100)
     velocity_threshold: float
-        Threshold for a point to be classified as a fixation. If the
-        velocity is below the threshold, the point is classified as a fixation. (default: 20.0)
+        Threshold for a point to be classified as a fixation, in the same unit as ``velocities``
+        (typically deg/s). If the velocity is below the threshold, the point is classified as a
+        fixation. (default: 20.0)
     include_nan: bool
         Indicator, whether we want to split events on missing/corrupt value (numpy.nan)
         (default: False)
@@ -90,6 +97,7 @@ def ivt(
     TypeError
         If velocities is a polars Series and dtype not List
         If timesteps is neither a Duration series nor of a numeric dtype
+        If minimum_duration is neither a number, a timedelta nor a polars duration expression
     ValueError
         If sampling_rate is not positive
         If velocities is None
@@ -97,6 +105,7 @@ def ivt(
         If timesteps are not in ascending order
         If velocity threshold is None.
         If velocity threshold is not greater than 0.
+        If minimum_duration is a not-a-time or null duration.
 
     Examples
     --------
@@ -116,26 +125,26 @@ def ivt(
     Apply event detection algorithm on numpy array:
 
     >>> ivt(velocities, sampling_rate=1000)
-    shape: (1, 4)
-    ┌──────────────┬──────────────┬──────────┬──────────────┐
-    │ onset        ┆ duration     ┆ name     ┆ offset       │
-    │ ---          ┆ ---          ┆ ---      ┆ ---          │
-    │ duration[μs] ┆ duration[μs] ┆ str      ┆ duration[μs] │
-    ╞══════════════╪══════════════╪══════════╪══════════════╡
-    │ 9ms          ┆ 102ms        ┆ fixation ┆ 110ms        │
-    └──────────────┴──────────────┴──────────┴──────────────┘
+    shape: (1, 3)
+    ┌──────────────┬──────────────┬──────────┐
+    │ onset        ┆ duration     ┆ name     │
+    │ ---          ┆ ---          ┆ ---      │
+    │ duration[μs] ┆ duration[μs] ┆ str      │
+    ╞══════════════╪══════════════╪══════════╡
+    │ 9ms          ┆ 102ms        ┆ fixation │
+    └──────────────┴──────────────┴──────────┘
 
     Run fixation detection with custom parameters:
 
     >>> ivt(velocities, minimum_duration = 50, velocity_threshold=30, sampling_rate=1000)
-    shape: (1, 4)
-    ┌──────────────┬──────────────┬──────────┬──────────────┐
-    │ onset        ┆ duration     ┆ name     ┆ offset       │
-    │ ---          ┆ ---          ┆ ---      ┆ ---          │
-    │ duration[μs] ┆ duration[μs] ┆ str      ┆ duration[μs] │
-    ╞══════════════╪══════════════╪══════════╪══════════════╡
-    │ 9ms          ┆ 191ms        ┆ fixation ┆ 199ms        │
-    └──────────────┴──────────────┴──────────┴──────────────┘
+    shape: (1, 3)
+    ┌──────────────┬──────────────┬──────────┐
+    │ onset        ┆ duration     ┆ name     │
+    │ ---          ┆ ---          ┆ ---      │
+    │ duration[μs] ┆ duration[μs] ┆ str      │
+    ╞══════════════╪══════════════╪══════════╡
+    │ 9ms          ┆ 191ms        ┆ fixation │
+    └──────────────┴──────────────┴──────────┘
 
     Polars series are also supported as input. Let's create a nested position series from our numpy
     array:
@@ -162,14 +171,14 @@ def ivt(
     Apply event detection algorithm on polars series:
 
     >>> ivt(velocity_series, sampling_rate=1000)
-    shape: (1, 4)
-    ┌──────────────┬──────────────┬──────────┬──────────────┐
-    │ onset        ┆ duration     ┆ name     ┆ offset       │
-    │ ---          ┆ ---          ┆ ---      ┆ ---          │
-    │ duration[μs] ┆ duration[μs] ┆ str      ┆ duration[μs] │
-    ╞══════════════╪══════════════╪══════════╪══════════════╡
-    │ 9ms          ┆ 102ms        ┆ fixation ┆ 110ms        │
-    └──────────────┴──────────────┴──────────┴──────────────┘
+    shape: (1, 3)
+    ┌──────────────┬──────────────┬──────────┐
+    │ onset        ┆ duration     ┆ name     │
+    │ ---          ┆ ---          ┆ ---      │
+    │ duration[μs] ┆ duration[μs] ┆ str      │
+    ╞══════════════╪══════════════╪══════════╡
+    │ 9ms          ┆ 102ms        ┆ fixation │
+    └──────────────┴──────────────┴──────────┘
 
     We can also apply the detection on a :py:class:`~pymovements.Gaze` object.
 
@@ -206,28 +215,46 @@ def ivt(
 
     >>> gaze.detect('ivt')
     >>> gaze.events
-    shape: (1, 4)
-    ┌──────────────┬──────────────┬──────────┬──────────────┐
-    │ onset        ┆ duration     ┆ name     ┆ offset       │
-    │ ---          ┆ ---          ┆ ---      ┆ ---          │
-    │ duration[μs] ┆ duration[μs] ┆ str      ┆ duration[μs] │
-    ╞══════════════╪══════════════╪══════════╪══════════════╡
-    │ 9ms          ┆ 102ms        ┆ fixation ┆ 110ms        │
-    └──────────────┴──────────────┴──────────┴──────────────┘
+    shape: (1, 3)
+    ┌──────────────┬──────────────┬──────────┐
+    │ onset        ┆ duration     ┆ name     │
+    │ ---          ┆ ---          ┆ ---      │
+    │ duration[μs] ┆ duration[μs] ┆ str      │
+    ╞══════════════╪══════════════╪══════════╡
+    │ 9ms          ┆ 102ms        ┆ fixation │
+    └──────────────┴──────────────┴──────────┘
 
     Passing parameters to :py:meth:`~pymovements.Gaze.detect`:
 
     >>> gaze.detect('ivt', minimum_duration = 50, velocity_threshold=30, name='fixation_ivt')
     >>> gaze.events.filter_by_name('fixation_ivt')
-    shape: (1, 4)
-    ┌──────────────┬──────────────┬──────────────┬──────────────┐
-    │ onset        ┆ duration     ┆ name         ┆ offset       │
-    │ ---          ┆ ---          ┆ ---          ┆ ---          │
-    │ duration[μs] ┆ duration[μs] ┆ str          ┆ duration[μs] │
-    ╞══════════════╪══════════════╪══════════════╪══════════════╡
-    │ 9ms          ┆ 191ms        ┆ fixation_ivt ┆ 199ms        │
-    └──────────────┴──────────────┴──────────────┴──────────────┘
+    shape: (1, 3)
+    ┌──────────────┬──────────────┬──────────────┐
+    │ onset        ┆ duration     ┆ name         │
+    │ ---          ┆ ---          ┆ ---          │
+    │ duration[μs] ┆ duration[μs] ┆ str          │
+    ╞══════════════╪══════════════╪══════════════╡
+    │ 9ms          ┆ 191ms        ┆ fixation_ivt │
+    └──────────────┴──────────────┴──────────────┘
+
+    A duration threshold can also be a ``timedelta`` or a polars duration literal:
+
+    >>> import polars as pl
+    >>> gaze.detect(
+    ...     'ivt', minimum_duration=pl.duration(milliseconds=50), velocity_threshold=30,
+    ...     name='fixation_dur',
+    ... )
+    >>> gaze.events.filter_by_name('fixation_dur')
+    shape: (1, 3)
+    ┌──────────────┬──────────────┬──────────────┐
+    │ onset        ┆ duration     ┆ name         │
+    │ ---          ┆ ---          ┆ ---          │
+    │ duration[μs] ┆ duration[μs] ┆ str          │
+    ╞══════════════╪══════════════╪══════════════╡
+    │ 9ms          ┆ 191ms        ┆ fixation_dur │
+    └──────────────┴──────────────┴──────────────┘
     """
+    minimum_duration = duration_threshold_to_ms(minimum_duration, 'minimum_duration')
     if isinstance(velocities, polars.Series):
         if not isinstance(velocities.dtype, polars.List):
             raise TypeError(f'velocities dtype must be List but is {velocities.dtype}')
@@ -287,6 +314,6 @@ def ivt(
 
     events = Events(
         name=name, onsets=onsets, durations=durations,
-        offsets=offsets, offsets_inclusive=True, sampling_rate=sampling_rate,
+        sampling_rate=sampling_rate,
     )
     return events

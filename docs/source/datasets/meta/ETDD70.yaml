@@ -10,8 +10,9 @@ description: "Eye-Tracking Dyslexia Dataset (ETDD70) :cite:p:`ETDD70`.\n\nThis d
   \ words.\n\nCheck the respective paper for details :cite:p:`ETDD70`.\n"
 sources:
   dataset:
-    url: https://zenodo.org/api/records/13332134/files-archive
-    filename: etdd70.zip
+    url: https://zenodo.org/records/13332134/files/data.zip?download=1
+    filename: data.zip
+    md5: c130b768a784799c1861148e8f091e38
 resources:
 - content: gaze
   source: dataset

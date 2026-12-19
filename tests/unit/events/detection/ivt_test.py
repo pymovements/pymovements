@@ -20,6 +20,8 @@
 """Test functionality of the IVT algorithm."""
 from __future__ import annotations
 
+from datetime import timedelta
+
 import numpy as np
 import polars as pl
 import pytest
@@ -186,7 +188,7 @@ def test_ivt_raise_error(kwargs, expected_error, expected_message):
                 'velocity_threshold': 1,
                 'minimum_duration': 10,
             },
-            Events(onsets=[], offsets=[]),
+            Events(),
             id='constant_velocity_no_fixation',
         ),
         pytest.param(
@@ -199,8 +201,7 @@ def test_ivt_raise_error(kwargs, expected_error, expected_message):
             Events(
                 name='fixation',
                 onsets=[0],
-                offsets=[99],
-                offsets_inclusive=True,
+                durations=[100],
                 sampling_rate=1000,
             ),
             id='constant_position_single_fixation',
@@ -216,8 +217,7 @@ def test_ivt_raise_error(kwargs, expected_error, expected_message):
             Events(
                 name='custom_fixation',
                 onsets=[0],
-                offsets=[99],
-                offsets_inclusive=True,
+                durations=[100],
                 sampling_rate=1000,
             ),
             id='constant_position_single_fixation_custom_name',
@@ -237,8 +237,7 @@ def test_ivt_raise_error(kwargs, expected_error, expected_message):
             Events(
                 name='fixation',
                 onsets=[0, 51],
-                offsets=[48, 99],
-                offsets_inclusive=True,
+                durations=[49, 49],
                 sampling_rate=1000,
             ),
             id='three_steps_two_fixations',
@@ -259,8 +258,7 @@ def test_ivt_raise_error(kwargs, expected_error, expected_message):
             Events(
                 name='fixation',
                 onsets=[0, 21],
-                offsets=[9, 89],
-                offsets_inclusive=True,
+                durations=[10, 69],
                 sampling_rate=1000,
             ),
             id='two_fixations_nan_remove_leading_ending',
@@ -282,8 +280,7 @@ def test_ivt_raise_error(kwargs, expected_error, expected_message):
             Events(
                 name='fixation',
                 onsets=[0],
-                offsets=[89],
-                offsets_inclusive=True,
+                durations=[90],
                 sampling_rate=1000,
             ),
             id='one_fixation_nan_remove_leading_ending',
@@ -299,8 +296,7 @@ def test_ivt_raise_error(kwargs, expected_error, expected_message):
             Events(
                 name='fixation',
                 onsets=[1000],
-                offsets=[1099],
-                offsets_inclusive=True,
+                durations=[100],
                 sampling_rate=1000,
             ),
             id='constant_position_single_fixation_with_timesteps',
@@ -316,8 +312,7 @@ def test_ivt_raise_error(kwargs, expected_error, expected_message):
             Events(
                 name='fixation',
                 onsets=[1000],
-                offsets=[1099],
-                offsets_inclusive=True,
+                durations=[100],
                 sampling_rate=1000,
             ),
             id='constant_position_single_fixation_with_duration_timesteps',
@@ -333,8 +328,7 @@ def test_ivt_raise_error(kwargs, expected_error, expected_message):
             Events(
                 name='fixation',
                 onsets=[0],
-                offsets=[49.5],
-                offsets_inclusive=True,
+                durations=[50],
                 sampling_rate=2000,
             ),
             id='constant_position_single_fixation_with_2khz_duration_timesteps',
@@ -368,7 +362,7 @@ def test_ivt_detects_fixations_numpy(kwargs, expected):
                 'velocity_threshold': 1,
                 'minimum_duration': 10,
             },
-            Events(onsets=[], offsets=[]),
+            Events(),
             id='constant_velocity_no_fixation',
         ),
         pytest.param(
@@ -384,8 +378,7 @@ def test_ivt_detects_fixations_numpy(kwargs, expected):
             Events(
                 name='fixation',
                 onsets=[1],  # polars pos2vel set undefined samples to null, numpy to 0
-                offsets=[99],
-                offsets_inclusive=True,
+                durations=[99],
                 sampling_rate=1000,
             ),
             id='constant_position_single_fixation',
@@ -404,8 +397,7 @@ def test_ivt_detects_fixations_numpy(kwargs, expected):
             Events(
                 name='custom_fixation',
                 onsets=[1],
-                offsets=[99],
-                offsets_inclusive=True,
+                durations=[99],
                 sampling_rate=1000,
             ),
             id='constant_position_single_fixation_custom_name',
@@ -428,8 +420,7 @@ def test_ivt_detects_fixations_numpy(kwargs, expected):
             Events(
                 name='fixation',
                 onsets=[1, 51],
-                offsets=[48, 99],
-                offsets_inclusive=True,
+                durations=[48, 49],
                 sampling_rate=1000,
             ),
             id='three_steps_two_fixations',
@@ -451,8 +442,7 @@ def test_ivt_detects_fixations_numpy(kwargs, expected):
             Events(
                 name='fixation',
                 onsets=[1, 21],
-                offsets=[9, 89],
-                offsets_inclusive=True,
+                durations=[9, 69],
                 sampling_rate=1000,
             ),
             id='two_fixations_nan_remove_leading_ending',
@@ -475,8 +465,7 @@ def test_ivt_detects_fixations_numpy(kwargs, expected):
             Events(
                 name='fixation',
                 onsets=[1],
-                offsets=[89],
-                offsets_inclusive=True,
+                durations=[89],
                 sampling_rate=1000,
             ),
             id='one_fixation_nan_remove_leading_ending',
@@ -495,8 +484,7 @@ def test_ivt_detects_fixations_numpy(kwargs, expected):
             Events(
                 name='fixation',
                 onsets=[1001],
-                offsets=[1099],
-                offsets_inclusive=True,
+                durations=[99],
                 sampling_rate=1000,
             ),
             id='constant_position_single_fixation_with_timesteps',
@@ -511,4 +499,23 @@ def test_ivt_detects_fixations_polars(kwargs, expected):
 
     events = ivt(velocities=velocities, **kwargs)
 
+    assert_frame_equal(events.frame, expected.frame)
+
+
+@pytest.mark.parametrize(
+    'minimum_duration',
+    [
+        pytest.param(timedelta(milliseconds=100), id='timedelta'),
+        pytest.param(np.timedelta64(100, 'ms'), id='timedelta64'),
+        pytest.param(pl.duration(milliseconds=100), id='polars_duration'),
+    ],
+)
+def test_ivt_accepts_duration_minimum_duration(minimum_duration):
+    # A 100 ms fixation at 1000 Hz sits exactly on the threshold, so a wrong unit would drop it.
+    velocities = np.zeros((100, 2))
+
+    events = ivt(velocities, minimum_duration=minimum_duration, sampling_rate=1000)
+    expected = ivt(velocities, minimum_duration=100, sampling_rate=1000)
+
+    assert expected.frame.height == 1
     assert_frame_equal(events.frame, expected.frame)

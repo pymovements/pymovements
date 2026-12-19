@@ -115,6 +115,8 @@ BLINK_STOP_REGEX = (
     r'(?P<timestamp_end>(\d+[.]?\d*))\s+(?P<duration_ms>(\d+[.]?\d*))\s*'
 )
 
+EYELINK_EVENT_TYPES = ('fixation', 'saccade', 'blink')
+
 CALIBRATION_TIMESTAMP_REGEX = r'MSG\s+(?P<timestamp>\d+[.]?\d*)\s+!CAL\s*\n'
 
 CALIBRATION_REGEX = (
@@ -296,33 +298,42 @@ def _check_samples_config_key(
     return value
 
 
-def parse_eyelink_event_start(line: str) -> tuple[str, str, float] | None:
+def parse_eyelink_event_start(
+        line: str,
+        event_types: Sequence[str] = EYELINK_EVENT_TYPES,
+) -> tuple[str, str, float] | None:
     """Check if the line contains the start of an event and return the event name, eye and time.
 
     Returns a tuple (event_name, eye, timestamp) where eye is 'left' or 'right'.
     Example: ('fixation', 'left', 100.0)
+    Only the event types in ``event_types`` are matched.
     """
-    if match := _match_regex(FIXATION_START_REGEX, line):
+    if 'fixation' in event_types and (match := _match_regex(FIXATION_START_REGEX, line)):
         eye = match.group('eye').upper()
         eye_str = 'left' if eye == 'L' else 'right'
         return 'fixation', eye_str, float(match.group('timestamp'))
-    if match := _match_regex(SACCADE_START_REGEX, line):
+    if 'saccade' in event_types and (match := _match_regex(SACCADE_START_REGEX, line)):
         eye = match.group('eye').upper()
         eye_str = 'left' if eye == 'L' else 'right'
         return 'saccade', eye_str, float(match.group('timestamp'))
-    if match := _match_regex(BLINK_START_REGEX, line):
+    if 'blink' in event_types and (match := _match_regex(BLINK_START_REGEX, line)):
         eye = match.group('eye').upper()
         eye_str = 'left' if eye == 'L' else 'right'
         return 'blink', eye_str, float(match.group('timestamp'))
     return None
 
 
-def parse_eyelink_event_end(line: str) -> tuple[str, str, float, float] | None:
+def parse_eyelink_event_end(
+        line: str,
+        event_types: Sequence[str] = EYELINK_EVENT_TYPES,
+) -> tuple[str, str, float, float, float] | None:
     """Check if the line contains the end of an event and return the event name, eye and times.
 
-    Returns a tuple (event_name, eye, onset, offset). Example: ('fixation', 'left', 123.0, 130.0)
+    Returns a tuple (event_name, eye, onset, offset, duration), with the duration as reported in
+    the line. Example: ('fixation', 'left', 123.0, 130.0, 8.0)
+    Only the event types in ``event_types`` are matched.
     """
-    if match := _match_regex(FIXATION_STOP_REGEX, line):
+    if 'fixation' in event_types and (match := _match_regex(FIXATION_STOP_REGEX, line)):
         eye = match.group('eye').upper()
         eye_str = 'left' if eye == 'L' else 'right'
         return (
@@ -330,8 +341,9 @@ def parse_eyelink_event_end(line: str) -> tuple[str, str, float, float] | None:
             eye_str,
             float(match.group('timestamp_start')),
             float(match.group('timestamp_end')),
+            float(match.group('duration_ms')),
         )
-    if match := _match_regex(SACCADE_STOP_REGEX, line):
+    if 'saccade' in event_types and (match := _match_regex(SACCADE_STOP_REGEX, line)):
         eye = match.group('eye').upper()
         eye_str = 'left' if eye == 'L' else 'right'
         return (
@@ -339,8 +351,9 @@ def parse_eyelink_event_end(line: str) -> tuple[str, str, float, float] | None:
             eye_str,
             float(match.group('timestamp_start')),
             float(match.group('timestamp_end')),
+            float(match.group('duration_ms')),
         )
-    if match := _match_regex(BLINK_STOP_REGEX, line):
+    if 'blink' in event_types and (match := _match_regex(BLINK_STOP_REGEX, line)):
         eye = match.group('eye').upper()
         eye_str = 'left' if eye == 'L' else 'right'
         return (
@@ -348,6 +361,7 @@ def parse_eyelink_event_end(line: str) -> tuple[str, str, float, float] | None:
             eye_str,
             float(match.group('timestamp_start')),
             float(match.group('timestamp_end')),
+            float(match.group('duration_ms')),
         )
     return None
 
@@ -382,7 +396,7 @@ def _check_patterns(line: str, compiled_patterns: list[dict[str, Any]]) -> dict[
 
 def _match_events_with_context(
         event_starts: list[tuple[str, str, float]],
-        event_ends: list[tuple[str, str, float, float]],
+        event_ends: list[tuple[str, str, float, float, float]],
         context_timeline: dict[float, dict[str, Any]],
         additional_columns: set[str],
 ) -> list[dict[str, Any]]:
@@ -396,8 +410,8 @@ def _match_events_with_context(
     ----------
     event_starts : list[tuple[str, str, float]]
         List of event starts as tuples of (event_name, eye, timestamp).
-    event_ends : list[tuple[str, str, float, float]]
-        List of event ends as tuples of (event_name, eye, onset, offset).
+    event_ends : list[tuple[str, str, float, float, float]]
+        List of event ends as tuples of (event_name, eye, onset, offset, duration).
     context_timeline : dict[float, dict[str, Any]]
         Dictionary mapping timestamps to context dictionaries containing additional
         column values at that point in time.
@@ -407,7 +421,7 @@ def _match_events_with_context(
     Returns
     -------
     list[dict[str, Any]]
-        List of matched event dictionaries with keys: name, eye, onset, offset,
+        List of matched event dictionaries with keys: name, eye, onset, offset, duration,
         and any additional columns from the context.
     """
     matched_events: list[dict[str, Any]] = []
@@ -431,7 +445,7 @@ def _match_events_with_context(
             event_name, eye, start_ts = data
             stacks[(event_name, eye)].append(start_ts)
         else:
-            event_name, eye, onset, offset = data
+            event_name, eye, onset, offset, duration = data
             stack = stacks[(event_name, eye)]
 
             if stack:
@@ -475,6 +489,7 @@ def _match_events_with_context(
                 'eye': eye,
                 'onset': event_onset,
                 'offset': offset,
+                'duration': duration,
                 **event_context,
             })
 
@@ -585,6 +600,7 @@ def parse_eyelink(
         encoding: str | None = None,
         messages: bool | Sequence[str] = False,
         extend_resolution: bool | None = None,
+        events: bool | str | Sequence[str] = True,
 ) -> tuple[pl.DataFrame, pl.DataFrame, dict[str, Any], pl.DataFrame | None]:
     """Parse EyeLink asc file.
 
@@ -618,6 +634,11 @@ def parse_eyelink(
         Flag indicating if the screen resolution should be extended by 1 pixel.
         If None, the resolution is extended unless the file was recorded by libeyelink.py.
         (default: None)
+    events: bool | str | Sequence[str]
+        Event types to parse from the asc file. If True, fixations, saccades and blinks are
+        parsed, if False, no events are parsed. Pass one of ``'fixation'``, ``'saccade'`` and
+        ``'blink'``, or a list of them, to parse only these event types. Lines of other event
+        types are not matched at all. (default: True)
 
     Returns
     -------
@@ -632,14 +653,14 @@ def parse_eyelink(
     TypeError
         If the `file` parameter is not a string, Path, or file-like object.
     ValueError
-        If the `messages` parameter is not bool or a list of strings.
+        If the `messages` parameter is not bool or a list of strings, or if `events` names an
+        unknown event type.
 
     Notes
     -----
-    Event onsets and offsets are parsed as they are in the file. However, EyeLink calculates the
-    durations in a different way than pymovements, resulting in a difference of 1 sample duration.
-    For 1000 Hz recordings, durations calculated by pymovements are 1 ms shorter than the durations
-    reported in the asc file.
+    Event onsets, offsets and durations are parsed as they are in the file. The offset is the
+    timestamp of the last sample of an event, and the reported duration includes that sample. It
+    exceeds ``offset - onset`` by one sampling interval, for example by 1 ms at 1000 Hz.
 
     Robustness to unmatched end markers: If an event end line (EBLINK/EFIX/ESACC) appears without a
     corresponding start line (SBLINK/SFIX/SSACC) for the same eye earlier in the file, a warning is
@@ -673,11 +694,12 @@ def parse_eyelink(
         'pupil': [],
         **{additional_column: [] for additional_column in additional_columns},
     }
-    events: dict[str, list[Any]] = {
+    event_columns: dict[str, list[Any]] = {
         'name': [],
         'eye': [],
         'onset': [],
         'offset': [],
+        'duration': [],
         **{additional_column: [] for additional_column in additional_columns},
     }
 
@@ -715,7 +737,7 @@ def parse_eyelink(
     # Event collection for deterministic matching
     context_timeline: dict[float, dict[str, Any]] = {}
     event_starts: list[tuple[str, str, float]] = []
-    event_ends: list[tuple[str, str, float, float]] = []
+    event_ends: list[tuple[str, str, float, float, float]] = []
 
     if not isinstance(messages, (bool, list)) or (
         isinstance(messages, list)
@@ -725,6 +747,19 @@ def parse_eyelink(
             'Make sure to pass either a bool or a list of regular expressions '
             f'as strings. Received {messages}.',
         )
+
+    if isinstance(events, bool):
+        event_types: tuple[str, ...] = EYELINK_EVENT_TYPES if events else ()
+    else:
+        event_types = (events,) if isinstance(events, str) else tuple(events)
+        unknown = [
+            event_type for event_type in event_types if event_type not in EYELINK_EVENT_TYPES
+        ]
+        if unknown:
+            raise ValueError(
+                f'unknown event types {unknown} for events, '
+                f'supported are: {list(EYELINK_EVENT_TYPES)}',
+            )
 
     messages_list: list[tuple[float, str]] = []
     num_negative_message_times = 0
@@ -818,14 +853,14 @@ def parse_eyelink(
 
         # Collect event starts/ends for deterministic matching
         # Store context BEFORE processing this line's patterns (context is from previous lines)
-        if start_event := parse_eyelink_event_start(line):
+        if start_event := parse_eyelink_event_start(line, event_types):
             event_name, eye, timestamp = start_event
             event_starts.append((event_name, eye, timestamp))
             context_timeline[timestamp] = {**current_additional}
 
-        elif end_event := parse_eyelink_event_end(line):
-            event_name, eye, onset, offset = end_event
-            event_ends.append((event_name, eye, onset, offset))
+        elif end_event := parse_eyelink_event_end(line, event_types):
+            event_name, eye, onset, offset, duration = end_event
+            event_ends.append((event_name, eye, onset, offset, duration))
             context_timeline[offset] = {**current_additional}
 
         # msg_prefix and the message regexes below expect no offset, so all matching from here on
@@ -1006,7 +1041,7 @@ def parse_eyelink(
     )
     for event in matched_events:
         for key, value in event.items():
-            events[key].append(value)
+            event_columns[key].append(value)
 
     # the actual tracked eye is in the samples config, not in the recording config
     # the recording config contains the eyes that were recorded
@@ -1072,6 +1107,7 @@ def parse_eyelink(
         'eye': pl.String,
         'onset': pl.Float64,
         'offset': pl.Float64,
+        'duration': pl.Float64,
     }
 
     if schema is not None:
@@ -1079,7 +1115,7 @@ def parse_eyelink(
         event_schema_overrides.update(schema)
 
     gaze_df = pl.from_dict(data=samples).cast(gaze_schema_overrides)
-    event_df = pl.from_dict(data=events).cast(event_schema_overrides)
+    event_df = pl.from_dict(data=event_columns).cast(event_schema_overrides)
 
     # Only return messages if `messages` not False or []. Otherwise, return None.
     if messages:

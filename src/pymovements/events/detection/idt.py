@@ -20,10 +20,13 @@
 """Provides the implementation for I-DT algorithm."""
 from __future__ import annotations
 
+import datetime
+
 import numpy
 import polars
 
 from pymovements._utils import checks
+from pymovements._utils.time import duration_threshold_to_ms
 from pymovements._utils.time import normalize_timesteps
 from pymovements._utils.time import sampling_interval_ms
 from pymovements.events._utils.filters import events_split_nans
@@ -46,7 +49,7 @@ def dispersion(positions: list[list[float]] | numpy.ndarray) -> float:
     Returns
     -------
     float
-        Dispersion of the group of points.
+        Dispersion of the group of points, in the same unit as ``positions``.
     """
     return sum(numpy.nanmax(positions, axis=0) - numpy.nanmin(positions, axis=0))
 
@@ -55,7 +58,7 @@ def dispersion(positions: list[list[float]] | numpy.ndarray) -> float:
 def idt(
         positions: list[list[float]] | list[tuple[float, float]] | numpy.ndarray | polars.Series,
         timesteps: list[int] | list[float] | numpy.ndarray | polars.Series | None = None,
-        minimum_duration: float = 100,
+        minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr = 100,
         dispersion_threshold: float = 1.0,
         include_nan: bool = False,
         name: str = 'fixation',
@@ -80,21 +83,25 @@ def idt(
     ----------
     positions: list[list[float]] | list[tuple[float, float]] | numpy.ndarray | polars.Series
         shape (N, 2)
-        Continuous 2D position time series
+        Continuous 2D position time series in position units (e.g., degrees of visual angle or
+        pixels).
     timesteps: list[int] | list[float] | numpy.ndarray | polars.Series | None
         shape (N, )
         Corresponding continuous 1D timestep time series. Fractional (float) timesteps are
         accepted. If None, the timesteps are built from ``sampling_rate`` as a grid in milliseconds
         starting at ``0``. (default: None)
-    minimum_duration: float
+    minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr
         Minimum fixation duration. Each sample covers the interval to its successor, so a
         fixation is measured from its first sample to the sample after its last one. The last
-        sample covers the nominal interval of ``sampling_rate``. The duration is specified in
-        the units used in ``timesteps``. For a ``polars.Duration`` timesteps series the unit is
-        milliseconds. If ``timesteps`` is None, the unit is milliseconds. (default: 100)
+        sample covers the nominal interval of ``sampling_rate``. A plain number is in the units
+        used in ``timesteps``, which are milliseconds for a ``polars.Duration`` timesteps series
+        and for ``timesteps=None``. A :py:class:`datetime.timedelta`, a
+        :py:class:`numpy.timedelta64` or a polars duration expression such as
+        ``pl.duration(milliseconds=100)`` is converted to milliseconds, which presumes
+        millisecond ``timesteps``. (default: 100)
     dispersion_threshold: float
-        Threshold for dispersion for a group of consecutive samples to be identified as fixation.
-        (default: 1.0)
+        Threshold for dispersion for a group of consecutive samples to be identified as fixation,
+        in the same unit as ``positions`` (typically degrees of visual angle). (default: 1.0)
     include_nan: bool
         Indicator, whether we want to split events on missing/corrupt value (numpy.nan).
         (default: False)
@@ -115,6 +122,7 @@ def idt(
     TypeError
         If positions is a polars Series and dtype not List
         If timesteps is neither a Duration series nor of a numeric dtype
+        If minimum_duration is neither a number, a timedelta nor a polars duration expression
     ValueError
         If sampling_rate is not positive
         If positions is not shaped (N, 2)
@@ -122,6 +130,7 @@ def idt(
         If timesteps are not in ascending order
         If dispersion_threshold is not greater than 0
         If minimum_duration is not greater than 0
+        If minimum_duration is a not-a-time or null duration
 
     Examples
     --------
@@ -141,27 +150,27 @@ def idt(
     Apply event detection algorithm on numpy array:
 
     >>> idt(positions, sampling_rate=1000)
-    shape: (1, 4)
-    ┌──────────────┬──────────────┬──────────┬──────────────┐
-    │ onset        ┆ duration     ┆ name     ┆ offset       │
-    │ ---          ┆ ---          ┆ ---      ┆ ---          │
-    │ duration[μs] ┆ duration[μs] ┆ str      ┆ duration[μs] │
-    ╞══════════════╪══════════════╪══════════╪══════════════╡
-    │ 9ms          ┆ 102ms        ┆ fixation ┆ 110ms        │
-    └──────────────┴──────────────┴──────────┴──────────────┘
+    shape: (1, 3)
+    ┌──────────────┬──────────────┬──────────┐
+    │ onset        ┆ duration     ┆ name     │
+    │ ---          ┆ ---          ┆ ---      │
+    │ duration[μs] ┆ duration[μs] ┆ str      │
+    ╞══════════════╪══════════════╪══════════╡
+    │ 9ms          ┆ 102ms        ┆ fixation │
+    └──────────────┴──────────────┴──────────┘
 
     Run fixation detection with custom parameters:
 
     >>> idt(positions, minimum_duration = 50, dispersion_threshold = 0.5, sampling_rate=1000)
-    shape: (2, 4)
-    ┌──────────────┬──────────────┬──────────┬──────────────┐
-    │ onset        ┆ duration     ┆ name     ┆ offset       │
-    │ ---          ┆ ---          ┆ ---      ┆ ---          │
-    │ duration[μs] ┆ duration[μs] ┆ str      ┆ duration[μs] │
-    ╞══════════════╪══════════════╪══════════╪══════════════╡
-    │ 9ms          ┆ 102ms        ┆ fixation ┆ 110ms        │
-    │ 150ms        ┆ 50ms         ┆ fixation ┆ 199ms        │
-    └──────────────┴──────────────┴──────────┴──────────────┘
+    shape: (2, 3)
+    ┌──────────────┬──────────────┬──────────┐
+    │ onset        ┆ duration     ┆ name     │
+    │ ---          ┆ ---          ┆ ---      │
+    │ duration[μs] ┆ duration[μs] ┆ str      │
+    ╞══════════════╪══════════════╪══════════╡
+    │ 9ms          ┆ 102ms        ┆ fixation │
+    │ 150ms        ┆ 50ms         ┆ fixation │
+    └──────────────┴──────────────┴──────────┘
 
     Polars series are also supported as input. Let's create a nested position series from our numpy
     array:
@@ -188,14 +197,14 @@ def idt(
     Apply event detection algorithm on polars series:
 
     >>> idt(position_series, sampling_rate=1000)
-    shape: (1, 4)
-    ┌──────────────┬──────────────┬──────────┬──────────────┐
-    │ onset        ┆ duration     ┆ name     ┆ offset       │
-    │ ---          ┆ ---          ┆ ---      ┆ ---          │
-    │ duration[μs] ┆ duration[μs] ┆ str      ┆ duration[μs] │
-    ╞══════════════╪══════════════╪══════════╪══════════════╡
-    │ 9ms          ┆ 102ms        ┆ fixation ┆ 110ms        │
-    └──────────────┴──────────────┴──────────┴──────────────┘
+    shape: (1, 3)
+    ┌──────────────┬──────────────┬──────────┐
+    │ onset        ┆ duration     ┆ name     │
+    │ ---          ┆ ---          ┆ ---      │
+    │ duration[μs] ┆ duration[μs] ┆ str      │
+    ╞══════════════╪══════════════╪══════════╡
+    │ 9ms          ┆ 102ms        ┆ fixation │
+    └──────────────┴──────────────┴──────────┘
 
     We can also apply the detection on a :py:class:`~pymovements.Gaze` object.
 
@@ -232,29 +241,30 @@ def idt(
 
     >>> gaze.detect('idt')
     >>> gaze.events
-    shape: (1, 4)
-    ┌──────────────┬──────────────┬──────────┬──────────────┐
-    │ onset        ┆ duration     ┆ name     ┆ offset       │
-    │ ---          ┆ ---          ┆ ---      ┆ ---          │
-    │ duration[μs] ┆ duration[μs] ┆ str      ┆ duration[μs] │
-    ╞══════════════╪══════════════╪══════════╪══════════════╡
-    │ 9ms          ┆ 102ms        ┆ fixation ┆ 110ms        │
-    └──────────────┴──────────────┴──────────┴──────────────┘
+    shape: (1, 3)
+    ┌──────────────┬──────────────┬──────────┐
+    │ onset        ┆ duration     ┆ name     │
+    │ ---          ┆ ---          ┆ ---      │
+    │ duration[μs] ┆ duration[μs] ┆ str      │
+    ╞══════════════╪══════════════╪══════════╡
+    │ 9ms          ┆ 102ms        ┆ fixation │
+    └──────────────┴──────────────┴──────────┘
 
     Passing parameters to :py:meth:`~pymovements.Gaze.detect`:
 
     >>> gaze.detect('idt', minimum_duration = 50, dispersion_threshold = 0.5, name='fixation_idt')
     >>> gaze.events.filter_by_name('fixation_idt')
-    shape: (2, 4)
-    ┌──────────────┬──────────────┬──────────────┬──────────────┐
-    │ onset        ┆ duration     ┆ name         ┆ offset       │
-    │ ---          ┆ ---          ┆ ---          ┆ ---          │
-    │ duration[μs] ┆ duration[μs] ┆ str          ┆ duration[μs] │
-    ╞══════════════╪══════════════╪══════════════╪══════════════╡
-    │ 9ms          ┆ 102ms        ┆ fixation_idt ┆ 110ms        │
-    │ 150ms        ┆ 50ms         ┆ fixation_idt ┆ 199ms        │
-    └──────────────┴──────────────┴──────────────┴──────────────┘
+    shape: (2, 3)
+    ┌──────────────┬──────────────┬──────────────┐
+    │ onset        ┆ duration     ┆ name         │
+    │ ---          ┆ ---          ┆ ---          │
+    │ duration[μs] ┆ duration[μs] ┆ str          │
+    ╞══════════════╪══════════════╪══════════════╡
+    │ 9ms          ┆ 102ms        ┆ fixation_idt │
+    │ 150ms        ┆ 50ms         ┆ fixation_idt │
+    └──────────────┴──────────────┴──────────────┘
     """
+    minimum_duration = duration_threshold_to_ms(minimum_duration, 'minimum_duration')
     if isinstance(positions, polars.Series):
         if not isinstance(positions.dtype, polars.List):
             raise TypeError(f'positions dtype must be List but is {positions.dtype}')
@@ -282,7 +292,7 @@ def idt(
     if len(timesteps) < 2:
         return Events(
             name=name, onsets=[], durations=[],
-            offsets=[], offsets_inclusive=True, sampling_rate=sampling_rate,
+            sampling_rate=sampling_rate,
         )
     end_times = numpy.append(timesteps, timesteps[-1] + sampling_interval)
 
@@ -359,6 +369,6 @@ def idt(
 
     events = Events(
         name=name, onsets=onsets_arr, durations=durations_arr,
-        offsets=offsets_arr, offsets_inclusive=True, sampling_rate=sampling_rate,
+        sampling_rate=sampling_rate,
     )
     return events
