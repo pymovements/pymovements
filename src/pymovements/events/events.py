@@ -45,6 +45,7 @@ from pymovements._utils.time import duration_threshold_to_ms
 from pymovements._utils.time import normalize_duration_to_us
 from pymovements._utils.time import numeric_to_duration_us
 from pymovements._utils.time import sampling_interval_us
+from pymovements.events._utils.overlaps import priority_trims
 from pymovements.events.correction import fixation_correction
 from pymovements.measure.reading import compute_reading_measures
 from pymovements.measure.reading import ReadingMeasures
@@ -2404,6 +2405,118 @@ class Events:
                 lines.append(f'  {name}: {count:,}')
 
         print('\n'.join(lines))
+
+    def resolve_overlaps(
+            self,
+            priority: Sequence[str],
+            minimum_duration: float | datetime.timedelta | np.timedelta64 | polars.Expr = 0,
+    ) -> None:
+        """Trim overlapping events of different names in place, in order of priority.
+
+        Within each trial, a listed event keeps the time outside all retained events of
+        higher priority. A covered middle section splits an event into two. Bounds are
+        half-open, from onset to onset plus duration, so touching events do not overlap.
+        Unlisted names and overlaps between events of the same name are unchanged. Events
+        without a known positive duration or without a known onset cover no time.
+
+        When trimming changes events, the frame can only contain its trial columns, event
+        names, and time columns, including declared offsets. Remove other columns before
+        resolving overlaps so their values are not carried over to different event extents.
+        Stored offsets keep their convention. An offset that would precede the onset of
+        a fragment becomes null. Millisecond offsets are promoted to microseconds.
+
+        Parameters
+        ----------
+        priority: Sequence[str]
+            Distinct event names, starting with the highest priority.
+        minimum_duration: float | datetime.timedelta | np.timedelta64 | polars.Expr
+            Discard trimmed fragments shorter than this duration. A plain number is in
+            milliseconds. The threshold does not apply to untrimmed events. (default: 0)
+
+        Raises
+        ------
+        TypeError
+            If priority is not a sequence of names, or the duration threshold type is invalid.
+        ValueError
+            If priority repeats a name, the threshold is invalid or negative, or trimming
+            would invalidate extra event columns.
+
+        Examples
+        --------
+        >>> events = Events(name=['blink', 'fixation'], onsets=[3, 0], durations=[2, 8])
+        >>> events.resolve_overlaps(priority=['blink', 'fixation'])
+        >>> events.frame.get_column('name').to_list()
+        ['blink', 'fixation', 'fixation']
+        >>> events.frame.get_column('duration').dt.total_milliseconds().to_list()
+        [2, 3, 3]
+        """
+        if (
+                isinstance(priority, str)
+                or not isinstance(priority, Sequence)
+                or any(not isinstance(name, str) for name in priority)
+        ):
+            raise TypeError('priority must be a sequence of event names')
+        if len(set(priority)) != len(priority):
+            raise ValueError('priority must not contain duplicate event names')
+        minimum_ms = duration_threshold_to_ms(minimum_duration, 'minimum_duration')
+        if not math.isfinite(minimum_ms) or minimum_ms < 0:
+            raise ValueError('minimum_duration must be finite and non-negative')
+
+        trials = self.trial_columns or []
+        trims = priority_trims(self.frame, priority, trials, minimum_ms)
+        if not trims:
+            return
+
+        offsets = {
+            column: polars.Duration('ns' if dtype.time_unit == 'ns' else 'us')
+            for column, dtype in self.frame.schema.items()
+            if column not in trials and isinstance(dtype, polars.Duration) and (
+                column == 'offset' or (
+                    isinstance(self.metadata.get(column), dict)
+                    and isinstance(self.metadata[column].get('inclusive'), bool)
+                )
+            )
+        }
+        other_columns = set(self.frame.columns) - {*self._minimal_schema, *trials, *offsets}
+        if other_columns:
+            raise ValueError(
+                'Remove event properties before resolving overlaps: '
+                + ', '.join(sorted(other_columns)),
+            )
+
+        # Gather each fragment's source row, including trials and missing time values.
+        indices: list[int] = []
+        onsets: list[int | None] = []
+        durations: list[int | None] = []
+        for row in range(self.frame.height):
+            if row in trims:
+                for start, end in trims[row]:
+                    indices.append(row)
+                    onsets.append(start)
+                    durations.append(end - start)
+            else:
+                indices.append(row)
+                onsets.append(None)
+                durations.append(None)
+
+        frame = self.frame[indices, :]
+        onset = polars.lit(polars.Series(onsets, dtype=polars.Duration('us')))
+        duration = polars.lit(polars.Series(durations, dtype=polars.Duration('us')))
+        end_delta = onset + duration - (polars.col('onset') + polars.col('duration'))
+        offset_updates = []
+        for column, dtype in offsets.items():
+            original = polars.col(column).cast(dtype)
+            shifted = original + end_delta.cast(dtype)
+            offset_updates.append(
+                polars.when(onset.is_not_null())
+                .then(polars.when(shifted >= onset.cast(dtype)).then(shifted))
+                .otherwise(original).alias(column),
+            )
+        self.frame = frame.with_columns(
+            polars.coalesce(onset, 'onset').alias('onset'),
+            polars.coalesce(duration, 'duration').alias('duration'),
+            *offset_updates,
+        )
 
     def merge_subsequent_close_events(
             self,
