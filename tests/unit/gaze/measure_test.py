@@ -467,6 +467,28 @@ def test_measure_samples(gaze_init_kwargs, measure, kwargs, expected):
     assert_frame_equal(df, expected)
 
 
+@pytest.mark.parametrize(
+    ('kwargs', 'expected'),
+    [
+        pytest.param({}, [20.0, 10.0], id='experiment_rate'),
+        pytest.param({'sampling_rate': 200}, [10.0, 5.0], id='explicit_rate'),
+    ],
+)
+def test_measure_samples_valid_duration_per_trial(kwargs, expected):
+    gaze = Gaze(
+        samples=pl.DataFrame({
+            'time': [0, 10, 30, 0, 10],
+            'pixel': [[1.0, 2.0], None, [3.0, 4.0], [5.0, 6.0], [7.0, None]],
+            'trial': [1, 1, 1, 2, 2],
+        }),
+        experiment=Experiment(sampling_rate=100),
+        trial_columns='trial',
+    )
+    result = gaze.measure_samples('duration', exclude_missing=True, column='pixel', **kwargs)
+
+    assert_frame_equal(result, pl.DataFrame({'trial': [1, 2], 'duration': expected}))
+
+
 @pytest.mark.filterwarnings('ignore:Gaze contains samples but no.*:UserWarning')
 @pytest.mark.parametrize(
     ('gaze_init_kwargs', 'measure', 'kwargs', 'expected_exception', 'message'),

@@ -75,3 +75,46 @@ def test_duration_raises_for_missing_time_column():
 
     with pytest.raises(pl.exceptions.ColumnNotFoundError, match='missing'):
         pl.DataFrame({'time': [0, 1]}).select(expression)
+
+
+@pytest.mark.parametrize(
+    ('samples', 'expected_ms'),
+    [
+        pytest.param(
+            [3.0, None, float('nan'), 4.0, float('inf')], 20.0, id='scalar',
+        ),
+        pytest.param(
+            [[3.0, 4.0], None, [float('nan'), 4.0], [3.0, None], [3.0, float('inf')]],
+            10.0,
+            id='list',
+        ),
+        pytest.param([None, None], 0.0, id='no_valid_samples'),
+    ],
+)
+def test_duration_excludes_missing_samples(samples, expected_ms):
+    frame = pl.DataFrame({
+        'time': [index * 20 for index in range(len(samples))],
+        'samples': samples,
+    })
+
+    result = frame.select(duration(exclude_missing=True, column='samples', sampling_rate=100))
+
+    assert_frame_equal(result, pl.DataFrame({'duration': [expected_ms]}))
+
+
+@pytest.mark.parametrize(
+    ('kwargs', 'message'),
+    [
+        pytest.param({'sampling_rate': 100}, 'column', id='missing_column'),
+        pytest.param({'column': 'pixel'}, 'sampling_rate', id='missing_rate'),
+        pytest.param({'column': 'pixel', 'sampling_rate': 0}, 'sampling_rate', id='zero_rate'),
+        pytest.param(
+            {'column': 'pixel', 'sampling_rate': float('inf')},
+            'sampling_rate',
+            id='nonfinite_rate',
+        ),
+    ],
+)
+def test_duration_excluding_missing_validates_arguments(kwargs, message):
+    with pytest.raises(ValueError, match=message):
+        duration(exclude_missing=True, **kwargs)
