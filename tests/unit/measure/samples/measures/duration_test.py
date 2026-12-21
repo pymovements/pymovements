@@ -18,6 +18,8 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 """Test duration sample measure."""
+import math
+
 import polars as pl
 import pytest
 from polars.testing import assert_frame_equal
@@ -81,10 +83,10 @@ def test_duration_raises_for_missing_time_column():
     ('samples', 'expected_ms'),
     [
         pytest.param(
-            [3.0, None, float('nan'), 4.0, float('inf')], 20.0, id='scalar',
+            [3.0, None, math.nan, 4.0, math.inf], 20.0, id='scalar',
         ),
         pytest.param(
-            [[3.0, 4.0], None, [float('nan'), 4.0], [3.0, None], [3.0, float('inf')]],
+            [[3.0, 4.0], None, [math.nan, 4.0], [3.0, None], [3.0, math.inf]],
             10.0,
             id='list',
         ),
@@ -109,7 +111,7 @@ def test_duration_excludes_missing_samples(samples, expected_ms):
         pytest.param({'column': 'pixel'}, 'sampling_rate', id='missing_rate'),
         pytest.param({'column': 'pixel', 'sampling_rate': 0}, 'sampling_rate', id='zero_rate'),
         pytest.param(
-            {'column': 'pixel', 'sampling_rate': float('inf')},
+            {'column': 'pixel', 'sampling_rate': math.inf},
             'sampling_rate',
             id='nonfinite_rate',
         ),
