@@ -34,7 +34,7 @@ def pos2vel(
         n_components: int,
         degree: int | None = None,
         window_length: int | None = None,
-        padding: str | float | int | None = 'nearest',
+        padding: str | float | int | None = None,
         position_column: str = 'position',
         velocity_column: str = 'velocity',
 ) -> pl.Expr:
@@ -55,8 +55,8 @@ def pos2vel(
         The window size to use in number of samples. This has only an effect if using
         ``savitzky_golay`` as calculation method. (default: None)
     padding: str | float | int | None
-        The padding to use. This has only an effect if using ``savitzky_golay`` as calculation
-        method. (default: 'nearest')
+        Only used by ``savitzky_golay``. The default fits the polynomial at each edge. Series
+        shorter than the window return missing values. Pass ``'nearest'`` to repeat edge values.
     position_column: str
         The input position column name. (default: 'position')
     velocity_column: str
@@ -73,16 +73,16 @@ def pos2vel(
     Velocity is computed using ``sampling_rate`` (in Hz), so the resulting time unit is seconds
     regardless of the unit of any ``time`` column.
 
-    There are three methods available for velocity calculation:
+    The available methods are:
 
-    * ``savitzky_golay``: velocity is calculated by a polynomial of fixed degree and window length.
-      See :py:func:`~pymovements.transforms.savitzky_golay` for further details.
-    * ``fivepoint``: velocity is calculated from the difference of the mean values
-      of the subsequent two samples and the preceding two samples
-    * ``neighbors``: velocity is calculated from the difference of the subsequent
-      sample and the preceding sample
-    * ``preceding``: velocity is calculated from the difference of the current
-      sample to the preceding sample
+    * ``savitzky_golay``: Fit a polynomial over a window of fixed length. See
+      :py:func:`~pymovements.transforms.savitzky_golay`.
+    * ``fivepoint``: Use the two preceding and two subsequent samples. The first and last two
+      samples are null.
+    * ``smooth``: Use the five-point calculation with Microsaccade Toolbox 0.9 boundaries.
+      The first and last samples are zero. The second and second-to-last use ``neighbors``.
+    * ``neighbors``: Use the preceding and subsequent samples. The first and last are null.
+    * ``preceding``: Use the current and preceding sample. The first is null.
     """
     if method == 'preceding':
         return pl.concat_list(
@@ -105,21 +105,26 @@ def pos2vel(
         ).alias(velocity_column)
 
     if method in {'fivepoint', 'smooth'}:
-        # Center of window is period 0 and will be filled.
-        # mean(arr_-2, arr_-1) and mean(arr_1, arr_2) needs division by two
-        # window is now 3 samples long (arr_-1.5, arr_0, arr_1+5)
-        # we therefore need a division by three, all in all it's a division by 6
-        return pl.concat_list(
-            [
-                (
-                    pl.col(position_column).shift(n=-2).list.get(component)
-                    + pl.col(position_column).shift(n=-1).list.get(component)
-                    - pl.col(position_column).shift(n=1).list.get(component)
-                    - pl.col(position_column).shift(n=2).list.get(component)
-                ) * (sampling_rate / 6)
-                for component in range(n_components)
-            ],
-        ).alias(velocity_column)
+        positions = pl.col(position_column)
+        index = pl.int_range(0, pl.len())
+        components = []
+        for component in range(n_components):
+            position = positions.list.get(component)
+            previous = position.shift(1)
+            following = position.shift(-1)
+            # The means of the two pairs are three samples apart.
+            velocity = (position.shift(-2) + following - previous - position.shift(2)) * (
+                sampling_rate / 6
+            )
+            if method == 'smooth':
+                velocity = (
+                    pl.when((index == 0) | (index == pl.len() - 1)).then(0.0)
+                    .when((index == 1) | (index == pl.len() - 2))
+                    .then((following - previous) * (sampling_rate / 2))
+                    .otherwise(velocity)
+                )
+            components.append(velocity)
+        return pl.concat_list(components).alias(velocity_column)
 
     if method == 'savitzky_golay':
         if window_length is None:

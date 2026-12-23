@@ -916,7 +916,7 @@ class Dataset:
             *,
             degree: int = 2,
             window_length: int = 7,
-            padding: str | float | int | None = 'nearest',
+            padding: str | float | int | None = None,
             verbose: bool = True,
     ) -> Dataset:
         """Compute gaze accelerations in dva/s^2 from dva coordinates.
@@ -932,7 +932,8 @@ class Dataset:
         window_length: int
             The window size to use in number of samples. (default: 7)
         padding: str | float | int | None
-            The padding method to use. See ``savitzky_golay`` for details. (default: 'nearest')
+            The default fits the polynomial at each edge. Series shorter than the window return
+            missing acceleration values. Pass ``'nearest'`` to repeat edge values.
         verbose: bool
             If True, show progress of computation. (default: True)
 

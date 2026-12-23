@@ -200,8 +200,8 @@ def test_ivt_raise_error(kwargs, expected_error, expected_message):
             },
             Events(
                 name='fixation',
-                onsets=[0],
-                durations=[100],
+                onsets=[1],
+                durations=[99],
                 sampling_rate=1000,
             ),
             id='constant_position_single_fixation',
@@ -216,8 +216,8 @@ def test_ivt_raise_error(kwargs, expected_error, expected_message):
             },
             Events(
                 name='custom_fixation',
-                onsets=[0],
-                durations=[100],
+                onsets=[1],
+                durations=[99],
                 sampling_rate=1000,
             ),
             id='constant_position_single_fixation_custom_name',
@@ -236,8 +236,8 @@ def test_ivt_raise_error(kwargs, expected_error, expected_message):
             },
             Events(
                 name='fixation',
-                onsets=[0, 51],
-                durations=[49, 49],
+                onsets=[1, 51],
+                durations=[48, 49],
                 sampling_rate=1000,
             ),
             id='three_steps_two_fixations',
@@ -257,8 +257,8 @@ def test_ivt_raise_error(kwargs, expected_error, expected_message):
             },
             Events(
                 name='fixation',
-                onsets=[0, 21],
-                durations=[10, 69],
+                onsets=[1, 21],
+                durations=[9, 69],
                 sampling_rate=1000,
             ),
             id='two_fixations_nan_remove_leading_ending',
@@ -279,8 +279,8 @@ def test_ivt_raise_error(kwargs, expected_error, expected_message):
             },
             Events(
                 name='fixation',
-                onsets=[0],
-                durations=[90],
+                onsets=[1],
+                durations=[89],
                 sampling_rate=1000,
             ),
             id='one_fixation_nan_remove_leading_ending',
@@ -295,8 +295,8 @@ def test_ivt_raise_error(kwargs, expected_error, expected_message):
             },
             Events(
                 name='fixation',
-                onsets=[1000],
-                durations=[100],
+                onsets=[1001],
+                durations=[99],
                 sampling_rate=1000,
             ),
             id='constant_position_single_fixation_with_timesteps',
@@ -311,8 +311,8 @@ def test_ivt_raise_error(kwargs, expected_error, expected_message):
             },
             Events(
                 name='fixation',
-                onsets=[1000],
-                durations=[100],
+                onsets=[1001],
+                durations=[99],
                 sampling_rate=1000,
             ),
             id='constant_position_single_fixation_with_duration_timesteps',
@@ -327,8 +327,8 @@ def test_ivt_raise_error(kwargs, expected_error, expected_message):
             },
             Events(
                 name='fixation',
-                onsets=[0],
-                durations=[50],
+                onsets=[0.5],
+                durations=[49.5],
                 sampling_rate=2000,
             ),
             id='constant_position_single_fixation_with_2khz_duration_timesteps',
@@ -377,7 +377,7 @@ def test_ivt_detects_fixations_numpy(kwargs, expected):
             },
             Events(
                 name='fixation',
-                onsets=[1],  # polars pos2vel set undefined samples to null, numpy to 0
+                onsets=[1],
                 durations=[99],
                 sampling_rate=1000,
             ),
