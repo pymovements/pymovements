@@ -1128,6 +1128,47 @@ def test_resource_definition_source_and_legacy_field_raises_exception(init_kwarg
         ResourceDefinition(source=source, **init_kwargs)
 
 
+@pytest.mark.parametrize(
+    ('filename_pattern', 'schema_overrides', 'expected_message'),
+    [
+        pytest.param(
+            '{subject_id:d}.csv',
+            {'subject_id': int, 'unknown': str},
+            'filename_pattern_schema_overrides contains keys that are not named groups '
+            "in filename_pattern '{subject_id:d}.csv': 'unknown'. "
+            'Available named groups: subject_id.',
+            id='one_unknown_key',
+        ),
+        pytest.param(
+            '{subject_id:d}_{session_id:d}.csv',
+            {'zeta': str, 'alpha': int},
+            'filename_pattern_schema_overrides contains keys that are not named groups '
+            "in filename_pattern '{subject_id:d}_{session_id:d}.csv': 'alpha', 'zeta'. "
+            'Available named groups: subject_id, session_id.',
+            id='multiple_unknown_keys_sorted',
+        ),
+        pytest.param(
+            'samples.csv',
+            {'subject_id': int},
+            'filename_pattern_schema_overrides contains keys that are not named groups '
+            "in filename_pattern 'samples.csv': 'subject_id'. "
+            'Available named groups: none.',
+            id='pattern_without_named_groups',
+        ),
+    ],
+)
+def test_resource_definition_schema_overrides_unknown_keys_raises(
+        filename_pattern, schema_overrides, expected_message,
+):
+    with pytest.raises(ValueError) as excinfo:
+        ResourceDefinition(
+            content='gaze',
+            filename_pattern=filename_pattern,
+            filename_pattern_schema_overrides=schema_overrides,
+        )
+    assert str(excinfo.value) == expected_message
+
+
 def test_resource_definition_from_dict_new():
     data = {
         'content': 'gaze',
