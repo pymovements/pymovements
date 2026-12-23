@@ -779,6 +779,35 @@ class TextStimulus:
         return fig, ax
 
 
+def _validate_mapping_coordinate_columns(stimulus: TextStimulus) -> None:
+    """Check that the configured AOI geometry columns exist before matching."""
+    coordinate_columns: dict[str, str | None] = {
+        'start_x_column': stimulus.start_x_column,
+        'start_y_column': stimulus.start_y_column,
+    }
+    if stimulus.width_column is not None:
+        coordinate_columns.update(
+            width_column=stimulus.width_column, height_column=stimulus.height_column,
+        )
+    elif stimulus.end_x_column is not None:
+        coordinate_columns.update(
+            end_x_column=stimulus.end_x_column, end_y_column=stimulus.end_y_column,
+        )
+
+    available_columns = stimulus.aois.columns
+    missing = [
+        f'{parameter}={column!r}'
+        for parameter, column in coordinate_columns.items()
+        if column is not None and column not in available_columns
+    ]
+    if missing:
+        mappings = ', '.join(missing)
+        raise ValueError(
+            f'TextStimulus coordinate columns are missing for {mappings}. '
+            f'Available AOI columns are {available_columns!r}.',
+        )
+
+
 def _is_number(v: Any) -> bool:
     """Return True if v is an int/float and not NaN."""
     return isinstance(v, (int, float)) and not (isinstance(v, float) and math.isnan(v))
