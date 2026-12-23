@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import datetime
+import math
 from collections.abc import Sequence
 
 import numpy
@@ -43,7 +44,7 @@ def blink(
         delta: float | None = None,
         minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr = 50,
         maximum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr | None = 500,
-        minimum_gap: int = 5,
+        minimum_gap: float | datetime.timedelta | numpy.timedelta64 | polars.Expr = 5,
         minimum_candidates_around_gap: tuple[int, int] | int = 2,
         name: str = 'blink',
         sampling_rate: float,
@@ -61,9 +62,9 @@ def blink(
     If ``delta`` is ``None``, it is automatically estimated as 5 times the 95th percentile of valid
     absolute differences (non-zero, not NaN) .
 
-    **Stage 3 — Combine blink candidates:** Combine consecutive blinks with a time gap lower than
-    the specified ``minimum_gap``. Blinks are only combined if the candidates before and after the
-    short gap have a ``minimum_candidate_duration_to_absorb_gap``.
+    **Stage 3 — Combine blink candidates:** Combine consecutive blink candidates if the unflagged
+    gap between them spans at most ``minimum_gap``. Candidates are only combined if at least
+    ``minimum_candidates_around_gap`` flagged samples lie on each side of the gap.
 
     Blink events shorter than ``minimum_duration`` and longer than ``maximum_duration`` are
     discarded. Following :cite:p:`Nystrom2024` typical blinks last 50–500 ms.
@@ -94,9 +95,11 @@ def blink(
         Maximum blink duration, in the same forms and units as ``minimum_duration``.
         Set to None to disable the upper bound.
         (default: 500)
-    minimum_gap: int
-        Minimum gap in-between two blinks, as a number of samples. Unflagged runs of at most this
-        many samples are absorbed into the surrounding blink, whatever the unit of ``timesteps``.
+    minimum_gap: float | datetime.timedelta | numpy.timedelta64 | polars.Expr
+        Minimum gap in-between two blinks in milliseconds, as a plain number or in one of the
+        duration forms of ``minimum_duration``. The gap is in milliseconds for ``timesteps`` in any
+        unit. Unflagged runs spanning at most this long are absorbed into the surrounding blink.
+        Set to 0 to disable the merging.
         (default: 5)
     minimum_candidates_around_gap: tuple[int, int] | int
         Minimum number of candidate samples required on each side of a gap for it to be absorbed. If
@@ -119,23 +122,25 @@ def blink(
     Raises
     ------
     TypeError
-        If minimum_candidate_duration_to_absorb_gap neither int nor tuple[int].
+        If minimum_candidates_around_gap is neither an int nor a sequence of int.
         If timesteps is neither a Duration series nor of a numeric dtype
-        If minimum_duration or maximum_duration is neither a number, a timedelta nor a polars
-        duration expression.
+        If minimum_duration, maximum_duration or minimum_gap is neither a number, a timedelta
+        nor a polars duration expression.
     ValueError
         If pupil is not 1D.
         If pupil and timesteps have different lengths.
         If timesteps are not in ascending order.
         If sampling_rate is not positive.
         If delta is not positive.
-        If minimum_duration or maximum_duration is a not-a-time or null duration.
+        If minimum_duration, maximum_duration or minimum_gap is a not-a-time or null duration.
         If minimum_duration is not positive.
         If maximum_duration is not positive or less than minimum_duration.
+        If minimum_gap is negative or NaN.
     """
     minimum_duration = duration_threshold_to_ms(minimum_duration, 'minimum_duration')
     if maximum_duration is not None:
         maximum_duration = duration_threshold_to_ms(maximum_duration, 'maximum_duration')
+    minimum_gap = duration_threshold_to_ms(minimum_gap, 'minimum_gap')
     numeric_dtypes = polars.datatypes.FloatType, polars.datatypes.IntegerType
 
     if isinstance(pupil, polars.Series):
@@ -174,6 +179,12 @@ def blink(
                 f'maximum_duration must be >= minimum_duration, but got '
                 f'maximum_duration={maximum_duration} < minimum_duration={minimum_duration}',
             )
+
+    # The negated comparison also rejects NaN, which would compare false against every run length.
+    if not minimum_gap >= 0:
+        raise ValueError(
+            f'minimum_gap must not be negative or NaN, but got {minimum_gap}',
+        )
 
     if isinstance(minimum_candidates_around_gap, int):
         minimum_candidates_around_gap = (
@@ -219,10 +230,11 @@ def blink(
         exceeds_mask = abs_diff > delta
         candidate_mask = candidate_mask | exceeds_mask
 
-    # Stage 3: Combine blinks with less than minimum time gap in-between.
-    if minimum_gap > 0:
+    # Stage 3: Combine blink candidates with a gap of at most the minimum gap in-between.
+    if minimum_gap:
+        minimum_gap_samples = minimum_gap / sampling_interval
         candidate_mask = _merge_blink_candidates(
-            candidate_mask, minimum_gap, minimum_candidates_around_gap,
+            candidate_mask, minimum_gap_samples, minimum_candidates_around_gap,
         )
 
     # Group consecutive candidate_mask samples into events
@@ -269,7 +281,7 @@ def blink(
 
 def _merge_blink_candidates(
         candidate_mask: numpy.ndarray,
-        minimum_gap: int,
+        minimum_gap_samples: float,
         minimum_candidate_duration_to_absorb_gap: tuple[int, int],
 ) -> numpy.ndarray:
     """Absorb short unflagged runs surrounded by masked samples.
@@ -278,8 +290,9 @@ def _merge_blink_candidates(
     ----------
     candidate_mask: numpy.ndarray
         Boolean array of flagged samples.
-    minimum_gap: int
-        Maximum length of an unflagged run to absorb.
+    minimum_gap_samples: float
+        Maximum length in samples of an unflagged run to absorb. A run whose length equals this
+        value up to floating point rounding is absorbed.
     minimum_candidate_duration_to_absorb_gap: tuple[int, int]
         Minimum flagged samples required on each side.
 
@@ -300,7 +313,9 @@ def _merge_blink_candidates(
 
     for run in runs:
         run_len = len(run)
-        if run_len > minimum_gap:
+        # A gap given as a time can land just below a whole number of samples after the division
+        # by the sampling interval, so a run of that many samples counts as covered.
+        if run_len > minimum_gap_samples and not math.isclose(run_len, minimum_gap_samples):
             continue
 
         start = run[0]
