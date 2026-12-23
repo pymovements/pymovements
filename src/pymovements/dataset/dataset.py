@@ -45,6 +45,8 @@ from pymovements.dataset.dataset_files import DatasetFile
 from pymovements.dataset.dataset_library import DatasetLibrary
 from pymovements.dataset.dataset_paths import DatasetPaths
 from pymovements.dataset.participants import Participants
+from pymovements.dataset.websource import MAX_RETRIES
+from pymovements.dataset.websource import MAX_RETRY_WAIT
 from pymovements.events import Events
 from pymovements.events.precomputed import PrecomputedEventDataFrame
 from pymovements.gaze import Gaze
@@ -1844,6 +1846,8 @@ class Dataset:
             resume: bool = True,
             verify_checksum: bool = True,
             verbose: int = 1,
+            max_retries: int = MAX_RETRIES,
+            max_retry_wait: float = MAX_RETRY_WAIT,
     ) -> Dataset:
         """Download dataset resources.
 
@@ -1873,6 +1877,12 @@ class Dataset:
             Verbosity levels: (1) Show download progress bar and print info messages on downloading
             and extracting archive files without printing messages for recursive archive extraction.
             (2) Print additional messages for each recursive archive extract. (default: 1)
+        max_retries: int
+            Number of download retries per URL after the initial attempt. ``0`` disables retries.
+            (default: 4)
+        max_retry_wait: float
+            Maximum total time in seconds spent waiting between download attempts across all URLs
+            of one resource. (default: 120.0)
 
         Returns
         -------
@@ -1896,6 +1906,8 @@ class Dataset:
             resume=resume,
             verify_checksum=verify_checksum,
             verbose=bool(verbose),
+            max_retries=max_retries,
+            max_retry_wait=max_retry_wait,
         )
         return self
 

@@ -25,6 +25,8 @@ import shutil
 from pymovements.dataset._utils.archives import extract_archive
 from pymovements.dataset.dataset_definition import DatasetDefinition
 from pymovements.dataset.dataset_paths import DatasetPaths
+from pymovements.dataset.websource import MAX_RETRIES
+from pymovements.dataset.websource import MAX_RETRY_WAIT
 from pymovements.exceptions import UnknownFileType
 
 
@@ -37,6 +39,8 @@ def download_dataset(
         resume: bool = True,
         verify_checksum: bool = True,
         verbose: bool = True,
+        max_retries: int = MAX_RETRIES,
+        max_retry_wait: float = MAX_RETRY_WAIT,
 ) -> None:
     """Download dataset resources.
 
@@ -69,6 +73,12 @@ def download_dataset(
     verbose: bool
         If True, show progress of download and print status messages for integrity checking and
         file extraction. (default: True)
+    max_retries: int
+        Number of download retries per URL after the initial attempt. ``0`` disables retries.
+        (default: 4)
+    max_retry_wait: float
+        Maximum total time in seconds spent waiting between download attempts across all URLs of
+        one resource. (default: 120.0)
 
     Raises
     ------
@@ -90,6 +100,8 @@ def download_dataset(
             target_dirpath=paths.downloads,
             verbose=verbose,
             verify_checksum=verify_checksum,
+            max_retries=max_retries,
+            max_retry_wait=max_retry_wait,
         )
 
     if extract:
