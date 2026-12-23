@@ -60,6 +60,7 @@ from pymovements.gaze.validation import check_time_column_exists
 from pymovements.gaze.validation import check_time_monotone
 from pymovements.gaze.validation import check_trial_columns_dtype
 from pymovements.gaze.validation import check_trial_columns_exist
+from pymovements.gaze.validation import check_velocity_noise_degenerate
 from pymovements.gaze.validation import CheckResult
 from pymovements.measure.events.measures import EVENT_MEASURES
 from pymovements.measure.events.processing import EventProcessor
@@ -2589,6 +2590,9 @@ class Gaze:
             time_monotone: bool = True,
             max_gap: bool = True,
             max_gap_factor: float = 5.0,
+            velocity_noise_degenerate: bool = True,
+            velocity_noise_method: str = 'engbert2015',
+            velocity_noise_minimum: float = 1e-10,
             sampling_rate_consistency: bool = True,
             max_deviation: float = 0.05,
             gaze_range: bool = True,
@@ -2598,7 +2602,7 @@ class Gaze:
         """Run data quality validation checks on this gaze object.
 
         Each check can be individually enabled or disabled via its boolean argument.
-        By default all eight checks are run.
+        By default all checks are run.
 
         Parameters
         ----------
@@ -2622,6 +2626,13 @@ class Gaze:
         max_gap_factor : float
             Maximum allowed inter-sample gap as a multiple of the expected ISI.
             Only used when *max_gap* is ``True``. (default: 5.0)
+        velocity_noise_degenerate : bool
+            Check whether any trial has a velocity noise estimate below the microsaccade
+            threshold minimum. (default: True)
+        velocity_noise_method : str
+            Microsaccade threshold estimation method to check. (default: 'engbert2015')
+        velocity_noise_minimum : float
+            Minimum accepted velocity noise estimate in each component. (default: 1e-10)
         sampling_rate_consistency : bool
             Check that the empirical median ISI matches the declared sampling rate
             within ``max_deviation``. (default: True)
@@ -2671,6 +2682,12 @@ class Gaze:
             results.append(check_time_monotone(self, source_path))
         if max_gap:
             results.append(check_max_gap(self, source_path, max_gap_factor=max_gap_factor))
+        if velocity_noise_degenerate:
+            results.append(
+                check_velocity_noise_degenerate(
+                    self, source_path, velocity_noise_method, velocity_noise_minimum,
+                ),
+            )
         if sampling_rate_consistency:
             results.append(
                 check_sampling_rate_consistency(self, source_path, max_deviation=max_deviation),
@@ -2689,6 +2706,9 @@ class Gaze:
             output_path: Path | str | None = None,
             source_path: str = '',
             max_gap_factor: float = 5.0,
+            velocity_noise_degenerate: bool = True,
+            velocity_noise_method: str = 'engbert2015',
+            velocity_noise_minimum: float = 1e-10,
             max_deviation: float = 0.05,
             min_fraction: float = 0.95,
     ) -> DataQualityReport:
@@ -2702,10 +2722,11 @@ class Gaze:
         Parameters
         ----------
         checks : list[str] | None
-            Check identifiers to run. ``None`` runs all eight checks.
+            Check identifiers to run. ``None`` runs all enabled checks.
             Valid values: ``'trial_columns_exist'``, ``'trial_columns_dtype'``,
             ``'time_column_exists'``, ``'gaze_components_defined'``,
-            ``'time_monotone'``, ``'max_gap'``, ``'sampling_rate_consistency'``,
+            ``'time_monotone'``, ``'max_gap'``, ``'velocity_noise_degenerate'``,
+            ``'sampling_rate_consistency'``,
             ``'gaze_range'``.
         measures : list[str] | None
             Measures to compute. ``None`` computes all four.
@@ -2729,6 +2750,12 @@ class Gaze:
         max_gap_factor : float
             Maximum allowed inter-sample gap as a multiple of the expected ISI.
             Passed to the ``'max_gap'`` check. (default: 5.0)
+        velocity_noise_degenerate : bool
+            Allow the ``'velocity_noise_degenerate'`` check when selected. (default: True)
+        velocity_noise_method : str
+            Microsaccade threshold estimation method to check. (default: 'engbert2015')
+        velocity_noise_minimum : float
+            Minimum accepted velocity noise estimate in each component. (default: 1e-10)
         max_deviation : float
             Maximum allowed relative deviation between empirical and declared
             sampling rate. Passed to the ``'sampling_rate_consistency'`` check.
@@ -2772,6 +2799,9 @@ class Gaze:
             output_path=output_path,
             source_path=source_path,
             max_gap_factor=max_gap_factor,
+            velocity_noise_degenerate=velocity_noise_degenerate,
+            velocity_noise_method=velocity_noise_method,
+            velocity_noise_minimum=velocity_noise_minimum,
             max_deviation=max_deviation,
             min_fraction=min_fraction,
         )

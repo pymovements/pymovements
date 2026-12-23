@@ -1694,6 +1694,9 @@ class Dataset:
             levels: list[str] | None = None,
             raise_on_error: bool = False,
             max_gap_factor: float = 5.0,
+            velocity_noise_degenerate: bool = True,
+            velocity_noise_method: str = 'engbert2015',
+            velocity_noise_minimum: float = 1e-10,
             max_deviation: float = 0.05,
             min_fraction: float = 0.95,
     ) -> DataQualityReport:
@@ -1701,8 +1704,8 @@ class Dataset:
 
         Three processing stages are executed in sequence:
 
-        1. **Validation checks** — eight stimulus-agnostic checks (see *checks* parameter)
-           that verify column presence, dtypes, temporal continuity, and gaze range.
+        1. **Validation checks** verify column presence, dtypes, temporal continuity,
+           velocity noise, and gaze range. See the *checks* parameter.
         2. **Quality measures** — ``data_loss``, ``std_rms``, ``rms_s2s``, and ``bcea``
            aggregated at dataset, subject, session, and trial level.
         3. **BIDS output** (optional) — writes derivative TSV/JSON files and a
@@ -1714,10 +1717,11 @@ class Dataset:
             If provided, write BIDS-conformant derivative report files here.
             (default: None)
         checks : list[str] | None
-            Check identifiers to run. ``None`` runs all eight checks. Valid identifiers:
+            Check identifiers to run. ``None`` runs all enabled checks. Valid identifiers:
             ``'trial_columns_exist'``, ``'trial_columns_dtype'``,
             ``'time_column_exists'``, ``'gaze_components_defined'``,
-            ``'time_monotone'``, ``'max_gap'``, ``'sampling_rate_consistency'``,
+            ``'time_monotone'``, ``'max_gap'``, ``'velocity_noise_degenerate'``,
+            ``'sampling_rate_consistency'``,
             ``'gaze_range'``.
             (default: None)
         measures : list[str] | None
@@ -1734,6 +1738,12 @@ class Dataset:
         max_gap_factor : float
             Maximum allowed inter-sample gap as a multiple of the expected ISI.
             Passed to the ``'max_gap'`` check. (default: 5.0)
+        velocity_noise_degenerate : bool
+            Allow the ``'velocity_noise_degenerate'`` check when selected. (default: True)
+        velocity_noise_method : str
+            Microsaccade threshold estimation method to check. (default: 'engbert2015')
+        velocity_noise_minimum : float
+            Minimum accepted velocity noise estimate in each component. (default: 1e-10)
         max_deviation : float
             Maximum allowed relative deviation between empirical and declared
             sampling rate. Passed to the ``'sampling_rate_consistency'`` check.
@@ -1801,6 +1811,11 @@ class Dataset:
                     time_monotone='time_monotone' in checks_to_run,
                     max_gap='max_gap' in checks_to_run,
                     max_gap_factor=max_gap_factor,
+                    velocity_noise_degenerate=(
+                        velocity_noise_degenerate and 'velocity_noise_degenerate' in checks_to_run
+                    ),
+                    velocity_noise_method=velocity_noise_method,
+                    velocity_noise_minimum=velocity_noise_minimum,
                     sampling_rate_consistency='sampling_rate_consistency' in checks_to_run,
                     max_deviation=max_deviation,
                     gaze_range='gaze_range' in checks_to_run,

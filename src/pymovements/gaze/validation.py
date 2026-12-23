@@ -25,9 +25,12 @@ from dataclasses import dataclass
 from dataclasses import field
 from typing import TYPE_CHECKING
 
+import numpy as np
 import polars as pl
 
 from pymovements._utils.time import duration_to_ms
+from pymovements.events.detection.microsaccades import _threshold_below_minimum
+from pymovements.events.detection.microsaccades import compute_threshold
 
 if TYPE_CHECKING:
     from pymovements.gaze.gaze import Gaze
@@ -565,6 +568,92 @@ def check_max_gap(
     )
 
 
+def check_velocity_noise_degenerate(
+        gaze: Gaze,
+        source_path: str = '',
+        velocity_noise_method: str = 'engbert2015',
+        velocity_noise_minimum: float = 1e-10,
+) -> CheckResult:
+    """Check whether any trial's velocity noise is below the microsaccade threshold minimum.
+
+    The estimate and comparison are the same as in the microsaccade detector.
+    A trial needs finite observations in both velocity components to be checked.
+
+    Parameters
+    ----------
+    gaze : Gaze
+        The gaze object to inspect.
+    source_path : str
+        Identifier for this gaze object, such as a file path.
+    velocity_noise_method : str
+        Threshold estimate method: ``'engbert2015'``, ``'engbert2003'``, ``'mad'``, or ``'std'``.
+        (default: 'engbert2015')
+    velocity_noise_minimum : float
+        Minimum accepted estimate in each velocity component. Match the detector's
+        ``minimum_threshold`` to check the same cutoff. (default: 1e-10)
+
+    Returns
+    -------
+    CheckResult
+        Severity ``'warning'`` if any trial is below the minimum, ``'error'`` if the
+        velocity or trial columns are invalid, and ``'pass'`` if all assessed trials
+        meet the minimum or there are no usable velocity observations.
+    """
+    code = 'velocity_noise_degenerate'
+    sources = [source_path] if source_path else []
+    if 'velocity' not in gaze.samples.columns:
+        return CheckResult(code, 'pass', "No 'velocity' column; check skipped.", sources)
+
+    velocity = gaze.samples['velocity']
+    if (
+        not isinstance(velocity.dtype, pl.List)
+        or not (velocity.dtype.inner.is_numeric() or velocity.dtype.inner == pl.Null)
+        or (velocity.list.len() != 2).any()
+    ):
+        return CheckResult(
+            code, 'error', "'velocity' must contain two numeric components.", sources,
+        )
+
+    trial_columns = gaze.trial_columns or []
+    missing = [column for column in trial_columns if column not in gaze.samples.columns]
+    if missing:
+        return CheckResult(
+            code, 'error', f'trial_columns {missing!r} not found in sample schema.', sources,
+        )
+    trials = gaze.samples.partition_by(trial_columns, as_dict=True) if trial_columns else {
+        (): gaze.samples,
+    }
+
+    degenerate_trials = []
+    assessed = 0
+    for key, samples in trials.items():
+        velocities = samples['velocity'].list.to_array(2).to_numpy()
+        if velocities.dtype == object:
+            velocities = velocities.astype(float)
+        if not np.isfinite(velocities).any(axis=0).all():
+            continue
+        assessed += 1
+        threshold = compute_threshold(velocities, method=velocity_noise_method)
+        if _threshold_below_minimum(threshold, velocity_noise_minimum):
+            trial = dict(zip(trial_columns, key, strict=True))
+            degenerate_trials.append(str(trial) if trial else '(single trial)')
+
+    if degenerate_trials:
+        return CheckResult(
+            code, 'warning',
+            f'Velocity noise estimate ({velocity_noise_method}) is below '
+            f'{velocity_noise_minimum:g} in {len(degenerate_trials)} trial(s): '
+            + ', '.join(degenerate_trials),
+            sources,
+        )
+
+    message = (
+        'Velocity noise estimates meet the minimum in all assessed trials.'
+        if assessed else 'No trial has observations in both velocity components; check skipped.'
+    )
+    return CheckResult(code, 'pass', message, sources)
+
+
 def check_sampling_rate_consistency(
         gaze: Gaze,
         source_path: str = '',
@@ -813,6 +902,7 @@ _ALL_CHECKS: dict[str, Callable[[Gaze, str], CheckResult]] = {
     'gaze_components_defined': check_gaze_components_defined,
     'time_monotone': check_time_monotone,
     'max_gap': check_max_gap,
+    'velocity_noise_degenerate': check_velocity_noise_degenerate,
     'sampling_rate_consistency': check_sampling_rate_consistency,
     'gaze_range': check_gaze_range,
 }

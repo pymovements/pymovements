@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import types
 import warnings as warn_mod
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -692,11 +693,118 @@ class TestCheckGazeRange:
 
 
 # ---------------------------------------------------------------------------
+# check_velocity_noise_degenerate
+# ---------------------------------------------------------------------------
+
+class TestVelocityNoiseDegenerate:
+    @staticmethod
+    def _quantized_gaze() -> Gaze:
+        position = [i // 5 for i in range(200)]
+        gaze = Gaze(
+            samples=pl.DataFrame({
+                'time': range(len(position)),
+                'x': [float(x) for x in position],
+                'y': [float(x % 3) for x in position],
+            }),
+            pixel_columns=['x', 'y'],
+            experiment=_simple_experiment(),
+        )
+        gaze.pix2deg()
+        gaze.pos2vel('preceding')
+        return gaze
+
+    @pytest.mark.parametrize(('method', 'severity'), [('engbert2015', 'warning'), ('std', 'pass')])
+    def test_quantized_recording(self, method: str, severity: str) -> None:
+        gaze = self._quantized_gaze()
+        results = {r.code: r for r in gaze.validate(velocity_noise_method=method)}
+        assert results['velocity_noise_degenerate'].severity == severity
+
+    def test_smooth_recording(self) -> None:
+        gaze = _make_gaze(pl.DataFrame({'velocity': [[float(i), float(i + 1)] for i in range(10)]}))
+        report = gaze.report_data_quality(checks=['velocity_noise_degenerate'], measures=[])
+        assert len(report.check_results) == 1
+        assert report.check_results[0].severity == 'pass'
+
+    def test_skip_without_usable_velocity(self) -> None:
+        gaze = _make_gaze(pl.DataFrame({'velocity': [[None, None], None, [None, None]]}))
+        report = gaze.report_data_quality(checks=['velocity_noise_degenerate'], measures=[])
+        result, = report.check_results
+        assert result.severity == 'pass'
+        assert 'skipped' in result.message
+        assert not report.warning_log
+
+    def test_missing_trial_column_is_reported_as_error(self) -> None:
+        gaze = _make_gaze(
+            pl.DataFrame({'velocity': [[0.0, 0.0]]}), trial_columns=['missing_trial'],
+        )
+        report = gaze.report_data_quality(checks=['velocity_noise_degenerate'], measures=[])
+        result, = report.check_results
+        assert result.severity == 'error'
+        assert 'missing_trial' in result.message
+
+    @pytest.mark.parametrize('velocity', [[0.0], [[0.0]], [[0.0, 0.0, 0.0]]])
+    def test_invalid_velocity_components_are_reported_as_error(
+            self, velocity: list[float] | list[list[float]],
+    ) -> None:
+        gaze = _make_gaze(pl.DataFrame({'velocity': velocity}))
+        report = gaze.report_data_quality(checks=['velocity_noise_degenerate'], measures=[])
+        result, = report.check_results
+        assert result.severity == 'error'
+        assert 'two numeric components' in result.message
+
+    def test_decimal_velocity_is_assessed(self) -> None:
+        velocity = pl.Series(
+            'velocity', [[Decimal('0.00'), Decimal('0.00')]] * 3,
+            dtype=pl.List(pl.Decimal(precision=8, scale=2)),
+        )
+        gaze = _make_gaze(pl.DataFrame({'velocity': velocity}))
+        report = gaze.report_data_quality(checks=['velocity_noise_degenerate'], measures=[])
+        result, = report.check_results
+        assert result.severity == 'warning'
+        assert not report.warning_log
+
+    def test_identifies_one_trial_in_report(self) -> None:
+        smooth = [[float(i), float(i + 1)] for i in range(10)]
+        gaze = _make_gaze(
+            pl.DataFrame({
+                'trial': ['steady'] * 10 + ['varied'] * 10,
+                'velocity': [[0.0, 0.0]] * 10 + smooth,
+            }),
+            trial_columns=['trial'],
+        )
+        report = gaze.report_data_quality(
+            checks=['velocity_noise_degenerate'], measures=[], source_path='recording.csv',
+        )
+        result, = report.check_results
+        assert result.severity == 'warning'
+        assert '1 trial' in result.message
+        assert 'steady' in result.message
+        assert 'varied' not in result.message
+        assert result.sources == ['recording.csv']
+
+    def test_dataset_report_uses_requested_method_and_can_disable_check(self) -> None:
+        dataset = _make_real_dataset([self._quantized_gaze()])
+        checks = ['velocity_noise_degenerate']
+        default = dataset.report_data_quality(checks=checks, measures=[])
+        assert default.check_results[0].severity == 'warning'
+        custom = dataset.report_data_quality(
+            checks=checks, measures=[], velocity_noise_method='std',
+        )
+        assert custom.check_results[0].severity == 'pass'
+        matched = dataset.report_data_quality(checks=checks, measures=[], velocity_noise_minimum=0)
+        assert matched.check_results[0].severity == 'pass'
+        disabled = dataset.report_data_quality(
+            checks=checks, measures=[], velocity_noise_degenerate=False,
+        )
+        assert not disabled.check_results
+
+
+# ---------------------------------------------------------------------------
 # _ALL_CHECKS registry
 # ---------------------------------------------------------------------------
 
 class TestAllChecks:
-    def test_all_eight_checks_registered(self) -> None:
+    def test_all_checks_registered(self) -> None:
         expected = {
             'trial_columns_exist',
             'trial_columns_dtype',
@@ -704,6 +812,7 @@ class TestAllChecks:
             'gaze_components_defined',
             'time_monotone',
             'max_gap',
+            'velocity_noise_degenerate',
             'sampling_rate_consistency',
             'gaze_range',
         }
@@ -1191,6 +1300,7 @@ class TestDatasetReportDataQuality:
                     gaze_components_defined='gaze_components_defined' in checks_to_run,
                     time_monotone='time_monotone' in checks_to_run,
                     max_gap='max_gap' in checks_to_run,
+                    velocity_noise_degenerate='velocity_noise_degenerate' in checks_to_run,
                     sampling_rate_consistency='sampling_rate_consistency' in checks_to_run,
                     gaze_range='gaze_range' in checks_to_run,
                     source_path=src,
@@ -1312,12 +1422,12 @@ class TestDatasetReportDataQualityDirect:
     """Tests that call Dataset.report_data_quality() on real Dataset objects."""
 
     def test_basic_call_returns_report(self) -> None:
-        """Basic call returns a DataQualityReport with all 8 check results."""
+        """Basic call returns a DataQualityReport with all check results."""
         ds = _make_real_dataset([_make_real_gaze()])
         report = ds.report_data_quality()
         assert isinstance(report, DataQualityReport)
         assert report.passed is True
-        assert len(report.check_results) == 8
+        assert len(report.check_results) == len(_ALL_CHECKS)
 
     def test_subset_checks(self) -> None:
         """Passing checks= runs only the listed checks."""
