@@ -49,6 +49,7 @@ from pymovements.events import Events
 from pymovements.events._utils.selection import resolve_sampling_rate
 from pymovements.events.events import _carry_detected_entries
 from pymovements.events.events import _resolve_offset_convention
+from pymovements.exceptions import ColumnDtypeError
 from pymovements.gaze.experiment import Experiment
 from pymovements.gaze.quality import DataQualityReport
 from pymovements.gaze.quality import run_report
@@ -87,6 +88,37 @@ _AOI_END_Y = '__pymovements_aoi_end_y'
 def _is_numeric_or_null(dtype: polars.DataType) -> bool:
     """Return whether coordinates of this dtype can be matched to AOIs without parsing."""
     return dtype.is_numeric() or dtype == polars.Null
+
+
+# Parameter names of transformation methods that refer to the column they read from.
+_TRANSFORM_INPUT_COLUMN_PARAMETERS = ('pixel_column', 'position_column', 'input_column', 'column')
+
+
+def _numeric_counterpart(
+        dtype: polars.DataType | polars.datatypes.DataTypeClass,
+) -> polars.DataType | None:
+    """Return the dtype with all non-numeric leaf dtypes replaced by Float64.
+
+    Returns None if the dtype is already numeric, or is a null dtype.
+    """
+    dtype_instance = dtype if isinstance(dtype, polars.DataType) else dtype()
+    if isinstance(dtype_instance, polars.List):
+        inner = _numeric_counterpart(dtype_instance.inner)
+        return None if inner is None else polars.List(inner)
+    if isinstance(dtype_instance, polars.Array):
+        inner = _numeric_counterpart(dtype_instance.inner)
+        return None if inner is None else polars.Array(inner, dtype_instance.shape)
+    if isinstance(dtype_instance, polars.Struct):
+        struct_fields: dict[str, polars.DataType | polars.datatypes.DataTypeClass] = {}
+        needs_cast = False
+        for field in dtype_instance.fields:
+            counterpart = _numeric_counterpart(field.dtype)
+            needs_cast = needs_cast or counterpart is not None
+            struct_fields[field.name] = field.dtype if counterpart is None else counterpart
+        return polars.Struct(struct_fields) if needs_cast else None
+    if _is_numeric_or_null(dtype_instance):
+        return None
+    return polars.Float64()
 
 
 def _is_compatible_trial_dtype(
@@ -775,6 +807,13 @@ class Gaze:
             The transformation method to be applied.
         **kwargs: Any
             Additional keyword arguments to be passed to the transformation method.
+
+        Raises
+        ------
+        ColumnDtypeError
+            If the transformation fails because an input column has a non-numeric dtype.
+        AttributeError
+            If an experiment is required but not set, or if no eye-to-screen distance is given.
         """
         # pylint: disable=too-many-branches
         if isinstance(transform_method, str):
@@ -940,19 +979,82 @@ class Gaze:
             if self.trial_columns is None or transform_method.__name__ in _ELEMENT_WISE_TRANSFORMS:
                 # Element-wise transforms produce the same result grouped or ungrouped, so apply
                 # them to the whole frame in a single pass instead of once per trial.
-                self.samples = self.samples.with_columns(transform_method(**kwargs))
+                self.samples = self._apply_transform(self.samples, transform_method, kwargs)
             else:
                 # If samples are empty, grouping yields no groups – return without changes.
                 if self.samples.is_empty():
                     return
                 grouped_frames = [
-                    df.with_columns(transform_method(**kwargs))
+                    self._apply_transform(df, transform_method, kwargs)
                     for _, df in self.samples.group_by(self.trial_columns, maintain_order=True)
                 ]
                 if not grouped_frames:
                     # No groups to transform (e.g., empty samples) - keep samples unchanged
                     return
                 self.samples = polars.concat(grouped_frames)
+
+    def _apply_transform(
+            self,
+            samples: polars.DataFrame,
+            transform_method: Callable[..., polars.Expr],
+            kwargs: dict[str, Any],
+    ) -> polars.DataFrame:
+        """Apply a transformation expression to samples with a helpful error on wrong dtypes.
+
+        Polars raises generic errors like `arithmetic on string and numeric not allowed` if a
+        transformation reads from a column with a non-numeric dtype. If one of the input columns of
+        the transformation has such a dtype, the polars error is replaced by a
+        :py:class:`~pymovements.exceptions.ColumnDtypeError`. All other errors are passed on.
+
+        Parameters
+        ----------
+        samples: polars.DataFrame
+            The samples to apply the transformation on.
+        transform_method: Callable[..., polars.Expr]
+            The transformation method to be applied.
+        kwargs: dict[str, Any]
+            Keyword arguments to be passed to the transformation method.
+
+        Returns
+        -------
+        polars.DataFrame
+            The samples with the transformation applied.
+
+        Raises
+        ------
+        ColumnDtypeError
+            If the transformation failed and one of its input columns has a non-numeric dtype.
+        polars.exceptions.ComputeError
+            If the transformation failed for any other reason.
+        polars.exceptions.InvalidOperationError
+            If the transformation failed for any other reason.
+        polars.exceptions.SchemaError
+            If the transformation failed for any other reason.
+        """
+        try:
+            return samples.with_columns(transform_method(**kwargs))
+        except (
+                polars.exceptions.ComputeError,
+                polars.exceptions.InvalidOperationError,
+                polars.exceptions.SchemaError,
+        ) as exception:
+            parameters = inspect.signature(transform_method).parameters
+            for parameter_name in _TRANSFORM_INPUT_COLUMN_PARAMETERS:
+                if parameter_name not in parameters:
+                    continue
+                column = kwargs.get(parameter_name, parameters[parameter_name].default)
+                if not isinstance(column, str) or column not in samples.schema:
+                    continue
+                dtype = samples.schema[column]
+                expected = _numeric_counterpart(dtype)
+                if expected is not None:
+                    raise ColumnDtypeError(
+                        transform=transform_method.__name__,
+                        column=column,
+                        actual=str(dtype),
+                        expected=str(expected),
+                    ) from exception
+            raise
 
     def clip(
             self,
