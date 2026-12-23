@@ -2579,6 +2579,98 @@ class Gaze:
         gaze.n_components = self.n_components
         return gaze
 
+    def to_monocular(self, eye: Literal['auto', 'left', 'right'] = 'auto') -> Gaze:
+        """Return a copy with two gaze components per sample.
+
+        Select the same eye for the nested gaze columns and a list-valued pupil column.
+        The returned pupil column then contains one value per sample. The experiment metadata
+        continues to describe the original recording.
+        For six-component data, the cyclopean pair is dropped. Floating-point NaNs in reduced
+        gaze and pupil values become null.
+
+        Parameters
+        ----------
+        eye: Literal['auto', 'left', 'right']
+            Use ``'auto'`` to combine samples from recording blocks that track different eyes.
+            This requires at most one eye to have a value in each sample. ``'left'`` and
+            ``'right'`` select the specified eye in every sample. ``'auto'`` copies gaze data
+            that already has two components.
+
+        Returns
+        -------
+        Gaze
+            A new gaze object with two components. Sample rows and events are preserved.
+
+        Raises
+        ------
+        AttributeError
+            If the number of gaze components could not be determined.
+        ValueError
+            If ``eye`` is invalid, both eyes have data in a sample with ``eye='auto'``, or
+            an explicit eye is requested for two-component data. Also raised when there are no
+            nested gaze columns to reduce in data with four or six components.
+
+        Examples
+        --------
+        >>> gaze = Gaze(polars.DataFrame({'pixel': [[1, 2, None, None], [None, None, 3, 4]]}))
+        >>> gaze.to_monocular().samples['pixel'].to_list()
+        [[1, 2], [3, 4]]
+        """
+        if eye not in ('auto', 'left', 'right'):
+            raise ValueError("eye must be 'auto', 'left', or 'right'")
+        self._check_n_components()
+
+        if self.n_components == 2 and eye != 'auto':
+            raise ValueError("gaze is already monocular. Use eye='auto'.")
+
+        samples = self._monocular_samples(eye) if self.n_components != 2 else None
+        gaze = self.clone()
+        if samples is not None:
+            gaze.samples = samples
+            gaze.n_components = 2
+        gaze._metadata = deepcopy(self._metadata)  # pylint: disable=protected-access
+        return gaze
+
+    def _monocular_samples(self, eye: Literal['auto', 'left', 'right']) -> polars.DataFrame:
+        """Reduce each nested gaze column using one eye choice per sample."""
+        schema = self.samples.schema
+        widths = {
+            name: 2 for name in ('pixel', 'position', 'velocity', 'acceleration') if name in schema
+        }
+        if not widths:
+            raise ValueError('to_monocular requires nested gaze columns')
+        if isinstance(schema.get('pupil'), polars.List):
+            widths['pupil'] = 1
+
+        eye_values = {}
+        for name, width in widths.items():
+            values = polars.col(name)
+            dtype = schema[name]
+            if isinstance(dtype, polars.List) and dtype.inner.is_float():
+                values = values.list.eval(polars.element().fill_nan(None))
+            eye_values[name] = (values.list.slice(0, width), values.list.slice(width, width))
+
+        if eye == 'auto':
+            use_left, has_right = (
+                polars.any_horizontal(
+                    pair[side].list.drop_nulls().list.len().fill_null(0) > 0
+                    for pair in eye_values.values()
+                )
+                for side in (0, 1)
+            )
+            if self.samples.select((use_left & has_right).any()).item():
+                raise ValueError("a sample has data for both eyes. Choose eye='left' or 'right'.")
+        else:
+            use_left = polars.lit(eye == 'left')
+
+        columns = []
+        for name, (left, right) in eye_values.items():
+            selected = polars.when(use_left).then(left).otherwise(right)
+            if name == 'pupil':
+                selected = selected.list.first()
+            columns.append(selected.alias(name))
+        return self.samples.with_columns(columns)
+
     def validate(
             self,
             *,
