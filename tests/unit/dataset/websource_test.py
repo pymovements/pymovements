@@ -20,16 +20,22 @@
 """Tests for WebSource and download utilities."""
 import hashlib
 import io
+from datetime import datetime
+from datetime import timezone
+from http.client import IncompleteRead
 from pathlib import Path
 from unittest import mock
 from unittest.mock import patch
 from urllib.error import ContentTooShortError
 from urllib.error import HTTPError
+from urllib.error import URLError
 
 import pytest
 
 from pymovements._version import __version__
 from pymovements.dataset.websource import ChecksumError
+from pymovements.dataset.websource import MAX_RETRIES
+from pymovements.dataset.websource import MAX_RETRY_WAIT
 from pymovements.dataset.websource import WebSource
 
 
@@ -44,6 +50,12 @@ class FakeResponse(io.BytesIO):
 def raises_download_failed(source):
     """Return the ``pytest.raises`` context for a failed ``source.download()`` call."""
     return pytest.raises(RuntimeError, match=f'Downloading resource {source.url} failed')
+
+
+def make_http_error(url, code, retry_after=None):
+    """Create an HTTPError with optional Retry-After headers."""
+    headers = {'Retry-After': retry_after} if retry_after is not None else None
+    return HTTPError(url=url, code=code, msg='error', hdrs=headers, fp=io.BytesIO(b''))
 
 
 def test_websource_init():
@@ -418,7 +430,7 @@ def test_websource_download_interrupted_transfer_leaves_no_file(tmp_path):
 
     with mock.patch('urllib.request.urlopen', return_value=response):
         with raises_download_failed(source):
-            source.download(tmp_path, verbose=False)
+            source.download(tmp_path, verbose=False, max_retries=0)
 
     assert not list(tmp_path.iterdir())
 
@@ -429,7 +441,7 @@ def test_websource_download_short_transfer_leaves_no_file(tmp_path):
 
     with mock.patch('urllib.request.urlopen', return_value=response):
         with raises_download_failed(source) as exc:
-            source.download(tmp_path, verbose=False)
+            source.download(tmp_path, verbose=False, max_retries=0)
 
     assert isinstance(exc.value.__cause__, ContentTooShortError)
     assert exc.value.__cause__.reason == 'retrieval incomplete: got only 5 out of 100 bytes'
@@ -456,8 +468,8 @@ def test_websource_download_interrupted_transfer_without_md5_redownloads(tmp_pat
 
     with mock.patch('urllib.request.urlopen', side_effect=responses) as mock_urlopen:
         with raises_download_failed(source):
-            source.download(tmp_path, verbose=False)
-        filepath = source.download(tmp_path, verbose=False)
+            source.download(tmp_path, verbose=False, max_retries=0)
+        filepath = source.download(tmp_path, verbose=False, max_retries=0)
 
     assert mock_urlopen.call_count == 2
     assert filepath.read_bytes() == b'complete content'
@@ -702,6 +714,319 @@ def test_websource_download_first_of_two_mirrors_gaze_fails(
             verify_checksum=True,
         ),
     ])
+
+
+@pytest.mark.parametrize(
+    ('kwargs', 'expected_message'),
+    [
+        pytest.param(
+            {'max_retries': -1},
+            'max_retries must be non-negative',
+            id='negative_max_retries',
+        ),
+        pytest.param(
+            {'max_retry_wait': -1},
+            'max_retry_wait must be non-negative',
+            id='negative_max_retry_wait',
+        ),
+    ],
+)
+def test_websource_download_rejects_negative_retry_options(tmp_path, kwargs, expected_message):
+    source = WebSource(url='http://example.com/file.zip', filename='file.zip')
+
+    with pytest.raises(ValueError, match=expected_message):
+        source.download(tmp_path, **kwargs)
+
+
+def test_websource_download_retry_constants():
+    assert MAX_RETRIES == 4
+    assert MAX_RETRY_WAIT == 120.0
+
+
+@pytest.mark.parametrize('status_code', [429, 500, 502, 503, 504])
+def test_websource_download_retries_retryable_http_status(tmp_path, status_code):
+    source = WebSource(url='http://example.com/file.zip', filename='file.zip')
+    error = make_http_error(source.url, status_code)
+    response = FakeResponse(b'file content')
+
+    with mock.patch('urllib.request.urlopen', side_effect=[error, response]) as mock_urlopen, \
+            mock.patch('pymovements.dataset.websource.time.sleep') as mock_sleep, \
+            mock.patch('pymovements.dataset.websource.random.uniform', return_value=1.0):
+        filepath = source.download(tmp_path, verbose=False)
+
+    assert filepath.read_bytes() == b'file content'
+    assert mock_urlopen.call_count == 2
+    mock_sleep.assert_called_once_with(1.0)
+
+
+@pytest.mark.parametrize('status_code', [400, 404, 501])
+def test_websource_download_does_not_retry_non_retryable_http_status(tmp_path, status_code):
+    source = WebSource(url='http://example.com/file.zip', filename='file.zip')
+    error = make_http_error(source.url, status_code)
+    response = FakeResponse(b'file content')
+
+    with mock.patch('urllib.request.urlopen', side_effect=[error, response]), \
+            mock.patch('pymovements.dataset.websource.time.sleep') as mock_sleep:
+        with pytest.raises(RuntimeError, match='after 1 attempt'):
+            source.download(tmp_path, verbose=False)
+
+    mock_sleep.assert_not_called()
+
+
+def test_websource_download_retries_url_error(tmp_path):
+    source = WebSource(url='http://example.com/file.zip', filename='file.zip')
+    response = FakeResponse(b'file content')
+
+    with mock.patch(
+            'urllib.request.urlopen',
+            side_effect=[URLError('temporary failure'), response],
+    ) as mock_urlopen, \
+            mock.patch('pymovements.dataset.websource.time.sleep') as mock_sleep, \
+            mock.patch('pymovements.dataset.websource.random.uniform', return_value=1.0):
+        filepath = source.download(tmp_path, verbose=False)
+
+    assert filepath.read_bytes() == b'file content'
+    assert mock_urlopen.call_count == 2
+    mock_sleep.assert_called_once_with(1.0)
+
+
+@pytest.mark.parametrize(
+    'failure',
+    [
+        pytest.param(ConnectionResetError(), id='connection_reset'),
+        pytest.param(IncompleteRead(b'partial'), id='incomplete_read'),
+    ],
+)
+def test_websource_download_retries_mid_transfer_failure(tmp_path, failure):
+    source = WebSource(url='http://example.com/file.zip', filename='file.zip')
+    broken_response = FakeResponse(b'')
+    broken_response.read = mock.Mock(side_effect=[b'partial', failure])
+    responses = [broken_response, FakeResponse(b'complete content')]
+
+    with mock.patch('urllib.request.urlopen', side_effect=responses) as mock_urlopen, \
+            mock.patch('pymovements.dataset.websource.time.sleep') as mock_sleep, \
+            mock.patch('pymovements.dataset.websource.random.uniform', return_value=1.0):
+        filepath = source.download(tmp_path, verbose=False)
+
+    assert filepath.read_bytes() == b'complete content'
+    assert mock_urlopen.call_count == 2
+    mock_sleep.assert_called_once_with(1.0)
+
+
+def test_websource_download_retries_short_transfer(tmp_path):
+    source = WebSource(url='http://example.com/file.zip', filename='file.zip')
+    responses = [
+        FakeResponse(b'short', headers={'Content-Length': '100'}),
+        FakeResponse(b'complete content'),
+    ]
+
+    with mock.patch('urllib.request.urlopen', side_effect=responses) as mock_urlopen, \
+            mock.patch('pymovements.dataset.websource.time.sleep') as mock_sleep, \
+            mock.patch('pymovements.dataset.websource.random.uniform', return_value=1.0):
+        filepath = source.download(tmp_path, verbose=False)
+
+    assert filepath.read_bytes() == b'complete content'
+    assert mock_urlopen.call_count == 2
+    mock_sleep.assert_called_once_with(1.0)
+
+
+@pytest.mark.parametrize('status_code', [429, 503])
+def test_websource_download_honors_retry_after(tmp_path, status_code):
+    source = WebSource(url='http://example.com/file.zip', filename='file.zip')
+    error = make_http_error(source.url, status_code, retry_after='3')
+    response = FakeResponse(b'file content')
+
+    with mock.patch('urllib.request.urlopen', side_effect=[error, response]), \
+            mock.patch('pymovements.dataset.websource.time.sleep') as mock_sleep, \
+            mock.patch('pymovements.dataset.websource.random.uniform') as mock_uniform:
+        filepath = source.download(tmp_path, verbose=False)
+
+    assert filepath.read_bytes() == b'file content'
+    mock_sleep.assert_called_once_with(3.0)
+    mock_uniform.assert_not_called()
+
+
+@pytest.mark.parametrize('retry_after', ['invalid', 'nan', 'inf'])
+def test_websource_download_ignores_invalid_retry_after(tmp_path, retry_after):
+    source = WebSource(url='http://example.com/file.zip', filename='file.zip')
+    error = make_http_error(source.url, 429, retry_after=retry_after)
+    response = FakeResponse(b'file content')
+
+    with mock.patch('urllib.request.urlopen', side_effect=[error, response]), \
+            mock.patch('pymovements.dataset.websource.time.sleep') as mock_sleep, \
+            mock.patch('pymovements.dataset.websource.random.uniform', return_value=1.0):
+        source.download(tmp_path, verbose=False)
+
+    mock_sleep.assert_called_once_with(1.0)
+
+
+@pytest.mark.parametrize('retry_after', ['0', '-5'])
+def test_websource_download_retry_after_non_positive(tmp_path, retry_after):
+    source = WebSource(url='http://example.com/file.zip', filename='file.zip')
+    error = make_http_error(source.url, 429, retry_after=retry_after)
+    response = FakeResponse(b'file content')
+
+    with mock.patch('urllib.request.urlopen', side_effect=[error, response]), \
+            mock.patch('pymovements.dataset.websource.time.sleep') as mock_sleep:
+        source.download(tmp_path, verbose=False)
+
+    mock_sleep.assert_called_once_with(0.0)
+
+
+@pytest.mark.parametrize(
+    'retry_after',
+    [
+        pytest.param('Thu, 01 Jan 2026 00:00:10 GMT', id='aware_date'),
+        pytest.param('Thu, 01 Jan 2026 00:00:10', id='naive_date'),
+    ],
+)
+def test_websource_download_honors_retry_after_http_date(tmp_path, retry_after):
+    source = WebSource(url='http://example.com/file.zip', filename='file.zip')
+    error = make_http_error(source.url, 429, retry_after=retry_after)
+    response = FakeResponse(b'file content')
+
+    with mock.patch('urllib.request.urlopen', side_effect=[error, response]), \
+            mock.patch('pymovements.dataset.websource.time.sleep') as mock_sleep, \
+            mock.patch('pymovements.dataset.websource.datetime') as mock_datetime:
+        mock_datetime.now.return_value = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        source.download(tmp_path, verbose=False)
+
+    mock_sleep.assert_called_once_with(10.0)
+
+
+def test_websource_download_retry_after_exceeds_budget_fails_fast(tmp_path):
+    source = WebSource(url='http://example.com/file.zip', filename='file.zip')
+    error = make_http_error(source.url, 429, retry_after='121')
+
+    with mock.patch('urllib.request.urlopen', side_effect=[error]) as mock_urlopen, \
+            mock.patch('pymovements.dataset.websource.time.sleep') as mock_sleep:
+        with pytest.raises(
+                RuntimeError,
+                match=(
+                    'Retry-After of 121 seconds exceeds remaining retry wait budget of '
+                    '120 seconds'
+                ),
+        ) as exc_info:
+            source.download(tmp_path, verbose=False)
+
+    assert mock_urlopen.call_count == 1
+    mock_sleep.assert_not_called()
+    assert 'after 1 attempt' in str(exc_info.value)
+    assert not list(tmp_path.iterdir())
+
+
+def test_websource_download_retry_wait_shared_across_urls(tmp_path):
+    source = WebSource(
+        url='http://primary.com/file.zip',
+        filename='file.zip',
+        mirrors=['http://mirror.com/file.zip'],
+    )
+    responses = [
+        make_http_error(source.url, 429, retry_after='60'),
+        make_http_error(source.url, 404),
+        make_http_error(source.mirrors[0], 503, retry_after='61'),
+    ]
+
+    with mock.patch('urllib.request.urlopen', side_effect=responses) as mock_urlopen, \
+            mock.patch('pymovements.dataset.websource.time.sleep') as mock_sleep:
+        with pytest.warns(UserWarning), pytest.raises(
+                RuntimeError,
+                match=(
+                    'Retry-After of 61 seconds exceeds remaining retry wait budget of '
+                    '60 seconds'
+                ),
+        ) as exc_info:
+            source.download(tmp_path, verbose=False, max_retries=1)
+
+    assert mock_urlopen.call_count == 3
+    mock_sleep.assert_called_once_with(60.0)
+    assert 'failed for all mirrors' in str(exc_info.value)
+    assert 'after 3 attempts' in str(exc_info.value)
+
+
+def test_websource_download_exhausts_primary_retries_before_mirror(tmp_path):
+    source = WebSource(
+        url='http://primary.com/file.zip',
+        filename='file.zip',
+        mirrors=['http://mirror.com/file.zip'],
+    )
+    errors = [make_http_error(source.url, 429) for _ in range(3)]
+    responses = [*errors, FakeResponse(b'from mirror')]
+
+    with mock.patch('urllib.request.urlopen', side_effect=responses) as mock_urlopen, \
+            mock.patch('pymovements.dataset.websource.time.sleep') as mock_sleep, \
+            mock.patch('pymovements.dataset.websource.random.uniform', return_value=1.0), \
+            pytest.warns(UserWarning):
+        filepath = source.download(tmp_path, verbose=False, max_retries=2)
+
+    assert filepath.read_bytes() == b'from mirror'
+    assert mock_urlopen.call_count == 4
+    assert [call.args[0] for call in mock_sleep.call_args_list] == [1.0, 2.0]
+
+
+def test_websource_download_retry_backoff_caps_at_wait_budget(tmp_path):
+    source = WebSource(url='http://example.com/file.zip', filename='file.zip')
+    responses = [
+        make_http_error(source.url, 500),
+        make_http_error(source.url, 500),
+        FakeResponse(b'file content'),
+    ]
+
+    with mock.patch('urllib.request.urlopen', side_effect=responses), \
+            mock.patch('pymovements.dataset.websource.time.sleep') as mock_sleep, \
+            mock.patch('pymovements.dataset.websource.random.uniform', return_value=1.0):
+        filepath = source.download(
+            tmp_path, verbose=False, max_retries=3, max_retry_wait=1.5,
+        )
+
+    assert filepath.read_bytes() == b'file content'
+    assert [call.args[0] for call in mock_sleep.call_args_list] == [1.0, 0.5]
+
+
+def test_websource_download_retry_wait_budget_exhausted_fails(tmp_path):
+    source = WebSource(url='http://example.com/file.zip', filename='file.zip')
+    responses = [make_http_error(source.url, 500) for _ in range(2)]
+
+    with mock.patch('urllib.request.urlopen', side_effect=responses) as mock_urlopen, \
+            mock.patch('pymovements.dataset.websource.time.sleep') as mock_sleep, \
+            mock.patch('pymovements.dataset.websource.random.uniform', return_value=1.0):
+        with pytest.raises(RuntimeError, match='after 2 attempts'):
+            source.download(
+                tmp_path, verbose=False, max_retries=3, max_retry_wait=1.0,
+            )
+
+    assert mock_urlopen.call_count == 2
+    mock_sleep.assert_called_once_with(1.0)
+
+
+def test_websource_download_max_retries_zero_fails_immediately(tmp_path):
+    source = WebSource(url='http://example.com/file.zip', filename='file.zip')
+    error = make_http_error(source.url, 429)
+    responses = [error, FakeResponse(b'file content')]
+
+    with mock.patch('urllib.request.urlopen', side_effect=responses) as mock_urlopen, \
+            mock.patch('pymovements.dataset.websource.time.sleep') as mock_sleep:
+        with pytest.raises(RuntimeError, match='after 1 attempt'):
+            source.download(tmp_path, verbose=False, max_retries=0)
+
+    assert mock_urlopen.call_count == 1
+    mock_sleep.assert_not_called()
+
+
+def test_websource_download_prints_retry_notice_when_verbose(tmp_path, capsys):
+    source = WebSource(url='http://example.com/file.zip', filename='file.zip')
+    error = make_http_error(source.url, 429, retry_after='2')
+    response = FakeResponse(b'file content')
+
+    with mock.patch('urllib.request.urlopen', side_effect=[error, response]), \
+            mock.patch('pymovements.dataset.websource.time.sleep'):
+        filepath = source.download(tmp_path, verbose=True)
+
+    assert filepath.read_bytes() == b'file content'
+    assert (
+        f'Retrying {source.url} in 2 seconds (attempt 2 of {MAX_RETRIES + 1}).'
+        in capsys.readouterr().out
+    )
 
 
 @pytest.mark.parametrize(

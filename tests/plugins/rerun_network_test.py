@@ -17,15 +17,14 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-"""Test that network tests receive the retry marker."""
+"""Test that network tests receive the network marker without retry markers."""
 import pytest
 
 
 @pytest.mark.network
-def test_network_marker_implies_flaky_rerun(request):
-    marker = request.node.get_closest_marker('flaky')
-    assert marker is not None
-    assert marker.kwargs == {'reruns': 2, 'reruns_delay': 30}
+def test_network_test_has_no_flaky_marker(request):
+    assert request.node.get_closest_marker('network') is not None
+    assert request.node.get_closest_marker('flaky') is None
 
 
 def test_non_network_test_has_no_flaky_marker(request):
