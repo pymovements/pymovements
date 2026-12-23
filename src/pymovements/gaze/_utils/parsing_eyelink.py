@@ -592,6 +592,20 @@ def _migrate_samples_to_binocular(
         samples[channel] = values
 
 
+def _restore_integer_2khz_sample_times(times: list[float], interrupted_pairs: set[int]) -> None:
+    """Restore the half-millisecond sample times for unambiguous integer pairs in place."""
+    for index in range(1, len(times)):
+        time = times[index]
+        if time != times[index - 1] or index in interrupted_pairs:
+            continue
+
+        if (
+            (index < 2 or times[index - 2] < time)
+            and (index + 1 == len(times) or time < times[index + 1])
+        ):
+            times[index] += 0.5
+
+
 def parse_eyelink(
         file: Path | str | IO[str] | IO[bytes],
         patterns: list[dict[str, Any] | str] | None = None,
@@ -782,6 +796,10 @@ def parse_eyelink(
     current_layout: _EyeLayout | None = None
     mono_eye_seen: _MonocularEye | None = None
 
+    integer_sample_times = True
+    previous_line_was_sample = False
+    interrupted_pairs: set[int] = set()
+
     # Single pass: collect events, patterns, samples, samples config, and metadata
     for line in lines:
         # Gaze sample lines start with a digit (their timestamp); every other line is an event,
@@ -842,14 +860,25 @@ def parse_eyelink(
                             samples[channel].append(None)
 
                 timestamp = float(timestamp_s)
+                if integer_sample_times:
+                    integer_sample_times = timestamp_s.isdecimal()
+                    if (
+                        not previous_line_was_sample and samples['time']
+                        and timestamp == samples['time'][-1]
+                    ):
+                        interrupted_pairs.add(len(samples['time']))
                 samples['time'].append(timestamp)
 
+            previous_line_was_sample = eye_tracking_sample_match is not None
             # A sample line directly after !CAL ends the calibration entry with its timestamp only.
             if cal_timestamp is not None:
                 calibrations.append({'timestamp': cal_timestamp})
                 cal_timestamp = None
 
             continue
+
+        # A non-sample line can mark a trial or recording boundary.
+        previous_line_was_sample = False
 
         # Collect event starts/ends for deterministic matching
         # Store context BEFORE processing this line's patterns (context is from previous lines)
@@ -1056,6 +1085,12 @@ def parse_eyelink(
                 f' Using the value from the samples message.',
             )
     metadata['sampling_rate'] = sampling_rate_samples_config
+    if (
+        integer_sample_times and sampling_rate_samples_config == 2000
+        and all(int(config['sampling_rate']) == 2000 for config in recording_config)
+    ):
+        _restore_integer_2khz_sample_times(samples['time'], interrupted_pairs)
+
     # the actual tracked eye is in the samples config, not in the recording config
     # the recording config contains the eyes that were recorded
     # RECCFG uses L/R/LR, SAMPLES uses LEFT/RIGHT/LEFT RIGHT

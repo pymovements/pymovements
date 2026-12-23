@@ -1415,6 +1415,93 @@ _MONOCULAR_HEADER = (
 _MONOCULAR_HEADER_MESSAGE_TIME = timedelta(milliseconds=100)
 
 
+@pytest.mark.parametrize(
+    ('sample_rate', 'records', 'expected_times'),
+    [
+        pytest.param(
+            2000, [1000, 1000, 1001, 1001, 1002, 1002],
+            [1000, 1000.5, 1001, 1001.5, 1002, 1002.5], id='integer-pairs',
+        ),
+        pytest.param(
+            2000, [1000.0, 1000.5, 1001.0, 1001.5],
+            [1000, 1000.5, 1001, 1001.5], id='decimal-export',
+        ),
+        pytest.param(
+            2000, [1000, 1000, 1001.0], [1000, 1000, 1001], id='mixed-format',
+        ),
+        pytest.param(
+            1000, [1000, 1000, 1001], [1000, 1000, 1001], id='different-rate',
+        ),
+        pytest.param(
+            2000, [1000, 1000, 1001, 1004, 1004, 1005],
+            [1000, 1000.5, 1001, 1004, 1004.5, 1005], id='missing-samples',
+        ),
+        pytest.param(
+            2000, [1000, '1000? invalid sample', 1000], [1000, 1000], id='malformed-line',
+        ),
+        pytest.param(
+            2000, [1000, 'MSG 1000 TRIALID 2', 1000], [1000, 1000], id='trial-boundary',
+        ),
+        pytest.param(
+            2000, [1000, 'END 1000 SAMPLES EVENTS RES 1280 1024', 'START 1000 LEFT SAMPLES', 1000],
+            [1000, 1000], id='recording-boundary',
+        ),
+        pytest.param(
+            2000, [1000, 1000, 'MSG 1000 label', 1000, 1001, 1001],
+            [1000, 1000, 1000, 1001, 1001.5], id='more-than-two-samples',
+        ),
+        pytest.param(
+            2000, [1001, 1001, 1000, 1000], [1001, 1001, 1000, 1000], id='out-of-order-samples',
+        ),
+    ],
+)
+def test_from_asc_restores_integer_2khz_sample_pairs(sample_rate, records, expected_times):
+    header = _MONOCULAR_HEADER.replace('1000', str(sample_rate))
+    body = ''.join(
+        f'{record}\n' if isinstance(record, str) else f'{record}\t10.0\t20.0\t3.0\t0.0\t.....\n'
+        for record in records
+    )
+
+    gaze = from_asc(io.StringIO(header + body))
+
+    assert gaze.samples['time'].to_list() == [
+        timedelta(milliseconds=time) for time in expected_times
+    ]
+
+
+def test_from_asc_preserves_event_and_message_times_when_restoring_samples():
+    content = (
+        _MONOCULAR_HEADER.replace('1000', '2000')
+        + 'SFIX L 1000\n'
+        + '1000\t10.0\t20.0\t3.0\t0.0\t.....\n'
+        + '1000\t10.0\t20.0\t3.0\t0.0\t.....\n'
+        + 'EFIX L 1000 1000 1 10.0 20.0 3.0\n'
+        + 'MSG 1000 marker\n'
+    )
+
+    gaze = from_asc(io.StringIO(content), events=True, messages=True)
+
+    assert gaze.samples['time'].to_list() == [timedelta(seconds=1), timedelta(microseconds=1000500)]
+    assert gaze.events.frame['onset'].to_list() == [timedelta(seconds=1)]
+    assert gaze.events.frame['duration'].to_list() == [timedelta(milliseconds=1)]
+    assert gaze.messages.filter(pl.col('content') == 'marker')['time'].to_list() == [
+        timedelta(seconds=1),
+    ]
+
+
+def test_from_asc_preserves_integer_samples_when_sampling_rates_disagree():
+    content = (
+        _MONOCULAR_HEADER.replace('RATE\t1000.00', 'RATE\t2000.00')
+        + '1000\t10.0\t20.0\t3.0\t0.0\t.....\n'
+        + '1000\t10.0\t20.0\t3.0\t0.0\t.....\n'
+    )
+
+    with pytest.warns(UserWarning, match="give inconsistent values for 'sampling_rate'"):
+        gaze = from_asc(io.StringIO(content))
+
+    assert gaze.samples['time'].to_list() == [timedelta(seconds=1), timedelta(seconds=1)]
+
+
 def test_from_asc_skips_malformed_sample_line():
     """A digit-first line that is not a valid sample is skipped."""
     content = (
