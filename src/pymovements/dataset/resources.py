@@ -32,6 +32,7 @@ from deprecated.sphinx import deprecated
 
 from pymovements._utils.checks import check_is_mutual_exclusive
 from pymovements._utils.html import repr_html
+from pymovements._utils.strings import curly_to_regex
 from pymovements.dataset.websource import WebSource
 
 
@@ -53,7 +54,7 @@ class ResourceDefinition:
         be parsed as metadata will appear in the `fileinfo` dataframe. (default: None)
     filename_pattern_schema_overrides: dict[str, type] | None
         If named groups are present in the `filename_pattern`, this specifies their particular
-        datatypes. (default: None)
+        datatypes. Keys must match named groups in the `filename_pattern`. (default: None)
     load_function: str | None
         The name of the function used to load the data files. If None, the function is determined
         by the file extension. Refer to :ref:`gaze-io` for available function names. (default: None)
@@ -107,7 +108,7 @@ class ResourceDefinition:
         be parsed as metadata will appear in the `fileinfo` dataframe. (default: None)
     filename_pattern_schema_overrides: dict[str, type] | None
         If named groups are present in the `filename_pattern`, this specifies their particular
-        datatypes. (default: None)
+        datatypes. Keys must match named groups in the `filename_pattern`. (default: None)
     load_function: str | None
         The name of the function used to load the data files. If None, the function is determined
         by the file extension. Refer to :ref:`gaze-io` for available function names. (default: None)
@@ -166,6 +167,26 @@ class ResourceDefinition:
         if load_kwargs is None:
             load_kwargs = {}
         self.load_kwargs = load_kwargs
+
+        self._validate_filename_pattern_schema_overrides()
+
+    def _validate_filename_pattern_schema_overrides(self) -> None:
+        """Validate schema override keys against the named groups of the filename pattern."""
+        if not self.filename_pattern_schema_overrides or self.filename_pattern is None:
+            return
+
+        named_groups = curly_to_regex(self.filename_pattern).groupindex
+        unknown_keys = sorted(
+            key for key in self.filename_pattern_schema_overrides if key not in named_groups
+        )
+        if unknown_keys:
+            available = ', '.join(named_groups) or 'none'
+            raise ValueError(
+                'filename_pattern_schema_overrides contains keys that are not named groups '
+                f"in filename_pattern '{self.filename_pattern}': "
+                f"{', '.join(repr(key) for key in unknown_keys)}. "
+                f'Available named groups: {available}.',
+            )
 
     def _inline_websource(self, attr: str) -> WebSource | None:
         """Return the inline ``WebSource``, raising if the source is a named reference."""
