@@ -18,6 +18,9 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 """Test the resample transformation function."""
+import math
+
+import numpy as np
 import polars as pl
 import pytest
 from polars.testing import assert_frame_equal
@@ -915,3 +918,126 @@ def test_resample_raises_error(kwargs, exception, msg_substrings):
     msg, = excinfo.value.args
     for msg_substring in msg_substrings:
         assert msg_substring.lower() in msg.lower()
+
+
+@pytest.mark.parametrize(
+    ('strategy', 'rate', 'expected'),
+    [
+        pytest.param('forward', 1000, [0, 0, 0], id='forward-1khz'),
+        pytest.param('forward', 2000, [0, 0, 0, 100, 0], id='forward-2khz'),
+        pytest.param('forward', 4000, [0, 0, 0, 0, 0, 100, 100, 100, 0], id='forward-4khz'),
+        pytest.param('backward', 1000, [0, 100, 0], id='backward-1khz'),
+        pytest.param('backward', 2000, [0, 100, 100, 0, 0], id='backward-2khz'),
+        pytest.param('backward', 4000, [0, 100, 100, 100, 100, 0, 0, 0, 0], id='backward-4khz'),
+        pytest.param('interpolate_nearest', 1000, [0, 100, 0], id='nearest-1khz'),
+        pytest.param('interpolate_nearest', 2000, [0, 0, 100, 100, 0], id='nearest-2khz'),
+        pytest.param(
+            'interpolate_nearest', 4000, [0, 0, 0, 100, 100, 100, 100, 0, 0], id='nearest-4khz',
+        ),
+        pytest.param('interpolate_linear', 1000, [0, 1000 / 11, 0], id='linear-1khz'),
+        pytest.param(
+            'interpolate_linear', 2000, [0, 500 / 11, 1000 / 11, 500 / 9, 0], id='linear-2khz',
+        ),
+        pytest.param(
+            'interpolate_linear', 4000,
+            [0, 250 / 11, 500 / 11, 750 / 11, 1000 / 11, 750 / 9, 500 / 9, 250 / 9, 0],
+            id='linear-4khz',
+        ),
+    ],
+)
+def test_off_grid_samples_contribute_to_resampling(strategy, rate, expected):
+    """An off-grid impulse contributes to each strategy without adding an output row."""
+    df = pl.DataFrame({
+        'time': [0., 1.1, 2.],
+        'x': [0., 100., 0.],
+        'other': ['start', 'off-grid', 'end'],
+    })
+
+    result = resample(df, resampling_rate=rate, fill_null_strategy=strategy, columns='x')
+
+    assert result['time'].to_list() == pytest.approx(np.linspace(0., 2., len(expected)))
+    assert result['x'].to_list() == pytest.approx(expected)
+    assert result['other'].to_list() == ['start', *([None] * (len(expected) - 2)), 'end']
+
+
+@pytest.mark.parametrize(
+    'strategy',
+    ['forward', 'backward', 'interpolate_linear', 'interpolate_nearest'],
+)
+def test_off_grid_duration_preserves_original_numeric_nulls(strategy):
+    """Only added rows are filled; existing nulls in nested numeric columns stay null."""
+    df = pl.DataFrame({
+        'time': pl.Series([0, 550, 1000, 2000], dtype=pl.Duration('us')),
+        'pixel': [[0., 0.], [100., 100.], [None, 50.], [0., 0.]],
+    })
+    result = resample(
+        df, resampling_rate=2000, fill_null_strategy=strategy, n_components=2,
+    )
+    assert result['time'].dt.total_microseconds().to_list() == [0, 500, 1000, 1500, 2000]
+    assert result['pixel'].list.get(0)[2] is None
+    assert result['pixel'].list.get(1)[2] == 50.
+
+
+def test_off_grid_nearest_tie_uses_later_observation():
+    """Use elapsed distance, preserving the established nearest tie rule."""
+    df = pl.DataFrame({'time': [0., 0.25, 0.75, 1.], 'x': [0., 5., 9., 0.]})
+
+    result = resample(df, resampling_rate=2000, fill_null_strategy='interpolate_nearest')
+
+    assert result['x'].to_list() == [0., 9., 0.]
+
+
+def test_off_grid_no_filling_keeps_only_exact_values():
+    """Without a fill strategy, off-grid observations are not carried over."""
+    df = pl.DataFrame({'time': [0., 1.1, 2.], 'x': [0., 100., 0.]})
+
+    result = resample(df, resampling_rate=2000, fill_null_strategy=None)
+
+    assert result['x'].to_list() == [0., None, None, None, 0.]
+
+
+def test_off_grid_final_observation_does_not_extend_grid():
+    """A final off-grid observation anchors interpolation but adds no output row."""
+    df = pl.DataFrame({'time': [10_300, 11_400], 'x': [0., 100.]})
+    df = df.with_columns(pl.col('time').cast(pl.Duration('us')))
+
+    result = resample(df, resampling_rate=1000)
+
+    assert result['time'].dt.total_microseconds().to_list() == [10_300, 11_300]
+    assert result['x'].to_list() == pytest.approx([0., 100 / 1.1])
+
+
+@pytest.mark.parametrize(
+    ('strategy', 'expected'),
+    [
+        pytest.param('interpolate_nearest', 100., id='nearest'),
+        pytest.param('interpolate_linear', 100 * 750 / 1450, id='linear'),
+    ],
+)
+@pytest.mark.parametrize('missing', [None, math.nan], ids=['null', 'nan'])
+def test_off_grid_interpolation_skips_missing_anchors(strategy, expected, missing):
+    """Leave an original missing value intact without using it to fill another row."""
+    df = pl.DataFrame({
+        'time': pl.Series([0, 550, 1000, 2000], dtype=pl.Duration('us')),
+        'x': [0., 100., missing, 0.],
+    })
+
+    result = resample(df, resampling_rate=4000, fill_null_strategy=strategy, columns='x')
+
+    values = result.with_columns(pl.col('time').dt.total_microseconds())
+    assert values.filter(pl.col('time') == 1000)['x'].item() is None
+    assert values.filter(pl.col('time') == 1250)['x'].item() == pytest.approx(expected)
+
+
+@pytest.mark.parametrize('strategy', ['interpolate_nearest', 'interpolate_linear'])
+def test_off_grid_interpolation_without_observations(strategy):
+    """The public transform keeps every output missing when no valid anchor exists."""
+    df = pl.DataFrame({
+        'time': [0., 0.75, 2.],
+        'x': pl.Series([None, None, None], dtype=pl.Float64),
+    })
+
+    result = resample(df, resampling_rate=2000, fill_null_strategy=strategy, columns='x')
+
+    assert result['time'].to_list() == [0., 0.5, 1., 1.5, 2.]
+    assert result['x'].to_list() == [None] * 5
