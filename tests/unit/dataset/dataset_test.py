@@ -2776,6 +2776,24 @@ def test_two_resources_same_content_different_filename_pattern(tmp_path):
     assert dataset.fileinfo['precomputed_events']['filepath'].to_list() == ['foo.csv', 'bar.csv']
 
 
+@pytest.mark.parametrize(
+    ('pattern', 'filename'),
+    [('{test', '{test'), ('test}', 'test}'), ('{{test}', '{test}'), ('{test}}', 'example}')],
+)
+def test_scan_rejects_unbalanced_filename_braces(tmp_path, pattern, filename):
+    dirpath = tmp_path / 'precomputed_events'
+    dirpath.mkdir()
+    (dirpath / filename).touch()
+    definition = DatasetDefinition(
+        name='example',
+        resources=[{'content': 'precomputed_events', 'filename_pattern': pattern}],
+    )
+    dataset = Dataset(definition=definition, path=tmp_path)
+
+    with pytest.raises(SyntaxError, match='Invalid filename pattern'):
+        dataset.scan()
+
+
 def test_unsupported_content_type(tmp_path):
     definition = DatasetDefinition(
         name='example',

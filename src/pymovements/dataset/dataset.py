@@ -337,6 +337,8 @@ class Dataset:
             If no regular expression for parsing filenames is defined.
         RuntimeError
             If an error occurred during matching filenames or no files have been found.
+        SyntaxError
+            If a filename pattern contains unbalanced braces.
         """
         self.fileinfo, self._files = dataset_files.scan_dataset(
             definition=self.definition, paths=self.paths,
