@@ -174,6 +174,7 @@ MSG_REGEX = (
     r'(?:(?P<offset>[-+]?\d+)\s+(?=\S))?'
     r'(?P<content>.*)'
 )
+LOST_MESSAGE_REGEX = r'ERROR\s+(?:MESSAGES|COMMANDS)\s+LOST\s+\d+\s*\Z'
 
 
 def _match_regex(
@@ -598,7 +599,7 @@ def parse_eyelink(
         schema: dict[str, Any] | None = None,
         metadata_patterns: list[dict[str, Any] | str] | None = None,
         encoding: str | None = None,
-        messages: bool | Sequence[str] = False,
+        messages: bool | Sequence[str] | None = None,
         extend_resolution: bool | None = None,
         events: bool | str | Sequence[str] = True,
 ) -> tuple[pl.DataFrame, pl.DataFrame, dict[str, Any], pl.DataFrame | None]:
@@ -620,16 +621,13 @@ def parse_eyelink(
         Text encoding of the file. If None, the locale encoding is used.
         Only applies to file paths and binary file objects; text file objects
         are already decoded. (default: None)
-    messages: bool | Sequence[str]
-        Flag indicating if any additional messages should be parsed from the asc file
-        and returned as a DataFrame with 'time' (f64) and 'content' (str) columns.
-        The message format is 'MSG <timestamp> [offset] <content>', see Notes.
-        If True, all available messages will be parsed from the asc,
-        alternatively, a list of regular expressions can be passed and only the
-        messages that match any of the regular expressions will be kept.
-        Regular expressions are only applied to the message content,
-        implicitly parsing the `MSG <timestamp> [offset]` prefix.
-        (default: False)
+    messages: bool | Sequence[str] | None
+        Which messages to return as a DataFrame with ``time`` and ``content`` columns.
+        The default, None, keeps only EyeLink's ``ERROR MESSAGES LOST`` and
+        ``ERROR COMMANDS LOST`` records. True keeps all messages. A list of regular
+        expressions keeps messages whose content matches any of the expressions.
+        False or an empty list suppresses message collection. Each retained loss
+        record warns with its source line. See Notes for timestamp offsets.
     extend_resolution: bool | None
         Flag indicating if the screen resolution should be extended by 1 pixel.
         If None, the resolution is extended unless the file was recorded by libeyelink.py.
@@ -653,7 +651,7 @@ def parse_eyelink(
     TypeError
         If the `file` parameter is not a string, Path, or file-like object.
     ValueError
-        If the `messages` parameter is not bool or a list of strings, or if `events` names an
+        If the `messages` parameter is not None, bool or a list of strings, or if `events` names an
         unknown event type.
 
     Notes
@@ -739,7 +737,7 @@ def parse_eyelink(
     event_starts: list[tuple[str, str, float]] = []
     event_ends: list[tuple[str, str, float, float, float]] = []
 
-    if not isinstance(messages, (bool, list)) or (
+    if (messages is not None and not isinstance(messages, (bool, list))) or (
         isinstance(messages, list)
         and not all(isinstance(regexp, str) for regexp in messages)
     ):
@@ -761,7 +759,7 @@ def parse_eyelink(
                 f'supported are: {list(EYELINK_EVENT_TYPES)}',
             )
 
-    messages_list: list[tuple[float, str]] = []
+    messages_list: list[tuple[float, str, int | None]] = []
     num_negative_message_times = 0
 
     cal_timestamp: float | None = None
@@ -783,7 +781,7 @@ def parse_eyelink(
     mono_eye_seen: _MonocularEye | None = None
 
     # Single pass: collect events, patterns, samples, samples config, and metadata
-    for line in lines:
+    for line_number, line in enumerate(lines, start=1):
         # Gaze sample lines start with a digit (their timestamp); every other line is an event,
         # config or metadata line. Dispatch on the first character so the many non-sample regexes
         # are not evaluated for every sample line.
@@ -954,8 +952,10 @@ def parse_eyelink(
                     float(match.groupdict()['timestamp']) - float(start_recording_timestamp)
                 )
             start_recording_timestamp = None
-        if messages and message:
-            messages_list.append(message)
+        if message is not None and (messages is None or messages):
+            is_loss = _match_regex(LOST_MESSAGE_REGEX, message[1]) is not None
+            if messages or is_loss:
+                messages_list.append((*message, line_number if is_loss else None))
 
         if message is not None and _match_regex(CALIBRATION_TIMESTAMP_REGEX, line_without_offset):
             cal_timestamp = message_time
@@ -1117,13 +1117,13 @@ def parse_eyelink(
     gaze_df = pl.from_dict(data=samples).cast(gaze_schema_overrides)
     event_df = pl.from_dict(data=event_columns).cast(event_schema_overrides)
 
-    # Only return messages if `messages` not False or []. Otherwise, return None.
-    if messages:
+    if messages or messages_list:
         messages_df = pl.DataFrame(
             data=messages_list,
             schema={
                 'time': pl.Float64,
                 'content': pl.String,
+                'loss_line_number': pl.Int64,
             },
             orient='row',
         )
@@ -1139,6 +1139,12 @@ def parse_eyelink(
                     strict=True,  # Raises error if regexp not valid
                 ),
             )
+        for loss_line_number in messages_df['loss_line_number'].drop_nulls().sort():
+            source_line = lines[loss_line_number - 1].rstrip('\r\n')
+            warnings.warn(
+                f"EyeLink data loss in '{file_name}', line {loss_line_number}: {source_line}",
+            )
+        messages_df = messages_df.drop('loss_line_number')
     else:
         messages_df = None
 

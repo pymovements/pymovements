@@ -399,7 +399,7 @@ def from_asc(
         encoding: str | None = None,
         events: bool | str | list[str] = False,
         parse_offset: bool = False,
-        messages: bool | list[str] = False,
+        messages: bool | list[str] | None = None,
         metadata: dict[str, Any] | None = None,
         extend_resolution: bool | None = None,
 ) -> Gaze:
@@ -451,16 +451,12 @@ def from_asc(
         An end timestamp is the last sample of an event, so the column is declared inclusive and
         each reported duration is checked against it. Only used with ``events``.
         (default: False)
-    messages: bool | list[str]
-        Flag indicating if any additional messages should be parsed from the asc file
-        and stored in :py:class:`pymovements.gaze.experiment.Experiment`.
-        The message format is 'MSG <timestamp> [offset] <content>', see Notes.
-        If True, all available messages will be parsed from the asc,
-        alternatively, a list of regular expressions can be passed, and only the
-        messages that match any of the regular expressions will be kept.
-        Regular expressions are only applied to the message content,
-        implicitly parsing the `MSG <timestamp> [offset]` prefix.
-        (default: False)
+    messages: bool | list[str] | None
+        Which messages to store in ``Gaze.messages``. The default, None, keeps only
+        EyeLink's ``ERROR MESSAGES LOST`` and ``ERROR COMMANDS LOST`` records.
+        True keeps all messages. A list of regular expressions keeps messages whose content
+        matches any of the expressions. False or an empty list suppresses message collection.
+        Each retained loss record warns with its source line. See Notes for timestamp offsets.
     metadata: dict[str, Any] | None
         Dictionary containing additional metadata. When ``file`` is a path, a ``Sources``
         entry holding the path as given is added unless already present. (default: None)
