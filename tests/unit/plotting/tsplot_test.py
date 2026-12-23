@@ -274,6 +274,52 @@ def test_tsplot_events(gaze):
     assert [text.get_text() for text in legend.get_texts()] == ['fixation', 'saccade']
 
 
+@pytest.mark.parametrize(
+    ('show_events', 'labels', 'colors'),
+    [
+        pytest.param(False, [], [], id='disabled'),
+        pytest.param([], [], [], id='empty-selection'),
+        pytest.param('saccade', ['saccade'], ['tab:orange'], id='single-name'),
+        pytest.param(['fixation'], ['fixation'], ['tab:blue'], id='name-list'),
+        pytest.param(
+            ['saccade', 'fixation', 'saccade'], ['fixation', 'saccade'],
+            ['tab:blue', 'tab:orange'], id='repeated-name',
+        ),
+    ],
+)
+def test_tsplot_events_selection(gaze, show_events, labels, colors):
+    gaze.unnest('pixel', output_columns=['x_pix', 'y_pix'])
+
+    fig, _ = tsplot(gaze=gaze, show_events=show_events)
+
+    for ax in fig.axes:
+        assert [patch.get_facecolor() for patch in ax.patches] == [
+            to_rgba(color, alpha=0.5) for color in colors
+        ]
+    assert [label for ax in fig.axes for label in ax.get_legend_handles_labels()[1]] == labels
+
+
+@pytest.mark.parametrize(
+    ('show_events', 'labels', 'warning'),
+    [
+        pytest.param('blink', [], "no events match 'blink'", id='missing-only'),
+        pytest.param(
+            ['saccade', 'blink', 'pursuit'], ['saccade'],
+            "no events match 'blink', 'pursuit'", id='partial-match',
+        ),
+    ],
+)
+def test_tsplot_events_selection_warns_on_unknown_names(gaze, show_events, labels, warning):
+    gaze.unnest('pixel', output_columns=['x_pix', 'y_pix'])
+
+    with pytest.warns(UserWarning, match=warning) as captured:
+        fig, ax = tsplot(gaze=gaze, show_events=show_events)
+
+    assert captured[0].filename == __file__
+    assert len(ax.patches) == len(labels)
+    assert [label for axis in fig.axes for label in axis.get_legend_handles_labels()[1]] == labels
+
+
 def test_tsplot_events_empty_events_frame():
     gaze = Gaze(
         samples=pl.DataFrame({'x': [0.0, 1.0, 2.0], 'y': [3.0, 4.0, 5.0]}),
