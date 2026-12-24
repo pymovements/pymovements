@@ -63,7 +63,7 @@ from pymovements.synthetic import step_function
                 'minimum_duration': None,
             },
             TypeError,
-            "'<=' not supported between instances of 'NoneType' and 'int'",
+            'minimum_duration must be a number, a timedelta or a polars duration expression',
             id='duration_threshold_none_raises_type_error',
         ),
         pytest.param(
@@ -898,3 +898,24 @@ def test_idt_onsets_and_durations_on_a_constant_interval_grid():
 def test_idt_timesteps_exceptions(kwargs, exception, exception_message):
     with pytest.raises(exception, match=exception_message):
         idt(**kwargs)
+
+
+@pytest.mark.parametrize(
+    'minimum_duration',
+    [
+        pytest.param(timedelta(milliseconds=100), id='timedelta'),
+        pytest.param(np.timedelta64(100, 'ms'), id='timedelta64'),
+        pytest.param(pl.duration(milliseconds=100), id='polars_duration'),
+    ],
+)
+def test_idt_accepts_duration_minimum_duration(minimum_duration):
+    # A 100 ms fixation at 1000 Hz sits exactly on the threshold, so a wrong unit would drop it.
+    positions = step_function(length=100, steps=[0], values=[(0, 0)])
+
+    events = idt(
+        positions, minimum_duration=minimum_duration, dispersion_threshold=1, sampling_rate=1000,
+    )
+    expected = idt(positions, minimum_duration=100, dispersion_threshold=1, sampling_rate=1000)
+
+    assert expected.frame.height == 1
+    assert_frame_equal(events.frame, expected.frame)
