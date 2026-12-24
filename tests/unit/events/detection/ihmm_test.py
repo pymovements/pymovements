@@ -25,6 +25,7 @@ from datetime import timedelta
 import numpy as np
 import polars as pl
 import pytest
+from polars.testing import assert_frame_equal
 
 import pymovements as pm
 from pymovements.events.detection.idt import idt
@@ -1199,13 +1200,34 @@ def test_ihmm_returns_no_events_for_empty_velocities():
     assert len(events.frame) == 0
 
 
-def test_ihmm_rejects_non_integer_minimum_duration():
+@pytest.mark.parametrize(
+    'minimum_duration',
+    [
+        pytest.param(100.0, id='float'),
+        pytest.param(timedelta(milliseconds=100), id='timedelta'),
+        pytest.param(np.timedelta64(100, 'ms'), id='timedelta64'),
+        pytest.param(pl.duration(milliseconds=100), id='polars_duration'),
+    ],
+)
+def test_ihmm_accepts_duration_minimum_duration(minimum_duration):
+    # A 100 ms low-velocity block at 1000 Hz sits exactly on the threshold, so a wrong unit would
+    # drop it.
+    velocities = np.array([[10.0, 10.0]] * 2 + [[0.0, 0.0], [0.1, 0.1]] * 50 + [[10.0, 10.0]] * 2)
+
+    events = ihmm(velocities=velocities, minimum_duration=minimum_duration, sampling_rate=1000)
+    expected = ihmm(velocities=velocities, minimum_duration=100, sampling_rate=1000)
+
+    assert expected.frame.height == 1
+    assert_frame_equal(events.frame, expected.frame)
+
+
+def test_ihmm_rejects_non_duration_minimum_duration():
     velocities = np.array([[0.0, 0.0], [1.0, 1.0]])
 
-    with pytest.raises(TypeError, match='minimum_duration must be of type int'):
+    with pytest.raises(TypeError, match='minimum_duration must be a number'):
         ihmm(
             velocities=velocities,
-            minimum_duration=1.5,
+            minimum_duration='100',
             sampling_rate=1000,
         )
 
@@ -1221,11 +1243,10 @@ def test_ihmm_rejects_zero_or_negative_minimum_duration():
         )
 
 
-def test_ihmm_rejects_negative_fractional_minimum_duration_as_type_error():
-    """A negative non-integer must fail the type check first, not the value check."""
+def test_ihmm_rejects_negative_fractional_minimum_duration():
     velocities = np.array([[0.0, 0.0], [1.0, 1.0]])
 
-    with pytest.raises(TypeError, match='minimum_duration must be of type int'):
+    with pytest.raises(ValueError, match='minimum_duration must be greater than 0'):
         ihmm(
             velocities=velocities,
             minimum_duration=-1.5,

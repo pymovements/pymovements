@@ -77,7 +77,7 @@ repos:
       - id: nbqa-pyupgrade
         args: [ "--py311-plus" ]
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v2.4.1
+    rev: v2.5.0
     hooks:
       - id: mypy
         additional_dependencies: [ pandas-stubs, types-tqdm, types-PyYAML ]
@@ -133,7 +133,7 @@ repos:
             '--ignore=D101,D102,D103,D107,D203,D213',
           ]
   - repo: https://github.com/PyCQA/pylint
-    rev: v4.2.0b1
+    rev: v4.2.1
     hooks:
       - id: pylint
         name: pylint
