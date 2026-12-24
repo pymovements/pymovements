@@ -24,13 +24,14 @@ import abc
 import dataclasses
 import inspect
 import numbers
-import re
 import secrets
 from collections.abc import Callable
 from typing import Any
 from typing import ClassVar
+from typing import dataclass_transform
 from typing import Generic
 from typing import Literal
+from typing import TYPE_CHECKING
 from typing import TypeVar
 from warnings import warn
 
@@ -54,19 +55,11 @@ PROVENANCE_KEY = 'synthetic'
 
 OutputT = TypeVar('OutputT', Events, Gaze)
 
-_CLASS_VAR_PATTERN = re.compile(r'(?:\w+\.)?ClassVar\b')
 
-
-def _is_class_var(annotation: Any) -> bool:
-    """Return whether an annotation declares a class variable rather than a dataclass field.
-
-    The annotation is matched as a string, since postponed annotations are strings that cannot
-    always be evaluated. Like ``dataclasses``, only a leading ``ClassVar``, optionally qualified by
-    a module, counts, so that ``ClassVariant`` or ``Annotated[int, 'ClassVar']`` stay fields.
-    """
-    return _CLASS_VAR_PATTERN.match(str(annotation).strip('\'"')) is not None
-
-
+@dataclass_transform(
+    kw_only_default=True,
+    field_specifiers=(dataclasses.field, dataclasses.Field),
+)
 class _Generator(abc.ABC, Generic[OutputT]):
     """Shared behaviour of event and sample generators."""
 
@@ -76,6 +69,26 @@ class _Generator(abc.ABC, Generic[OutputT]):
 
     # Each level declares the abstract method; concrete generators narrow its run parameters.
     _generate: Callable[..., OutputT]
+
+    if TYPE_CHECKING:
+        # Concrete subclasses receive these fields during their dataclass transformation.
+        __dataclass_fields__: ClassVar[dict[str, dataclasses.Field[Any]]]
+
+    def __init_subclass__(cls, *, _auto_dataclass: bool = True, **dataclass_kwargs: Any) -> None:
+        """Apply dataclass options to a generator subclass."""
+        super().__init_subclass__()
+        if not _auto_dataclass:
+            return
+        if dataclass_kwargs.get('slots') or dataclass_kwargs.get('weakref_slot'):
+            raise TypeError('Generator dataclasses do not support slots=True or weakref_slot=True')
+
+        dataclass_kwargs.setdefault('kw_only', True)
+        if 'frozen' not in dataclass_kwargs and any(
+            getattr(getattr(base, '__dataclass_params__', None), 'frozen', False)
+            for base in cls.__mro__[1:]
+        ):
+            dataclass_kwargs['frozen'] = True
+        dataclasses.dataclass(**dataclass_kwargs)(cls)
 
     def to_dict(self) -> dict[str, Any]:
         """Return the parameters the generator was constructed with.
@@ -89,12 +102,6 @@ class _Generator(abc.ABC, Generic[OutputT]):
         -------
         dict[str, Any]
             The hyperparameters, keyed by name.
-
-        Raises
-        ------
-        TypeError
-            If the generator is not a dataclass, or one of its classes annotates fields without
-            being one.
         """
         return {
             field.name: getattr(self, field.name)
@@ -233,35 +240,7 @@ class _Generator(abc.ABC, Generic[OutputT]):
         return {**defaults, **run}
 
     def _fields(self) -> tuple[dataclasses.Field[Any], ...]:
-        """Return the dataclass fields, rejecting a generator whose hyperparameters are unknown."""
-        if not dataclasses.is_dataclass(self):
-            raise TypeError(
-                f'{type(self).__name__} must be a dataclass, so that its hyperparameters are '
-                'recorded and the run can be reproduced; decorate it with @dataclasses.dataclass',
-            )
-
-        # A subclass inherits the dataclass check above, so a class without the decorator passes
-        # it, and the fields it annotates would be left out of the constructor and the record.
-        for generator_class in type(self).__mro__:
-            # A plain mixin is no generator, and _Generator annotates the _generate hook, no field.
-            if (
-                not issubclass(generator_class, _Generator)
-                or generator_class is _Generator
-                or '__dataclass_fields__' in vars(generator_class)
-            ):
-                continue
-
-            undeclared = [
-                name for name, annotation in inspect.get_annotations(generator_class).items()
-                if not _is_class_var(annotation)
-            ]
-            if undeclared:
-                raise TypeError(
-                    f'{generator_class.__name__} annotates {undeclared} without being a dataclass '
-                    'itself, so they are no hyperparameters and the run cannot be reproduced; '
-                    'decorate it with @dataclasses.dataclass',
-                )
-
+        """Return the dataclass fields of the generator."""
         return dataclasses.fields(self)
 
     def _record_run(self, run: dict[str, Any]) -> dict[str, Any]:
@@ -319,7 +298,8 @@ class _Generator(abc.ABC, Generic[OutputT]):
         }
 
 
-class EventGenerator(_Generator[Events]):
+# The fieldless abstract base must leave direct subclasses free to opt into frozen=True.
+class EventGenerator(_Generator[Events], _auto_dataclass=False):
     """Base class for generators that produce an event sequence.
 
     An event generator decides which events occur and how long they last, for example a sequence
@@ -328,6 +308,17 @@ class EventGenerator(_Generator[Events]):
     ``rng`` are the generator's run parameters, such as a duration or an event sequence to
     complete. ``name`` is written without a type annotation, since an annotated ``name`` becomes a
     dataclass field and a hyperparameter.
+
+    The base class applies the dataclass transformation when creating each subclass.
+    Fields are keyword-only by default. Configure dataclass options as class keywords,
+    for example ``class MyGenerator(EventGenerator, frozen=True)``. Remove any explicit
+    ``@dataclasses.dataclass`` decorator and move its options to the class definition.
+    An explicit decorator is unsupported. It runs after the automatic transformation and can
+    leave an inconsistent class, for example a frozen class whose ``__init__`` is not frozen
+    and raises ``FrozenInstanceError``. ``slots=True`` and ``weakref_slot=True``
+    raise ``TypeError`` because these options require replacing the class.
+    Subclasses of frozen generators inherit freezing. Some type checkers may require an
+    override because the runtime inherits freezing independently of the dataclass defaults.
 
     Attributes
     ----------
@@ -338,10 +329,8 @@ class EventGenerator(_Generator[Events]):
     --------
     A generator that fills the requested duration with fixations of equal length:
 
-    >>> import dataclasses
     >>> import pymovements as pm
     >>> @pm.synthetic.register_generator
-    ... @dataclasses.dataclass
     ... class EvenFixations(pm.synthetic.EventGenerator):
     ...     name = 'even_fixations'
     ...     fixation_duration: float = 250.0
@@ -383,12 +372,13 @@ class EventGenerator(_Generator[Events]):
         """
 
 
-@dataclasses.dataclass(kw_only=True)
 class SampleGenerator(_Generator[Gaze]):
     """Base class for generators that produce gaze samples.
 
     A sample generator turns its conditioning input into gaze samples at its sampling rate.
     Subclasses are dataclasses whose fields, with ``sampling_rate``, are their hyperparameters.
+    Pass dataclass options as class keywords, as described in
+    :py:class:`~pymovements.synthetic.EventGenerator`.
     They set ``name``, without a type annotation as for event generators, and put their logic in
     ``_generate``, whose keyword arguments besides ``rng`` are the generator's run parameters. A
     run parameter named ``events`` is copied before ``_generate`` receives it, and that copy is
@@ -400,10 +390,9 @@ class SampleGenerator(_Generator[Gaze]):
     declare is rejected, and so are events it cannot render, before ``_generate`` sees them. The
     provenance record names the declared representation under ``'output'``, or ``None`` without
     a declaration, so that a velocity norm is not read as positions. A generator built for one
-    sampling rate declares that rate and redefines the field with it as its default, under
-    ``@dataclasses.dataclass(kw_only=True)`` so that the field stays keyword-only. A subclass
-    that defines ``__post_init__`` calls ``super().__post_init__()`` first, so the sampling rate
-    is checked.
+    sampling rate declares that rate and redefines the field with it as its default, with
+    keyword-only fields applied automatically by the base class. A subclass that defines
+    ``__post_init__`` calls ``super().__post_init__()`` first, so the sampling rate is checked.
 
     Attributes
     ----------
@@ -429,12 +418,10 @@ class SampleGenerator(_Generator[Gaze]):
     A generator that renders each event as gaze resting at the origin, with noise. It declares
     ``events`` as its run parameter:
 
-    >>> import dataclasses
     >>> import numpy as np
     >>> import polars as pl
     >>> import pymovements as pm
     >>> @pm.synthetic.register_generator
-    ... @dataclasses.dataclass
     ... class StillGaze(pm.synthetic.SampleGenerator):
     ...     name = 'still_gaze'
     ...     noise: float = 0.1
