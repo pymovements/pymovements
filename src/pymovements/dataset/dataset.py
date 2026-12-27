@@ -45,8 +45,8 @@ from pymovements.dataset.dataset_files import DatasetFile
 from pymovements.dataset.dataset_library import DatasetLibrary
 from pymovements.dataset.dataset_paths import DatasetPaths
 from pymovements.dataset.participants import Participants
-from pymovements.dataset.websource import MAX_RETRIES
-from pymovements.dataset.websource import MAX_RETRY_WAIT
+from pymovements.dataset.websource import _MAX_RETRIES
+from pymovements.dataset.websource import _MAX_RETRY_WAIT
 from pymovements.events import Events
 from pymovements.events.precomputed import PrecomputedEventDataFrame
 from pymovements.gaze import Gaze
@@ -1846,8 +1846,8 @@ class Dataset:
             resume: bool = True,
             verify_checksum: bool = True,
             verbose: int = 1,
-            max_retries: int = MAX_RETRIES,
-            max_retry_wait: float = MAX_RETRY_WAIT,
+            max_retries: int = _MAX_RETRIES,
+            max_retry_wait: float = _MAX_RETRY_WAIT,
     ) -> Dataset:
         """Download dataset resources.
 

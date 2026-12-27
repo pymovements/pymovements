@@ -25,8 +25,8 @@ import shutil
 from pymovements.dataset._utils.archives import extract_archive
 from pymovements.dataset.dataset_definition import DatasetDefinition
 from pymovements.dataset.dataset_paths import DatasetPaths
-from pymovements.dataset.websource import MAX_RETRIES
-from pymovements.dataset.websource import MAX_RETRY_WAIT
+from pymovements.dataset.websource import _MAX_RETRIES
+from pymovements.dataset.websource import _MAX_RETRY_WAIT
 from pymovements.exceptions import UnknownFileType
 
 
@@ -39,8 +39,8 @@ def download_dataset(
         resume: bool = True,
         verify_checksum: bool = True,
         verbose: bool = True,
-        max_retries: int = MAX_RETRIES,
-        max_retry_wait: float = MAX_RETRY_WAIT,
+        max_retries: int = _MAX_RETRIES,
+        max_retry_wait: float = _MAX_RETRY_WAIT,
 ) -> None:
     """Download dataset resources.
 

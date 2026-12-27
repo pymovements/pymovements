@@ -50,8 +50,8 @@ USER_AGENT: str = f'pymovements/{__version__}'
 
 _CHUNK_SIZE: int = 64 * 1024
 
-MAX_RETRIES: int = 4
-MAX_RETRY_WAIT: float = 120.0
+_MAX_RETRIES: int = 4
+_MAX_RETRY_WAIT: float = 120.0
 
 _RETRY_BACKOFF_BASE: float = 1.0
 _RETRY_BACKOFF_JITTER: float = 0.25
@@ -118,18 +118,19 @@ class WebSource:
             *,
             verify_checksum: bool = True,
             verbose: bool = True,
-            max_retries: int = MAX_RETRIES,
-            max_retry_wait: float = MAX_RETRY_WAIT,
+            max_retries: int = _MAX_RETRIES,
+            max_retry_wait: float = _MAX_RETRY_WAIT,
     ) -> Path:
         """Download this resource into `target_dirpath`.
 
         Tries the primary `url` first, then any `mirrors` in order. Integrity is
         validated via MD5 when available. Returns the local file path.
 
-        Transient failures (HTTP 429, 500, 502, 503, 504, connection errors and interrupted
-        transfers) are retried with exponential backoff and jitter. A ``Retry-After`` header on
-        HTTP 429 or 503 is honored. The total time spent waiting is capped at ``max_retry_wait``
-        seconds across all URLs of this resource. Other errors fail immediately.
+        Transient failures (HTTP 429, 500, 502, 503, 504, connection errors, timeouts and
+        interrupted transfers) are retried with exponential backoff and jitter. A ``Retry-After``
+        header on HTTP 429 or 503 is honored. The total time spent waiting is capped at
+        ``max_retry_wait`` seconds across all URLs of this resource. Other errors are not retried
+        on the same URL. This includes checksum mismatches, which only fall back to the mirrors.
 
         The file is streamed into a temporary ``<filename>.part`` next to the target and moved
         into place once the download has completed, so a failed download never leaves a file at
@@ -373,7 +374,7 @@ def _download_url_with_retries(
                 verbose=verbose,
                 verify_checksum=verify_checksum,
             )
-        except (URLError, ConnectionResetError, IncompleteRead) as error:
+        except (URLError, ConnectionError, TimeoutError, IncompleteRead) as error:
             if not _is_retryable_error(error) or retry_number >= max_retries:
                 raise
 
@@ -415,7 +416,7 @@ def _is_retryable_error(error: Exception) -> bool:
     """
     if isinstance(error, HTTPError):
         return error.code in _RETRYABLE_HTTP_STATUS_CODES
-    return isinstance(error, (URLError, ConnectionResetError, IncompleteRead))
+    return isinstance(error, (URLError, ConnectionError, TimeoutError, IncompleteRead))
 
 
 def _retry_after_seconds(error: Exception) -> float | None:

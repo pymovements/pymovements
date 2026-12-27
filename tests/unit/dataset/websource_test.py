@@ -33,9 +33,9 @@ from urllib.error import URLError
 import pytest
 
 from pymovements._version import __version__
+from pymovements.dataset.websource import _MAX_RETRIES
+from pymovements.dataset.websource import _MAX_RETRY_WAIT
 from pymovements.dataset.websource import ChecksumError
-from pymovements.dataset.websource import MAX_RETRIES
-from pymovements.dataset.websource import MAX_RETRY_WAIT
 from pymovements.dataset.websource import WebSource
 
 
@@ -739,8 +739,8 @@ def test_websource_download_rejects_negative_retry_options(tmp_path, kwargs, exp
 
 
 def test_websource_download_retry_constants():
-    assert MAX_RETRIES == 4
-    assert MAX_RETRY_WAIT == 120.0
+    assert _MAX_RETRIES == 4
+    assert _MAX_RETRY_WAIT == 120.0
 
 
 @pytest.mark.parametrize('status_code', [429, 500, 502, 503, 504])
@@ -773,13 +773,20 @@ def test_websource_download_does_not_retry_non_retryable_http_status(tmp_path, s
     mock_sleep.assert_not_called()
 
 
-def test_websource_download_retries_url_error(tmp_path):
+@pytest.mark.parametrize(
+    'failure',
+    [
+        pytest.param(URLError('temporary failure'), id='url_error'),
+        pytest.param(TimeoutError(), id='response_timeout'),
+    ],
+)
+def test_websource_download_retries_failed_request(tmp_path, failure):
     source = WebSource(url='http://example.com/file.zip', filename='file.zip')
     response = FakeResponse(b'file content')
 
     with mock.patch(
             'urllib.request.urlopen',
-            side_effect=[URLError('temporary failure'), response],
+            side_effect=[failure, response],
     ) as mock_urlopen, \
             mock.patch('pymovements.dataset.websource.time.sleep') as mock_sleep, \
             mock.patch('pymovements.dataset.websource.random.uniform', return_value=1.0):
@@ -795,6 +802,8 @@ def test_websource_download_retries_url_error(tmp_path):
     [
         pytest.param(ConnectionResetError(), id='connection_reset'),
         pytest.param(IncompleteRead(b'partial'), id='incomplete_read'),
+        pytest.param(TimeoutError(), id='timeout'),
+        pytest.param(ConnectionAbortedError(), id='connection_aborted'),
     ],
 )
 def test_websource_download_retries_mid_transfer_failure(tmp_path, failure):
@@ -1024,7 +1033,7 @@ def test_websource_download_prints_retry_notice_when_verbose(tmp_path, capsys):
 
     assert filepath.read_bytes() == b'file content'
     assert (
-        f'Retrying {source.url} in 2 seconds (attempt 2 of {MAX_RETRIES + 1}).'
+        f'Retrying {source.url} in 2 seconds (attempt 2 of {_MAX_RETRIES + 1}).'
         in capsys.readouterr().out
     )
 
