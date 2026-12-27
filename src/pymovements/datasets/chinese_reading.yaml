@@ -11,6 +11,20 @@ description: |
   .. note:: The reading measures are distributed as Excel files. Loading them needs the
      ``excel`` extra, install it with ``pip install 'pymovements[excel]'``.
 
+citations: |
+  @article{ChineseReading,
+    title = {The database of eye-movement measures on words in {Chinese} reading},
+    volume = {9},
+    number={1},
+    ISSN = {2052–4463},
+    DOI = {10.1038/s41597-022-01464-6},
+    journal = {Scientific Data},
+    publisher = {Springer Science and Business Media LLC},
+    author = {Zhang,  Guangyao and Yao,  Panpan and Ma,  Guojie and Wang,  Jingwen and Zhou,  Junyi and Huang,  Linjieqiong and Xu,  Pingping and Chen,  Lijing and Chen,  Songlin and Gu,  Junjuan and Wei,  Wei and Cheng,  Xi and Hua,  Huimin and Liu,  Pingping and Lou,  Ya and Shen,  Wei and Bao,  Yaqian and Liu,  Jiayu and Lin,  Nan and Li,  Xingshan},
+    year = {2022},
+    pages={1-8}
+  }
+
 resources:
   - content: precomputed_events
     source:

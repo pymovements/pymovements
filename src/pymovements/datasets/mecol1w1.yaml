@@ -13,6 +13,19 @@ description: |
   .. note:: The reading measures are distributed as R data files. Loading them needs the
      ``rdata`` extra, install it with ``pip install 'pymovements[rdata]'``.
 
+citations: |
+  @article{MECOL1W1,
+    title={{Expanding horizons of cross-linguistic research on reading: The Multilingual Eye-movement Corpus (MECO)}},
+    author={Siegelman, Noam and Schroeder, Sascha and Acart{\"u}rk, Cengiz and Ahn, Hee-Don and Alexeeva, Svetlana and Amenta, Simona and Bertram, Raymond and Bonandrini, Rolando and Brysbaert, Marc and Chernova, Daria and others},
+    journal={Behavior research methods},
+    volume={54},
+    number={6},
+    pages={2843--2863},
+    year={2022},
+    publisher={Springer},
+  doi={10.3758/s13428-021-01772-6}
+  }
+
 resources:
   - content: precomputed_events
     source:

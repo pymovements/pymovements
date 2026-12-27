@@ -48,7 +48,7 @@ yaml.add_multi_constructor('!', type_constructor, Loader=yaml.SafeLoader)
 yaml.add_multi_constructor('!', type_constructor, Loader=FastSafeLoader)
 
 
-@repr_html(['name', 'long_name', 'description', 'experiment', 'sources', 'resources'])
+@repr_html(['name', 'long_name', 'description', 'citations', 'experiment', 'sources', 'resources'])
 @dataclass
 class DatasetDefinition:
     """Definition to initialize a :py:class:`~Dataset`.
@@ -61,6 +61,9 @@ class DatasetDefinition:
         The entire name of the dataset. (default: None)
     description: str | None
         A fulltext description of the dataset.
+        (default: None)
+    citations: list[str] | None
+        BibTeX entries for citing the dataset. Each item is one complete BibTeX entry.
         (default: None)
     sources: dict[str, WebSource]
         A mapping of names to dataset sources. Entries can be referenced from
@@ -169,6 +172,9 @@ class DatasetDefinition:
     description: str | None
         A fulltext description of the dataset.
         (default: None)
+    citations: str | list[str] | None
+        BibTeX entry or list of BibTeX entries for citing the dataset. A single string is
+        normalized to a one-element list. Each item is one complete BibTeX entry. (default: None)
     sources: dict[str, WebSource | dict[str, Any]] | None
         A mapping of names to dataset sources. Entries can be referenced from
         :py:attr:`~pymovements.ResourceDefinition.source` by passing the name as a string.
@@ -244,9 +250,10 @@ class DatasetDefinition:
         sources of the resources conflict (see
         :py:meth:`~pymovements.DatasetDefinition.resolved_sources`).
     TypeError
-        If ``sources`` contains a value that is neither a :py:class:`~pymovements.WebSource`
-        nor a dictionary, or if ``resources`` is neither a
-        :py:class:`~pymovements.ResourceDefinitions` instance nor a list of dictionaries.
+        If ``citations`` is neither ``None``, a string, nor a list of strings, if ``sources``
+        contains a value that is neither a :py:class:`~pymovements.WebSource` nor a dictionary, or
+        if ``resources`` is neither a :py:class:`~pymovements.ResourceDefinitions` instance nor a
+        list of dictionaries.
 
     Notes
     -----
@@ -286,6 +293,8 @@ class DatasetDefinition:
 
     description: str | None = None
 
+    citations: list[str] | None = None
+
     sources: dict[str, WebSource] = field(default_factory=dict)
 
     resources: ResourceDefinitions = field(default_factory=ResourceDefinitions)
@@ -311,6 +320,7 @@ class DatasetDefinition:
             *,
             long_name: str | None = None,
             description: str | None = None,
+            citations: str | list[str] | None = None,
             sources: dict[str, WebSource | dict[str, Any]] | None = None,
             resources: ResourceDefinitions | Sequence[dict[str, Any]] | None = None,
             experiment: Experiment | None = None,
@@ -328,6 +338,7 @@ class DatasetDefinition:
         self.name = name
         self.long_name = long_name
         self.description = description
+        self.citations = self._initialize_citations(citations=citations)
 
         self.experiment = experiment
 
@@ -498,6 +509,27 @@ class DatasetDefinition:
                         f"Dangling source reference: '{resource.source}' "
                         f"in resource '{resource.content}'",
                     )
+
+    @staticmethod
+    def _initialize_citations(
+            citations: str | list[str] | None,
+    ) -> list[str] | None:
+        """Initialize citations list, wrapping a single entry string if necessary."""
+        if citations is None:
+            return None
+
+        if isinstance(citations, str):
+            return [citations]
+
+        if isinstance(citations, list):
+            if not all(isinstance(entry, str) for entry in citations):
+                raise TypeError('citations list entries must be of type str.')
+            return list(citations)
+
+        raise TypeError(
+            f'citations is of type {type(citations).__name__} but must be of type'
+            ' str, list of str, or None.',
+        )
 
     @staticmethod
     def _initialize_sources(

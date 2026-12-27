@@ -21,6 +21,10 @@ description: 'JuDo1000 dataset :cite:p:`JuDo1000`.
   Check the respective `repository <https://osf.io/5zpvk/>`_ for details.
 
   '
+citations:
+- "@misc{JuDo1000,\n    author = {Makowski, Silvia and J\xE4ger, Lena A. and Prasse,\
+  \ Paul and Scheffer, Tobias},\n    title = {{JuDo1000} Eye Tracking Data Set},\n\
+  \    year = {2020},\n    pages = {1-10},\n    doi = {10.17605/OSF.IO/5ZPVK},\n}\n"
 resources:
 - content: gaze
   source:

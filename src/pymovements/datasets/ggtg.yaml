@@ -13,6 +13,27 @@ description: |
   Check the respective paper :cite:p:`GGTG` and the `OSF repository <https://osf.io/rhgbk/>`__
   for details.
 
+citations: |
+  @inproceedings{GGTG,
+      title = "Controlling Reading Ease with Gaze-Guided Text Generation",
+      author = {S{\"a}uberli, Andreas  and
+        Jepifanova, Darja  and
+        Frassinelli, Diego  and
+        Plank, Barbara},
+      editor = "Demberg, Vera  and
+        Inui, Kentaro  and
+        Marquez, Llu{\'i}s",
+      booktitle = "Proceedings of the 19th Conference of the {E}uropean Chapter of the {A}ssociation for {C}omputational {L}inguistics (Volume 1: Long Papers)",
+      month = mar,
+      year = "2026",
+      address = "Rabat, Morocco",
+      publisher = "Association for Computational Linguistics",
+      url = "https://aclanthology.org/2026.eacl-long.107/",
+      doi = "10.18653/v1/2026.eacl-long.107",
+      pages = "2383--2397",
+      ISBN = "979-8-89176-380-7",
+  }
+
 resources:
   - content: gaze
     source:

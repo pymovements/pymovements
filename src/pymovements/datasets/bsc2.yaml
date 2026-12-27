@@ -18,6 +18,18 @@ description: |
 
   Check the respective paper for details :cite:p:`BSCII`.
 
+citations: |
+  @article{BSCII,
+      author={Yan, Ming and Pan, Jinger and Kliegl, Reinhold},
+      title={The {B}eijing {S}entence {C}orpus {II}: A cross-script comparison between traditional and simplified Chinese sentence reading},
+      journal={Behavior Research Methods},
+      year={2025},
+      url={https://link.springer.com/article/10.3758/s13428-024-02523-z},
+      doi={https://doi.org/10.3758/s13428-024-02523-z},
+      volume={57},
+      issue={2},
+  }
+
 resources:
   - content: precomputed_events
     source:

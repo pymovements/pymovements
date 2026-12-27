@@ -11,6 +11,26 @@ description: |
 
   Check the respective paper for details :cite:p:`Gaze4Hate`.
 
+citations: |
+  @inproceedings{Gaze4Hate,
+      title = "Eyes Don`t Lie: Subjective Hate Annotation and Detection with Gaze",
+      author = {Alacam, {\"O}zge  and
+        Hoeken, Sanne  and
+        Zarrie{\ss}, Sina},
+      editor = "Al-Onaizan, Yaser  and
+        Bansal, Mohit  and
+        Chen, Yun-Nung",
+      booktitle = "Proceedings of the 2024 Conference on Empirical Methods in Natural Language Processing",
+      month = nov,
+      year = "2024",
+      address = "Miami, Florida, USA",
+      publisher = "Association for Computational Linguistics",
+      url = "https://aclanthology.org/2024.emnlp-main.11/",
+      doi = "10.18653/v1/2024.emnlp-main.11",
+      pages = "187--205",
+      abstract = "Hate speech is a complex and subjective phenomenon. In this paper, we present a dataset (GAZE4HATE) that provides gaze data collected in a hate speech annotation experiment. We study whether the gaze of an annotator provides predictors of their subjective hatefulness rating, and how gaze features can improve Hate Speech Detection (HSD). We conduct experiments on statistical modeling of subjective hate ratings and gaze and analyze to what extent rationales derived from hate speech models correspond to human gaze and explanations in our data. Finally, we introduce MEANION, a first gaze-integrated HSD model. Our experiments show that particular gaze features like dwell time or fixation counts systematically correlate with annotators' subjective hate ratings and improve predictions of text-only hate speech models."
+  }
+
 resources:
   - content: precomputed_events
     source:

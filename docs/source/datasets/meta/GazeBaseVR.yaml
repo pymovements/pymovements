@@ -11,6 +11,12 @@ description: "GazeBaseVR dataset :cite:p:`GazeBaseVR`.\n\nThis dataset includes 
   \ complete a series of\ntasks, a vergence task (VRG), a smooth pursuit task (PUR),\
   \ a video viewing task (VID),\na reading task (TEX), and a random saccade task (RAN).\n\
   \nCheck the respective paper for details :cite:p:`GazeBaseVR`.\n"
+citations:
+- "@article{GazeBaseVR,\n    author = {Lohr, Dillon and Aziz, Samantha and Friedman,\
+  \ Lee and Komogortsev, Oleg},\n    year = {2023},\n    pages = {},\n    title =\
+  \ {{GazeBaseVR}, a large-scale, longitudinal, binocular eye-tracking dataset collected\
+  \ in virtual reality},\n    volume = {10},\n    journal = {Scientific Data},\n \
+  \   doi = {10.1038/s41597-023-02075-5},\n}\n"
 resources:
 - content: gaze
   source:

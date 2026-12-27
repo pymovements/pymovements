@@ -20,6 +20,24 @@ description: 'MouseCursor dataset :cite:p:`MouseCursor`.
   without needing to build the system themselves.
 
   '
+citations:
+- "@article{MouseCursor,\n    title = {Gaze tracking dataset for comparison of smooth\
+  \ and saccadic eye tracking},\n    journal = {Data in Brief},\n    volume = {34},\n\
+  \    pages = {106730},\n    year = {2021},\n    issn = {2352-3409},\n    doi = {https://doi.org/10.1016/j.dib.2021.106730},\n\
+  \    url = {https://www.sciencedirect.com/science/article/pii/S2352340921000160},\n\
+  \    author = {Adam Pantanowitz and Kimoon Kim and Chelsey Chewins and David M Rubin},\n\
+  \    keywords = {Eye movement, Saccadic eye tracking, Smooth eye tracking, Image\
+  \ processing, Pupil detection, Vestibulo-ocular reflex},\n    abstract = {Pupil\
+  \ tracking data are collected through the use of an infrared camera, and a head-mounted\
+  \ system [1]. The head-mounted system detects the relative pupil position and adjusts\
+  \ the mouse cursor position accordingly. The data are available for comparison of\
+  \ eye tracking with saccadic movements (with the head fixed in space) versus those\
+  \ from smooth movements (with the head moving in space). The analysis comprises\
+  \ two experiments for both types of eye tracking, which are performed with ten trials\
+  \ each for two participants. In the first experiment, the participant attempts to\
+  \ place the cursor into a target boundary of varying sizes. In the second experiment,\
+  \ the participant attempts to move the cursor to a target location within the shortest\
+  \ time.}\n}\n"
 resources:
 - content: gaze
   source:

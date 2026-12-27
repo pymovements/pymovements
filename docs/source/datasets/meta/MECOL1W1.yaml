@@ -6,6 +6,14 @@ description: "MECOL1W1 dataset :cite:p:`MECOL1W1`.\n\nThis dataset includes eye 
   Check the respective paper for details :cite:p:`MECOL1W1`.\n\n.. note:: The reading\
   \ measures are distributed as R data files. Loading them needs the\n   ``rdata``\
   \ extra, install it with ``pip install 'pymovements[rdata]'``.\n"
+citations:
+- "@article{MECOL1W1,\n  title={{Expanding horizons of cross-linguistic research on\
+  \ reading: The Multilingual Eye-movement Corpus (MECO)}},\n  author={Siegelman,\
+  \ Noam and Schroeder, Sascha and Acart{\\\"u}rk, Cengiz and Ahn, Hee-Don and Alexeeva,\
+  \ Svetlana and Amenta, Simona and Bertram, Raymond and Bonandrini, Rolando and Brysbaert,\
+  \ Marc and Chernova, Daria and others},\n  journal={Behavior research methods},\n\
+  \  volume={54},\n  number={6},\n  pages={2843--2863},\n  year={2022},\n  publisher={Springer},\n\
+  doi={10.3758/s13428-021-01772-6}\n}\n"
 resources:
 - content: precomputed_events
   source:

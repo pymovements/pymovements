@@ -7,6 +7,38 @@ description: "CopCo dataset :cite:p:`CopCoL1Hollenstein`.\n\nThis dataset includ
   \ to read texts and answer questions.\n\nThe dataset includes the data from three\
   \ papers:\n    the L1 data: :cite:p:`CopCoL1Hollenstein`,\n    the L1 data with\
   \ dylsexia: :cite:p:`CopCoL1DysBjornsdottir`,\n    the L2 data: :cite:p:`CopCoL2`,\n"
+citations:
+- "@inproceedings{CopCoL1Hollenstein,\n    title = \"The {C}openhagen Corpus of Eye\
+  \ Tracking Recordings from Natural Reading of {D}anish Texts\",\n    author = {Hollenstein,\
+  \ Nora  and\n      Barrett, Maria  and\n      Bj{\\\"o}rnsd{\\'o}ttir, Marina},\n\
+  \    editor = \"Calzolari, Nicoletta  and\n      B{\\'e}chet, Fr{\\'e}d{\\'e}ric\
+  \  and\n      Blache, Philippe  and\n      Choukri, Khalid  and\n      Cieri, Christopher\
+  \  and\n      Declerck, Thierry  and\n      Goggi, Sara  and\n      Isahara, Hitoshi\
+  \  and\n      Maegaard, Bente  and\n      Mariani, Joseph  and\n      Mazo, H{\\\
+  'e}l{\\`e}ne  and\n      Odijk, Jan  and\n      Piperidis, Stelios\",\n    booktitle\
+  \ = \"Proceedings of the Thirteenth Language Resources and Evaluation Conference\"\
+  ,\n    month = jun,\n    year = \"2022\",\n    address = \"Marseille, France\",\n\
+  \    publisher = \"European Language Resources Association\",\n    url = \"https://aclanthology.org/2022.lrec-1.182\"\
+  ,\n    pages = \"1712--1720\",\n}\n"
+- "@inproceedings{CopCoL1DysBjornsdottir,\n    title = \"Dyslexia Prediction from\
+  \ Natural Reading of {D}anish Texts\",\n    author = {Bj{\\\"o}rnsd{\\'o}ttir, Marina\
+  \  and\n      Hollenstein, Nora  and\n      Barrett, Maria},\n    editor = {Alum{\\\
+  \"a}e, Tanel  and\n      Fishel, Mark},\n    booktitle = \"Proceedings of the 24th\
+  \ Nordic Conference on Computational Linguistics (NoDaLiDa)\",\n    month = may,\n\
+  \    year = \"2023\",\n    address = \"T{\\'o}rshavn, Faroe Islands\",\n    publisher\
+  \ = \"University of Tartu Library\",\n    url = \"https://aclanthology.org/2023.nodalida-1.7\"\
+  ,\n    pages = \"60--70\",\n}\n"
+- "@inproceedings{CopCoL2,\n    title = \"Reading Does Not Equal Reading: Comparing,\
+  \ Simulating and Exploiting Reading Behavior across Populations\",\n    author =\
+  \ {Reich, David R.  and\n      Deng, Shuwen  and\n      Bj{\\\"o}rnsd{\\'o}ttir,\
+  \ Marina  and\n      J{\\\"a}ger, Lena  and\n      Hollenstein, Nora},\n    editor\
+  \ = \"Calzolari, Nicoletta  and\n      Kan, Min-Yen  and\n      Hoste, Veronique\
+  \  and\n      Lenci, Alessandro  and\n      Sakti, Sakriani  and\n      Xue, Nianwen\"\
+  ,\n    booktitle = \"Proceedings of the 2024 Joint International Conference on Computational\
+  \ Linguistics, Language Resources and Evaluation (LREC-COLING 2024)\",\n    month\
+  \ = may,\n    year = \"2024\",\n    address = \"Torino, Italia\",\n    publisher\
+  \ = \"ELRA and ICCL\",\n    url = \"https://aclanthology.org/2024.lrec-main.1187\"\
+  ,\n    pages = \"13586--13594\",\n}\n"
 resources:
 - content: gaze
   source:

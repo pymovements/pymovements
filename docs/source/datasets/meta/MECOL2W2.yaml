@@ -6,6 +6,14 @@ description: "MECOL2W2 dataset :cite:p:`MECOL2W2`.\n\nThis dataset includes eye 
   Check the respective paper for details :cite:p:`MECOL2W2`.\n\n.. note:: The reading\
   \ measures are distributed as R data files. Loading them needs the\n   ``rdata``\
   \ extra, install it with ``pip install 'pymovements[rdata]'``.\n"
+citations:
+- "@article{MECOL2W2,\n    title={New data on text reading in English as a second\
+  \ language: The Wave 2 expansion of the Multilingual Eye-Movement Corpus (MECO)},\n\
+  \    DOI={10.1017/S0272263125000105},\n    journal={Studies in Second Language Acquisition},\n\
+  \    author={Kuperman, Victor and Schroeder, Sascha and Acart\xFCrk, Cengiz and\
+  \ Agrawal, Niket and Alexandre, Dominick M. and Bolliger, Lena S. and Brasser, Jan\
+  \ and Campos-Rojas, C\xE9sar and Drieghe, Denis and \u0110ur\u0111evi\u0107, Du\u0161\
+  ica Filipovi\u0107 and et al.}, year={2025},\n    pages={1\u201319}\n}\n"
 resources:
 - content: precomputed_events
   source:

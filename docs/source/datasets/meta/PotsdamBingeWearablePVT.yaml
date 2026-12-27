@@ -20,6 +20,14 @@ description: 'PotsdamBingeWearablePVT dataset :cite:p:`PotsdamBingePVT`.
   Check the respective `repository <https://osf.io/qf7e6/>`_ for details.
 
   '
+citations:
+- "@inproceedings{PotsdamBingePVT,\n    author = {\n        Prasse, Paul and\n   \
+  \     Reich, David R. and\n        Chwastek, Jakob and\n        Makowski, Silvia\
+  \ and\n        J\xE4ger, Lena A. and\n        Scheffer, Tobias\n    },\n    booktitle\
+  \ = {Proceedings of the ACM Symposium on Eye Tracking Research and Applications},\n\
+  \    year = {2025},\n    title = {Detection of Alcohol Inebriation from Eye Movements\
+  \ using Remote and Wearable Eye Trackers},\n    doi = {10.1145/3715669.3723109},\n\
+  }\n"
 resources:
 - content: gaze
   source:

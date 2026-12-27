@@ -13,6 +13,18 @@ description: |
 
   Check the respective paper for details :cite:p:`BSC`.
 
+citations: |
+  @article{BSC,
+      author={Pan, Jinger and Yan, Ming and Richter, Eike M. and Shu, Hua and Kliegl, Reinhold},
+      title={The {B}eijing {S}entence {C}orpus: A {C}hinese sentence corpus with eye movement data and predictability norms},
+      journal={Behavior Research Methods},
+      year={2022},
+      volume={54},
+      url={https://link.springer.com/article/10.3758/s13428-021-01730-2},
+      doi={https://doi.org/10.3758/s13428-021-01730-2},
+      issue={4},
+  }
+
 resources:
   - content: precomputed_events
     source:

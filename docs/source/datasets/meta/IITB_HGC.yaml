@@ -5,6 +5,36 @@ description: "IITB-Hallucination Gaze Corpus :cite:p:`IITB_HGC`.\n\n This datase
   \ Recording both eyes at 2000 Hz, each participant reads 500 generated paragraphs\n\
   \ and judges whether it was hallucinated or not.\n\n Check the respective paper\
   \ for details :cite:p:`IITB_HGC`.\n"
+citations:
+- "@inproceedings{IITB_HGC,\n    title = \"Eyes Show the Way: Modelling Gaze Behaviour\
+  \ for Hallucination Detection\",\n    author = \"Maharaj, Kishan  and\n      Saxena,\
+  \ Ashita  and\n      Kumar, Raja  and\n      Mishra, Abhijit  and\n      Bhattacharyya,\
+  \ Pushpak\",\n    editor = \"Bouamor, Houda  and\n      Pino, Juan  and\n      Bali,\
+  \ Kalika\",\n    booktitle = \"Findings of the Association for Computational Linguistics:\
+  \ EMNLP 2023\",\n    month = dec,\n    year = \"2023\",\n    address = \"Singapore\"\
+  ,\n    publisher = \"Association for Computational Linguistics\",\n    url = \"\
+  https://aclanthology.org/2023.findings-emnlp.764/\",\n    doi = \"10.18653/v1/2023.findings-emnlp.764\"\
+  ,\n    pages = \"11424--11438\",\n    abstract = \"Detecting hallucinations in natural\
+  \ language processing (NLP) is a critical undertaking that demands a deep understanding\
+  \ of both the semantic and pragmatic aspects of languages. Cognitive approaches\
+  \ that leverage users' behavioural signals, such as gaze, have demonstrated effectiveness\
+  \ in addressing NLP tasks with similar linguistic complexities. However, their potential\
+  \ in the context of hallucination detection remains largely unexplored. In this\
+  \ paper, we propose a novel cognitive approach for hallucination detection that\
+  \ leverages gaze signals from humans. We first collect and introduce an eye tracking\
+  \ corpus (IITB-HGC: IITB-Hallucination Gaze corpus) consisting of 500 instances,\
+  \ annotated by five annotators for hallucination detection. Our analysis reveals\
+  \ that humans selectively attend to relevant parts of the text based on distributional\
+  \ similarity, similar to the attention bias phenomenon in psychology. We identify\
+  \ two attention strategies employed by humans: global attention, which focuses on\
+  \ the most informative sentence, and local attention, which focuses on important\
+  \ words within a sentence. Leveraging these insights, we propose a novel cognitive\
+  \ framework for hallucination detection that incorporates these attention biases.\
+  \ Experimental evaluations on the FactCC dataset demonstrate the efficacy of our\
+  \ approach, obtaining a balanced accuracy of 87.1{\\%}. Our study highlights the\
+  \ potential of gaze-based approaches in addressing the task of hallucination detection\
+  \ and sheds light on the cognitive processes employed by humans in identifying inconsistencies.\"\
+  \n}\n"
 resources:
 - content: precomputed_events
   source:

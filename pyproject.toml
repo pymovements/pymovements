@@ -61,6 +61,7 @@ rdata = [
   "pyreadr>=0.5.2"
 ]
 docs = [
+  "bibtexparser>=2.0.0",
   "ipykernel>=6.13.0",
   "ipywidgets>=8.1.7",
   "myst-nb>=1.0.0",
@@ -79,6 +80,7 @@ docs = [
 ]
 dev = [
   "pymovements[all]",
+  "bibtexparser>=2.0.0",
   "codespell>=2.2",
   "covdefaults>=2.3.0",
   "tox>=4.12.0",
@@ -121,7 +123,7 @@ skip = "./src/pymovements/_version.py,./.git/*,./.pytest_cache/*,tests/files/*,*
 count = true
 quiet-level = 3
 ignore-regex = '"image/png": "[^"]*"'
-ignore-words-list = 'bund,InstRead'
+ignore-words-list = 'Bui,bund,Hart,InstRead,Usal'
 
 [tool.coverage.paths]
 source = [

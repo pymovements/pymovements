@@ -35,6 +35,20 @@ description: 'CERVINO dataset :cite:p:`CERVINO-Paper,CERVINO-Zenodo`.
   for details.
 
   '
+citations:
+- "@inproceedings{CERVINO-Paper,\n    author = {Scozzaro, Calogero Jerik and\n   \
+  \           Delsanto, Matteo and\n              Pasquet, Sara and\n            \
+  \  Revelli, Luisa and\n              Mastropaolo, Antonio and\n              Radicioni,\
+  \ Daniele Paolo},\n    title = {{CERVINO}: A Large-Scale Italian Eye-Tracking Dataset\
+  \ for Reading Legal Texts},\n    booktitle = {Proceedings of the 2026 Conference\
+  \ on Empirical Methods in Natural Language Processing},\n    year = {2026},\n}\n"
+- "@dataset{CERVINO-Zenodo,\n    author = {Scozzaro, Calogero Jerik and\n        \
+  \      Delsanto, Matteo and\n              Pasquet, Sara and\n              Revelli,\
+  \ Luisa and\n              Mastropaolo, Antonio and\n              Radicioni, Daniele\
+  \ Paolo},\n    title = {{CERVINO}: A Large-Scale Eye-Tracking Resource of Italian\
+  \ Legal Texts},\n    year = {2026},\n    publisher = {Zenodo},\n    version = {v1},\n\
+  \    doi = {10.5281/zenodo.22082820},\n    url = {https://doi.org/10.5281/zenodo.22082820},\n\
+  }\n"
 sources:
   dataset:
     url: https://zenodo.org/records/22082820/files/CERVINO.zip?download=1

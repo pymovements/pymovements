@@ -6,6 +6,41 @@ description: "MECOL1W2 dataset :cite:p:`MECOL1W2`.\n\nThis dataset includes eye 
   Check the respective paper for details :cite:p:`MECOL1W2`.\n\n.. note:: The reading\
   \ measures are distributed as R data files. Loading them needs the\n   ``rdata``\
   \ extra, install it with ``pip install 'pymovements[rdata]'``.\n"
+citations:
+- "@article{MECOL1W2,\n  author = {Siegelman, Noam and Schroeder, Sascha and Bao,\
+  \ Yaqian Borogjoon and\n            Acart{\\\"u}rk, Cengiz and Agrawal, Niket and\
+  \ Bolliger, Lena S. and\n            Brasser, Jan and Campos-Rojas, C{\\'e}sar and\
+  \ Drieghe, Denis and\n            Filipovi{\\'c} \\Dj{}ur{\\dj}evi{\\'c}, Du{\\\
+  v s}ica and Goldina, Sofya and\n            Ib{\\'a}{\\~n}ez Orellana, Romualdo\
+  \ and J{\\\"a}ger, Lena A. and\n            J{\\'o}hannesson, {\\'O}mar I. and Khare,\
+  \ Anurag and Kharlamov, Nik and\n            Knudsen, Hanne B. S. and Kristj{\\\
+  'a}nsson, {\\'A}rni and\n            Lee, Charlotte E. and Lee, Jun Ren and Leite,\
+  \ Marina P. T. and\n            Mancini, Simona and Mihajlovi{\\'c}, Nata{\\v s}a\
+  \ and Mi{\\v s}i{\\'c}, Ksenija and\n            Orekhova, Miloslava and Parshina,\
+  \ Olga and\n            Popovi{\\'c} Stija{\\v c}i{\\'c}, Milica and Protopapas,\
+  \ Athanassios and\n            Reich, David R. and Rimzhim, Anurag and Rothe-Neves,\
+  \ Rui and\n            S{\\'a}, Thais M. M. and Santana-Covarrubias, Andrea and\n\
+  \            Sekerina, Irina and Sigurdardottir, Heida M. and Smirnova, Anna and\n\
+  \            Srivastava, Priyanka and Teixeira, Elisangela N. and\n            Ugrinic,\
+  \ Ivana and Usal, Kerem Alp and Vakulya, Karolina and\n            Verma, Ark and\
+  \ Vieira, Jo{\\~a}o M. M. and Wu, Denise H. and\n            Xue, Jin and Zdravkovi{\\\
+  'c}, Sun{\\v c}ica and Zhuo, Junjing and\n            Ziaka, Laoura and Kuperman,\
+  \ Victor},\n  title   = {Wave 2 of the Multilingual Eye-Movement Corpus (MECO):\
+  \ New text reading data across languages},\n  journal = {Scientific Data},\n  year\
+  \    = {2025},\n  volume  = {12},\n  number  = {1},\n  pages   = {1183},\n  doi\
+  \     = {10.1038/s41597-025-05453-3},\n  url     = {https://doi.org/10.1038/s41597-025-05453-3},\n\
+  \  issn    = {2052-4463},\n  abstract = {This paper reports the Wave 2 expansion\
+  \ of the Multilingual Eye-Movement Corpus (MECO), a collaborative multi-lab project\
+  \ collecting eye-tracking data on text reading in a variety of languages. The present\
+  \ expansion comes with new eye-tracking data of N = 654 from 13 languages, collected\
+  \ in 16 labs over 15 countries, including in several languages that have little\
+  \ to no representation in current eye-tracking studies on reading. MECO also contains\
+  \ demographic, language use, and other individual differences data. This paper makes\
+  \ available the first-language reading data of MECO Wave 2 and incorporates reliability\
+  \ estimates of all tests at the participant and item level, as well as other methods\
+  \ of data validation. It also reports the descriptive statistics on all languages,\
+  \ including comparisons with prior similar data, and outlines directions for potential\
+  \ reuse.}\n}\n"
 resources:
 - content: precomputed_events
   source:

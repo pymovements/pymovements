@@ -18,6 +18,12 @@ description: 'FakeNewsPerception dataset :cite:p:`FakeNewsPerception`.
   For more details see :cite:p:`FakeNewsPerception`.
 
   '
+citations:
+- "@article{FakeNewsPerception,\nauthor = {S\xFCmer, \xD6mer and Bozkir, Efe and K\xFC\
+  bler, Thomas and Gr\xFCner, Sven and Utz, Sonja and Kasneci, Enkelejda},\nyear =\
+  \ {2021},\nmonth = {03},\npages = {106909},\ntitle = {FakeNewsPerception: An Eye\
+  \ Movement Dataset on the Perceived Believability of News Stories},\nvolume = {35},\n\
+  journal = {Data in Brief},\ndoi = {10.1016/j.dib.2021.106909}\n}\n"
 resources:
 - content: precomputed_events
   source:

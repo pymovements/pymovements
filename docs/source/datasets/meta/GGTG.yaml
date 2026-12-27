@@ -20,6 +20,17 @@ description: 'GGTG dataset :cite:p:`GGTG`.
   for details.
 
   '
+citations:
+- "@inproceedings{GGTG,\n    title = \"Controlling Reading Ease with Gaze-Guided Text\
+  \ Generation\",\n    author = {S{\\\"a}uberli, Andreas  and\n      Jepifanova, Darja\
+  \  and\n      Frassinelli, Diego  and\n      Plank, Barbara},\n    editor = \"Demberg,\
+  \ Vera  and\n      Inui, Kentaro  and\n      Marquez, Llu{\\'i}s\",\n    booktitle\
+  \ = \"Proceedings of the 19th Conference of the {E}uropean Chapter of the {A}ssociation\
+  \ for {C}omputational {L}inguistics (Volume 1: Long Papers)\",\n    month = mar,\n\
+  \    year = \"2026\",\n    address = \"Rabat, Morocco\",\n    publisher = \"Association\
+  \ for Computational Linguistics\",\n    url = \"https://aclanthology.org/2026.eacl-long.107/\"\
+  ,\n    doi = \"10.18653/v1/2026.eacl-long.107\",\n    pages = \"2383--2397\",\n\
+  \    ISBN = \"979-8-89176-380-7\",\n}\n"
 resources:
 - content: gaze
   source:

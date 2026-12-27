@@ -33,6 +33,12 @@ description: 'GazeBase dataset :cite:p:`GazeBase`.
   Check the respective paper for details :cite:p:`GazeBase`.
 
   '
+citations:
+- "@article{GazeBase,\n    author = {Griffith, Henry and Lohr, Dillon and Abdulin,\
+  \ Evgeny and Komogortsev, Oleg},\n    year = {2021},\n    pages = {},\n    title\
+  \ = {{GazeBase}, a large-scale, multi-stimulus, longitudinal eye movement dataset},\n\
+  \    volume = {8},\n    journal = {Scientific Data},\n    doi = {10.1038/s41597-021-00959-y},\n\
+  }\n"
 resources:
 - content: gaze
   source:

@@ -15,6 +15,26 @@ description: 'Gaze4Hate dataset :cite:p:`Gaze4Hate`.
   Check the respective paper for details :cite:p:`Gaze4Hate`.
 
   '
+citations:
+- "@inproceedings{Gaze4Hate,\n    title = \"Eyes Don`t Lie: Subjective Hate Annotation\
+  \ and Detection with Gaze\",\n    author = {Alacam, {\\\"O}zge  and\n      Hoeken,\
+  \ Sanne  and\n      Zarrie{\\ss}, Sina},\n    editor = \"Al-Onaizan, Yaser  and\n\
+  \      Bansal, Mohit  and\n      Chen, Yun-Nung\",\n    booktitle = \"Proceedings\
+  \ of the 2024 Conference on Empirical Methods in Natural Language Processing\",\n\
+  \    month = nov,\n    year = \"2024\",\n    address = \"Miami, Florida, USA\",\n\
+  \    publisher = \"Association for Computational Linguistics\",\n    url = \"https://aclanthology.org/2024.emnlp-main.11/\"\
+  ,\n    doi = \"10.18653/v1/2024.emnlp-main.11\",\n    pages = \"187--205\",\n  \
+  \  abstract = \"Hate speech is a complex and subjective phenomenon. In this paper,\
+  \ we present a dataset (GAZE4HATE) that provides gaze data collected in a hate speech\
+  \ annotation experiment. We study whether the gaze of an annotator provides predictors\
+  \ of their subjective hatefulness rating, and how gaze features can improve Hate\
+  \ Speech Detection (HSD). We conduct experiments on statistical modeling of subjective\
+  \ hate ratings and gaze and analyze to what extent rationales derived from hate\
+  \ speech models correspond to human gaze and explanations in our data. Finally,\
+  \ we introduce MEANION, a first gaze-integrated HSD model. Our experiments show\
+  \ that particular gaze features like dwell time or fixation counts systematically\
+  \ correlate with annotators' subjective hate ratings and improve predictions of\
+  \ text-only hate speech models.\"\n}\n"
 resources:
 - content: precomputed_events
   source:

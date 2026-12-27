@@ -186,6 +186,7 @@ def test_dataset_definition_resources_init_expected(init_kwargs, expected_resour
                 'column_map': None,
                 'custom_read_kwargs': None,
                 'description': None,
+                'citations': None,
                 'distance_column': None,
                 'experiment': None,
                 'pixel_columns': None,
@@ -220,6 +221,7 @@ def test_dataset_definition_resources_init_expected(init_kwargs, expected_resour
                 'column_map': None,
                 'custom_read_kwargs': None,
                 'description': None,
+                'citations': None,
                 'distance_column': None,
                 'experiment': {
                     'eyetracker': {
@@ -269,6 +271,7 @@ def test_dataset_definition_to_dict_expected(definition, expected_dict):
                 'column_map': None,
                 'custom_read_kwargs': None,
                 'description': None,
+                'citations': None,
                 'distance_column': None,
                 'experiment': {
                     'eyetracker': {
@@ -311,6 +314,7 @@ def test_dataset_definition_to_dict_expected(definition, expected_dict):
                 'column_map': None,
                 'custom_read_kwargs': None,
                 'description': None,
+                'citations': None,
                 'distance_column': None,
                 'experiment': {
                     'eyetracker': {
@@ -472,6 +476,7 @@ def test_check_equality_of_load_from_yaml_and_load_from_dictionary_dump(tmp_path
                 'name': '.',
                 'long_name': None,
                 'description': None,
+                'citations': None,
                 'resources': [],
                 'sources': {},
                 'experiment': None,
@@ -496,6 +501,7 @@ def test_check_equality_of_load_from_yaml_and_load_from_dictionary_dump(tmp_path
                 'name': '.',
                 'long_name': None,
                 'description': None,
+                'citations': None,
                 'resources': [],
                 'sources': {},
                 'experiment': None,
@@ -520,6 +526,7 @@ def test_check_equality_of_load_from_yaml_and_load_from_dictionary_dump(tmp_path
                 'name': '.',
                 'long_name': None,
                 'description': None,
+                'citations': None,
                 'resources': [],
                 'sources': {},
                 'experiment': {
@@ -601,6 +608,7 @@ def test_check_equality_of_load_from_yaml_and_load_from_dictionary_dump(tmp_path
                 'column_map': None,
                 'custom_read_kwargs': None,
                 'description': None,
+                'citations': None,
                 'distance_column': None,
                 'experiment': None,
                 'long_name': None,
@@ -682,6 +690,7 @@ def test_check_equality_of_load_from_yaml_and_load_from_dictionary_dump(tmp_path
                 'column_map': None,
                 'custom_read_kwargs': None,
                 'description': None,
+                'citations': None,
                 'distance_column': None,
                 'experiment': None,
                 'long_name': None,
@@ -1127,3 +1136,108 @@ def test_dataset_definition_to_yaml_roundtrip_with_named_sources(tmp_path):
     assert reloaded.sources == definition.sources
     assert reloaded.resources == definition.resources
     assert [resource.source for resource in reloaded.resources] == ['main', 'main']
+
+
+@pytest.mark.parametrize(
+    ('init_kwargs', 'expected_citations'),
+    [
+        pytest.param({}, None, id='default'),
+        pytest.param({'citations': None}, None, id='none'),
+        pytest.param(
+            {'citations': '@article{Key,\n  title={Title},\n  year={2026},\n}'},
+            ['@article{Key,\n  title={Title},\n  year={2026},\n}'],
+            id='single_string',
+        ),
+        pytest.param(
+            {'citations': ['@article{A,\n  year={2025},\n}', '@misc{B,\n  year={2026},\n}']},
+            ['@article{A,\n  year={2025},\n}', '@misc{B,\n  year={2026},\n}'],
+            id='list_of_strings',
+        ),
+        pytest.param({'citations': []}, [], id='empty_list'),
+    ],
+)
+def test_dataset_definition_citations_init_expected(init_kwargs, expected_citations):
+    definition = DatasetDefinition(**init_kwargs)
+    assert definition.citations == expected_citations
+
+
+@pytest.mark.parametrize(
+    ('citations', 'expected_msg'),
+    [
+        pytest.param(
+            123,
+            'citations is of type int but must be of type str, list of str, or None.',
+            id='int',
+        ),
+        pytest.param(
+            ('@article{A, year={2026}}',),
+            'citations is of type tuple but must be of type str, list of str, or None.',
+            id='tuple',
+        ),
+        pytest.param(
+            ['@article{A, year={2026}}', 123],
+            'citations list entries must be of type str.',
+            id='list_with_non_str',
+        ),
+    ],
+)
+def test_dataset_definition_citations_wrong_type_raises(citations, expected_msg):
+    with pytest.raises(TypeError) as excinfo:
+        DatasetDefinition(name='test', citations=citations)
+
+    msg, = excinfo.value.args
+    assert msg == expected_msg
+
+
+def test_dataset_definition_does_not_mutate_input_citations():
+    entries = ['@article{A, year={2026}}']
+    definition = DatasetDefinition(name='test', citations=entries)
+
+    assert definition.citations is not None
+    definition.citations.append('@misc{B, year={2026}}')
+
+    assert entries == ['@article{A, year={2026}}']
+
+
+@pytest.mark.parametrize(
+    ('citations', 'expected_citations'),
+    [
+        pytest.param(
+            '@article{A,\n  title={Paper},\n  year={2025},\n}',
+            ['@article{A,\n  title={Paper},\n  year={2025},\n}'],
+            id='single_entry',
+        ),
+        pytest.param(
+            [
+                '@article{A,\n  title={Paper},\n  year={2025},\n}',
+                '@misc{B,\n  title={Data},\n  year={2026},\n}',
+            ],
+            [
+                '@article{A,\n  title={Paper},\n  year={2025},\n}',
+                '@misc{B,\n  title={Data},\n  year={2026},\n}',
+            ],
+            id='multiple_entries',
+        ),
+    ],
+)
+def test_dataset_definition_to_yaml_roundtrip_with_citations(
+        citations, expected_citations, tmp_path,
+):
+    definition = DatasetDefinition(name='test', citations=citations)
+    tmp_file = tmp_path / 'tmp.yaml'
+
+    definition.to_yaml(tmp_file)
+    reloaded = DatasetDefinition.from_yaml(tmp_file)
+
+    assert reloaded.citations == expected_citations
+
+
+def test_dataset_definition_to_dict_with_citations():
+    entry = '@article{A,\n  year={2026},\n}'
+    definition = DatasetDefinition(name='test', citations=entry)
+
+    assert definition.to_dict(exclude_none=True)['citations'] == [entry]
+    assert definition.to_dict(exclude_none=False)['citations'] == [entry]
+    assert 'citations' not in DatasetDefinition(name='test', citations=[]).to_dict(
+        exclude_none=True,
+    )
