@@ -1155,6 +1155,14 @@ def test_resource_definition_source_and_legacy_field_raises_exception(init_kwarg
             'Available named groups: none.',
             id='pattern_without_named_groups',
         ),
+        pytest.param(
+            None,
+            {'subject_id': int},
+            'filename_pattern_schema_overrides contains keys that are not named groups '
+            "in filename_pattern None: 'subject_id'. "
+            'Available named groups: none.',
+            id='no_pattern',
+        ),
     ],
 )
 def test_resource_definition_schema_overrides_unknown_keys_raises(

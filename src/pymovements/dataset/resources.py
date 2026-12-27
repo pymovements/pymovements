@@ -172,10 +172,13 @@ class ResourceDefinition:
 
     def _validate_filename_pattern_schema_overrides(self) -> None:
         """Validate schema override keys against the named groups of the filename pattern."""
-        if not self.filename_pattern_schema_overrides or self.filename_pattern is None:
+        if not self.filename_pattern_schema_overrides:
             return
 
-        named_groups = curly_to_regex(self.filename_pattern).groupindex
+        named_groups = (
+            {} if self.filename_pattern is None
+            else curly_to_regex(self.filename_pattern).groupindex
+        )
         unknown_keys = sorted(
             key for key in self.filename_pattern_schema_overrides if key not in named_groups
         )
@@ -183,7 +186,7 @@ class ResourceDefinition:
             available = ', '.join(named_groups) or 'none'
             raise ValueError(
                 'filename_pattern_schema_overrides contains keys that are not named groups '
-                f"in filename_pattern '{self.filename_pattern}': "
+                f'in filename_pattern {self.filename_pattern!r}: '
                 f"{', '.join(repr(key) for key in unknown_keys)}. "
                 f'Available named groups: {available}.',
             )
