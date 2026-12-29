@@ -1,5 +1,5 @@
 ---
-title: 'pymovements: A Python package for processing eye movement data'
+title: 'pymovements: An Open-Source Python Package for Reproducible Eye-Tracking Research'
 tags:
   - Python
   - eye-tracking
