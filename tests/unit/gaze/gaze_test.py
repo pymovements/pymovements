@@ -445,6 +445,123 @@ def test_gaze_copy_metadata():
     assert gaze_obj.metadata['key'] == 'value'
 
 
+@pytest.mark.parametrize('n_components', [4, 6])
+def test_gaze_to_monocular_auto_keeps_samples_aligned(n_components):
+    cyclopean = [11.0, 12.0] if n_components == 6 else []
+    samples = pl.DataFrame(
+        {
+            'time': [0, 1, 2],
+            'trial': [1, 1, 2],
+            'pixel': [
+                [1.0, None, np.nan, None] + cyclopean,
+                [None, None, 3.0, 4.0] + cyclopean,
+                [None] * 4 + cyclopean,
+            ],
+            'position': [
+                [5.0, 6.0, None, None] + cyclopean,
+                [None, None, 7.0, 8.0] + cyclopean,
+                [None] * 4 + cyclopean,
+            ],
+            'pupil': [[9.0, None], [None, 10.0], [None, None]],
+        },
+    )
+    gaze = Gaze(samples, trial_columns='trial')
+
+    monocular = gaze.to_monocular()
+
+    assert_frame_equal(
+        monocular.samples,
+        gaze.samples.with_columns(
+            pl.Series('pixel', [[1.0, None], [3.0, 4.0], [None, None]]),
+            pl.Series('position', [[5.0, 6.0], [7.0, 8.0], [None, None]]),
+            pl.Series('pupil', [9.0, 10.0, None]),
+        ),
+    )
+    assert monocular.n_components == 2
+    assert monocular.trial_columns == ['trial']
+    assert gaze.n_components == n_components
+    assert_series_equal(gaze.samples['pixel'], samples['pixel'])
+
+
+@pytest.mark.parametrize(
+    ('eye', 'indices', 'pupil'), [('left', [0, 1], 20), ('right', [2, 3], 30)],
+)
+@pytest.mark.parametrize('n_components', [4, 6])
+def test_gaze_to_monocular_selects_a_physical_eye(eye, indices, pupil, n_components):
+    samples = pl.DataFrame(
+        {
+            'time': [0],
+            'velocity': [list(range(n_components))],
+            'acceleration': [list(range(10, 10 + n_components))],
+            'pupil': [[20, 30]],
+        },
+    )
+    gaze = Gaze(samples)
+
+    monocular = gaze.to_monocular(eye=eye)
+
+    assert monocular.n_components == 2
+    assert monocular.samples['velocity'].to_list() == [indices]
+    assert monocular.samples['acceleration'].to_list() == [[10 + i for i in indices]]
+    assert monocular.samples['pupil'].to_list() == [pupil]
+
+
+@pytest.mark.parametrize(
+    'columns', [
+        {'pixel': [[1, 2, 3, 4]]},
+        {'pixel': [[1, None, None, None]], 'position': [[None, None, None, 4]]},
+        {'pixel': [[1, 2, None, None]], 'pupil': [[None, 3]]},
+    ],
+    ids=['binocular', 'conflicting_gaze_columns', 'conflicting_pupil'],
+)
+def test_gaze_to_monocular_rejects_simultaneous_eye_samples(columns):
+    gaze = Gaze(pl.DataFrame({'time': [0], **columns}))
+
+    with pytest.raises(ValueError, match='both eyes'):
+        gaze.to_monocular()
+
+
+def test_gaze_to_monocular_copies_monocular_data_and_metadata(make_gaze_with_events):
+    gaze = Gaze(
+        samples=pl.DataFrame({'time': [0], 'pixel': [[1, 2]], 'pupil': [3]}),
+        events=make_gaze_with_events(['fixation']).events,
+        metadata={'subject': {'id': '01'}},
+    )
+
+    monocular = gaze.to_monocular()
+
+    assert monocular is not gaze
+    assert monocular.n_components == 2
+    assert_frame_equal(monocular.samples, gaze.samples)
+    assert_frame_equal(monocular.events.frame, gaze.events.frame)
+    assert monocular.metadata == gaze.metadata
+    monocular.metadata['subject']['id'] = '02'
+    assert gaze.metadata['subject']['id'] == '01'
+
+
+@pytest.mark.parametrize('eye', ['left', 'right'])
+def test_gaze_to_monocular_rejects_explicit_eye_for_monocular_gaze(eye):
+    gaze = Gaze(pl.DataFrame({'time': [0], 'pixel': [[1, 2]]}))
+
+    with pytest.raises(ValueError, match='already monocular'):
+        gaze.to_monocular(eye=eye)
+
+
+def test_gaze_to_monocular_rejects_unknown_eye():
+    gaze = Gaze(pl.DataFrame({'time': [0], 'pixel': [[1, 2, 3, 4]]}))
+
+    with pytest.raises(ValueError, match='eye must be'):
+        gaze.to_monocular(eye='cyclops')
+
+
+def test_gaze_to_monocular_rejects_unnested_components():
+    gaze = Gaze(pl.DataFrame({'time': [0], 'pixel': [[1, 2, 3, 4]]}))
+    gaze.unnest('pixel')
+
+    with pytest.raises(ValueError, match='nested'):
+        gaze.to_monocular()
+
+
 def test_gaze_copy_metadata_default():
     gaze_obj = Gaze(
         pl.DataFrame(schema={'x': pl.Float64, 'y': pl.Float64}),
