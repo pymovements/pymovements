@@ -1123,6 +1123,26 @@ def test_init_rounds_sub_microsecond_duration_time():
     assert gaze.samples['time'].dt.total_microseconds().to_list() == [2, 3, 4]
 
 
+def test_init_normalizes_large_duration_time_without_overflow():
+    # A Duration('ms') beyond ~292 years has no nanosecond representation. The normalization
+    # must stay exact for such values instead of overflowing to null or wrapping.
+    time_ms = 400 * 365 * 24 * 3600 * 1000  # 400 years in milliseconds
+    gaze = Gaze(
+        pl.DataFrame({
+            'time': pl.Series([time_ms, time_ms + 1], dtype=pl.Duration('ms')),
+            'x': [1.0, 2.0],
+            'y': [1.0, 2.0],
+        }),
+        time_column='time',
+        pixel_columns=['x', 'y'],
+    )
+
+    assert gaze.samples.schema['time'] == pl.Duration('us')
+    assert gaze.samples['time'].dt.total_microseconds().to_list() == [
+        time_ms * 1000, (time_ms + 1) * 1000,
+    ]
+
+
 @pytest.mark.parametrize(
     ('init_kwargs', 'expected_experiment'),
     [
@@ -1817,13 +1837,13 @@ def test_gaze_copy_init_has_same_n_components():
         ),
 
         pytest.param(
-            Events(name='saccade', onsets=[0], offsets=[10]),
+            Events(name='saccade', onsets=[0], durations=[10]),
             {},
             id='no_samples_with_saccades',
         ),
 
         pytest.param(
-            Events(name='fixation', onsets=[100], offsets=[910]),
+            Events(name='fixation', onsets=[100], durations=[810]),
             {
                 'samples': pl.from_dict(
                     {'x': [1.23], 'y': [4.56]}, schema={'x': pl.Float64, 'y': pl.Float64},
@@ -1880,7 +1900,7 @@ def test_gaze_init_without_sources_leaves_events_metadata_empty():
 
 def test_gaze_init_merges_sources_into_passed_events():
     events = Events(
-        name='fixation', onsets=[0], offsets=[1],
+        name='fixation', onsets=[0], durations=[1],
         metadata={'Sources': ['events/sub_1.feather']},
     )
     gaze = Gaze(

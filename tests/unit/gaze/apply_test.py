@@ -53,7 +53,8 @@ from pymovements.synthetic import step_function
                 events=pm.events.Events(
                     name='fixation',
                     onsets=[0],
-                    offsets=[99],
+                    durations=[100],
+                    sampling_rate=1000,
                 ),
             ),
             id='ivt_constant_position_monocular_fixation_six_components_eye_cyclops',
@@ -86,7 +87,8 @@ from pymovements.synthetic import step_function
                 events=pm.Events(
                     name='saccade',
                     onsets=[20, 70],
-                    offsets=[29, 79],
+                    durations=[10, 10],
+                    sampling_rate=1000,
                 ),
             ),
             id='microsaccades_four_steps_two_saccades',
@@ -94,12 +96,13 @@ from pymovements.synthetic import step_function
 
         pytest.param(
             'fill',
-            {},
+            {'sampling_rate': 1000},
             pm.gaze.from_numpy(
                 time=np.arange(0, 100),
                 position=np.zeros((2, 100)),
                 events=pm.Events(
-                    name=['fixation', 'saccade'], onsets=[0, 50], offsets=[40, 100],
+                    name=['fixation', 'saccade'], onsets=[0, 50], durations=[40, 50],
+                    sampling_rate=1000,
                 ),
             ),
             pm.gaze.from_numpy(
@@ -108,7 +111,8 @@ from pymovements.synthetic import step_function
                 events=pm.Events(
                     name=['fixation', 'saccade', 'unclassified'],
                     onsets=[0, 50, 40],
-                    offsets=[40, 100, 49],
+                    durations=[40, 50, 10],
+                    sampling_rate=1000,
                 ),
             ),
             id='fill_fixation_10_ms_break_then_saccade_until_end_single_fill',
