@@ -74,7 +74,8 @@ def idt(
     and the window grows while its dispersion stays within the threshold.
     The sample that would exceed the threshold starts the next window.
     The window grows by elapsed time, so the interval between timesteps may be fractional
-    and need not be constant.
+    and need not be constant. For the minimum-duration check, the window covers at most one
+    nominal sampling interval after its last sample.
 
     The implementation and its default parameter values are based on the description and pseudocode
     from Salvucci and Goldberg :cite:p:`SalvucciGoldberg2000`.
@@ -285,16 +286,19 @@ def idt(
     if minimum_duration <= 0:
         raise ValueError('minimum_duration must be greater than 0')
 
-    # Each sample covers the interval to its successor, so a window [win_start, win_end) covers
-    # end_times[win_end] - timesteps[win_start]. The last sample has no successor, it covers
-    # the nominal interval of the sampling rate. A window must hold at least two samples, so a
-    # single sample never forms a fixation.
+    # A window must hold at least two samples for a fixation.
     if len(timesteps) < 2:
         return Events(
             name=name, onsets=[], durations=[],
             sampling_rate=sampling_rate,
         )
     end_times = numpy.append(timesteps, timesteps[-1] + sampling_interval)
+
+    def covered_duration(start: int, stop: int) -> float:
+        return min(
+            end_times[stop] - timesteps[start],
+            timesteps[stop - 1] - timesteps[start] + sampling_interval,
+        )
 
     onsets = []
     offsets = []
@@ -308,10 +312,10 @@ def idt(
         win_end = max(win_end, win_start + 2)
         while (
                 win_end < len(timesteps)
-                and end_times[win_end] - timesteps[win_start] < minimum_duration
+                and covered_duration(win_start, win_end) < minimum_duration
         ):
             win_end += 1
-        if end_times[win_end] - timesteps[win_start] < minimum_duration:
+        if covered_duration(win_start, win_end) < minimum_duration:
             # The remaining samples are too short for a fixation.
             break
 
@@ -342,7 +346,7 @@ def idt(
                 tmp_candidates = [
                     candidate for candidate in tmp_candidates
                     if len(candidate) >= 2
-                    and end_times[candidate[-1] + 1] - timesteps[candidate[0]] >= minimum_duration
+                    and covered_duration(candidate[0], candidate[-1] + 1) >= minimum_duration
                 ]
                 for candidate in tmp_candidates:
                     onsets.append(timesteps[candidate[0]])
