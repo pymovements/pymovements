@@ -27,6 +27,7 @@ from typing import Literal
 
 import polars as pl
 
+from pymovements._utils.time import sampling_interval_ms
 from pymovements.measure.samples.library import register_sample_measure
 
 
@@ -225,32 +226,66 @@ def dispersion(
 
 
 @register_sample_measure
-def duration(*, time_column: str = 'time') -> pl.Expr:
-    """Duration spanned by a group of samples.
+def duration(
+        *,
+        time_column: str = 'time',
+        exclude_missing: bool = False,
+        column: str | None = None,
+        sampling_rate: float | None = None,
+) -> pl.Expr:
+    """Measure the observed span or the time covered by valid samples.
 
-    The duration is defined as the difference between the maximum and minimum
-    timestamps in the group. The result is expressed in the unit of the time
-    column (usually milliseconds). When used with
-    :meth:`~pymovements.Gaze.measure_samples`, the duration is calculated for
-    the complete recording or separately for each trial, depending on whether
-    trial columns are configured.
+    The observed span is the difference between the maximum and minimum
+    timestamps in the group. The result uses the unit of the time column
+    (usually milliseconds). It can be shorter than the EyeLink
+    ``START``-to-``END`` recording span when leading or trailing samples are absent.
 
-    This measures only the observed sample span. It can be shorter than the
-    EyeLink ``START``-to-``END`` recording span when samples are absent because
-    of blinks, gaps, or filtering.
+    With ``exclude_missing=True``, each valid sample contributes one nominal
+    sampling interval. Absent rows contribute no time. A row with a null,
+    NaN, or infinite value in ``column`` is invalid, including when any
+    element in a list has one of these values. The result is in milliseconds.
+
+    :meth:`~pymovements.Gaze.measure_samples` calculates either measure for
+    the complete gaze or separately for each trial. For example, call
+    ``gaze.measure_samples('duration', exclude_missing=True, column='pixel')``
+    to measure the time covered by valid pixel samples.
 
     Parameters
     ----------
     time_column: str
-        Name of the timestamp column. (default: 'time')
+        Name of the timestamp column for the observed span. (default: 'time')
+    exclude_missing: bool
+        Measure the time covered by valid samples. (default: False)
+    column: str | None
+        Data column used to determine valid samples. Required when
+        ``exclude_missing=True``. (default: None)
+    sampling_rate: float | None
+        Nominal sampling rate in Hz. Required when ``exclude_missing=True``.
+        :meth:`~pymovements.Gaze.measure_samples` uses the experiment rate
+        when no rate argument is passed. (default: None)
 
     Returns
     -------
     pl.Expr
         The duration of the sample group.
+
+    Raises
+    ------
+    ValueError
+        If missing samples are excluded and the data column or a finite,
+        positive sampling rate is unavailable.
     """
-    timestamps = pl.col(time_column)
-    return (timestamps.max() - timestamps.min()).alias('duration')
+    if not exclude_missing:
+        timestamps = pl.col(time_column)
+        return (timestamps.max() - timestamps.min()).alias('duration')
+
+    if column is None:
+        raise ValueError('column is required when exclude_missing=True.')
+    if sampling_rate is None or not isfinite(sampling_rate):
+        raise ValueError('a finite sampling_rate is required when exclude_missing=True.')
+
+    valid_count = (~_is_invalid(column)).sum()
+    return (valid_count * sampling_interval_ms(sampling_rate)).alias('duration')
 
 
 @register_sample_measure
