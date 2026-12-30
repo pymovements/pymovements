@@ -217,6 +217,14 @@ In case you only want to run tests locally that do not require any network acces
 
     tox -e py311 -- -m "not network"
 
+The tests of the GAN sample generator need TensorFlow, which the environments above leave out for
+its size, so they are skipped there. They run in an environment of their own, on Python 3.13 or
+older:
+
+.. code:: bash
+
+    tox -e gan
+
 .. _benchmarks:
 
 Benchmarks

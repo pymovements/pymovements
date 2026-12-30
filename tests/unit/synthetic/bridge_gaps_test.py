@@ -19,6 +19,7 @@
 # SOFTWARE.
 """Test the bridging of gaps in event sequences."""
 import math
+from datetime import timedelta
 
 import numpy as np
 import polars as pl
@@ -27,6 +28,7 @@ from polars.testing import assert_frame_equal
 
 from pymovements import Events
 from pymovements.synthetic import bridge_gaps
+from pymovements.synthetic import InputContractError
 
 
 @pytest.mark.parametrize(
@@ -291,9 +293,41 @@ def test_bridge_gaps_raises_error(events, max_gap, exception, msg_substrings):
         assert msg_substring in msg
 
 
+def test_overlap_raises_no_input_contract_error():
+    """An overlap breaks no generator's contract here, since bridge_gaps is no generator."""
+    events = Events(name=['fixation'] * 2, onsets=[0, 200], durations=[250, 360])
+
+    with pytest.raises(ValueError) as excinfo:
+        bridge_gaps(events)
+
+    assert not isinstance(excinfo.value, InputContractError)
+    msg, = excinfo.value.args
+    for msg_substring in ('overlap', 'fixation', '200.0 ms', '250.0 ms'):
+        assert msg_substring in msg
+
+
 def test_overlap_across_trials_is_allowed():
     events = Events(
         name=['fixation'] * 2, onsets=[0, 100], durations=[250, 460], trials=[1, 2],
     )
 
     assert bridge_gaps(events).frame.height == 2
+
+
+@pytest.mark.parametrize(
+    'max_gap',
+    [
+        pytest.param(timedelta(milliseconds=50), id='timedelta'),
+        pytest.param(np.timedelta64(50, 'ms'), id='timedelta64'),
+        pytest.param(pl.duration(milliseconds=50), id='polars_duration'),
+    ],
+)
+def test_bridge_gaps_accepts_duration_max_gap(max_gap):
+    # The gap is 50 ms, exactly the threshold, so a wrong unit would leave it unbridged.
+    events = Events(name=['fixation'] * 2, onsets=[0, 300], durations=[250, 260])
+
+    bridged = bridge_gaps(events, max_gap=max_gap)
+    expected = bridge_gaps(events, max_gap=50)
+
+    assert expected.frame.height == 3
+    assert_frame_equal(bridged.frame, expected.frame)

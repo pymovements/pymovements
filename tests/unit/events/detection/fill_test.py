@@ -20,6 +20,8 @@
 """Tests functionality of the IVT algorithm."""
 from __future__ import annotations
 
+from datetime import timedelta
+
 import numpy as np
 import polars as pl
 import pytest
@@ -310,3 +312,23 @@ def test_fill_respects_sub_millisecond_sample_spacing():
     # Unclassified segments: 0..4.5 ms and 10..19.5 ms, both in microseconds.
     assert onsets == [0, 10_000]
     assert durations == [5_000, 10_000]
+
+
+@pytest.mark.parametrize(
+    'minimum_duration',
+    [
+        pytest.param(timedelta(milliseconds=51), id='timedelta'),
+        pytest.param(np.timedelta64(51, 'ms'), id='timedelta64'),
+        pytest.param(pl.duration(milliseconds=51), id='polars_duration'),
+    ],
+)
+def test_fill_accepts_duration_minimum_duration(minimum_duration):
+    # The unclassified rest covers 49..99, 51 ms at 1000 Hz, exactly on the threshold.
+    events = Events(name='fixation', onsets=[0], durations=[49])
+    timesteps = np.arange(0, 100)
+
+    filled = fill(events, timesteps, minimum_duration=minimum_duration, sampling_rate=1000)
+    expected = fill(events, timesteps, minimum_duration=51, sampling_rate=1000)
+
+    assert expected.frame.height == 1
+    assert_frame_equal(filled.frame, expected.frame)

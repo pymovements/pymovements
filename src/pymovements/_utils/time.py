@@ -17,8 +17,10 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-"""Provides helpers for handling time columns backed by ``polars.Duration``."""
+"""Provides helpers for ``polars.Duration`` time columns and scalar duration thresholds."""
 from __future__ import annotations
+
+from datetime import timedelta
 
 import numpy as np
 import polars as pl
@@ -284,6 +286,74 @@ def sampling_interval_us(sampling_rate: float) -> int:
         If the sampling rate is not positive.
     """
     return round(sampling_interval_ms(sampling_rate) * 1000)
+
+
+def duration_threshold_to_ms(
+        value: float | timedelta | np.timedelta64 | pl.Expr,
+        name: str,
+) -> float:
+    """Return a duration threshold in milliseconds.
+
+    Plain numbers are taken as milliseconds and returned unchanged. A
+    :py:class:`datetime.timedelta` or :py:class:`numpy.timedelta64` is converted by its physical
+    unit. A polars expression is evaluated and must yield a duration, as ``pl.duration(...)``
+    does.
+
+    Parameters
+    ----------
+    value: float | timedelta | np.timedelta64 | pl.Expr
+        The threshold as a number of milliseconds, a timedelta or a polars duration expression.
+    name: str
+        The parameter name, used in error messages.
+
+    Returns
+    -------
+    float
+        The threshold in milliseconds. Numbers are returned as given.
+
+    Raises
+    ------
+    TypeError
+        If ``value`` is a bool, or neither a number, a timedelta nor a polars expression, or if
+        the expression cannot be evaluated on its own or does not evaluate to a single duration.
+    ValueError
+        If ``value`` is a ``numpy.timedelta64`` not-a-time or a null duration.
+    """
+    if isinstance(value, bool):
+        raise TypeError(f'{name} must be a number, not a bool: {value}')
+    if isinstance(value, np.timedelta64):
+        if np.isnat(value):
+            raise ValueError(f'{name} must not be NaT')
+        return float(value / np.timedelta64(1, 'ms'))
+    # numpy registers timedelta64 as an integer type, so the number check comes after it.
+    if isinstance(value, (int, float)):
+        return value
+    if isinstance(value, (np.integer, np.floating)):
+        return value.item()
+    if isinstance(value, pl.Expr):
+        try:
+            evaluated = pl.select(value).to_series()
+        except pl.exceptions.PolarsError as error:
+            raise TypeError(
+                f'{name} expression must be a duration literal such as pl.duration(...) but '
+                f'cannot be evaluated on its own: {error}',
+            ) from error
+        if not isinstance(evaluated.dtype, pl.Duration) or len(evaluated) != 1:
+            raise TypeError(
+                f'{name} expression must evaluate to a single duration but evaluates to '
+                f'{evaluated.dtype} of length {len(evaluated)}: {evaluated.to_list()}',
+            )
+        # Reading nanoseconds keeps the resolution a Python timedelta would truncate.
+        nanoseconds = evaluated.dt.total_nanoseconds().item()
+        if nanoseconds is None:
+            raise ValueError(f'{name} must not be null')
+        return nanoseconds / 1_000_000
+    if isinstance(value, timedelta):
+        return value / timedelta(milliseconds=1)
+    raise TypeError(
+        f'{name} must be a number, a timedelta or a polars duration expression but is of type '
+        f'{type(value).__name__}: {value}',
+    )
 
 
 def durations_to_ms(frame: pl.DataFrame) -> pl.DataFrame:

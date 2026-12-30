@@ -20,6 +20,8 @@
 """Test functionality of the blink detection algorithm."""
 from __future__ import annotations
 
+from datetime import timedelta
+
 import numpy as np
 import polars as pl
 import pytest
@@ -914,3 +916,25 @@ def test_blink_detects_events(kwargs, expected):
 def test_blink_registered_in_library():
     """Test that blink is registered in EventDetectionLibrary."""
     assert 'blink' in EventDetectionLibrary.methods
+
+
+@pytest.mark.parametrize(
+    'duration',
+    [
+        pytest.param(timedelta(milliseconds=80), id='timedelta'),
+        pytest.param(np.timedelta64(80, 'ms'), id='timedelta64'),
+        pytest.param(pl.duration(milliseconds=80), id='polars_duration'),
+    ],
+)
+def test_blink_accepts_duration_thresholds(duration):
+    # An 80 ms pupil loss at 1000 Hz sits exactly on both thresholds, so a wrong unit would
+    # drop it.
+    pupil = np.concatenate([np.full(10, 500.0), np.full(80, np.nan), np.full(10, 500.0)])
+
+    events = blink(
+        pupil, minimum_duration=duration, maximum_duration=duration, sampling_rate=1000,
+    )
+    expected = blink(pupil, minimum_duration=80, maximum_duration=80, sampling_rate=1000)
+
+    assert expected.frame.height == 1
+    assert_frame_equal(events.frame, expected.frame)

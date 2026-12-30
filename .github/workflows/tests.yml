@@ -184,6 +184,61 @@ jobs:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
 
+  # The GAN tests need TensorFlow, which only the gan tox env installs. This job
+  # runs it on the newest Python TensorFlow supports.
+  gan:
+    name: gan (Python 3.13)
+    runs-on: ubuntu-latest
+    env:
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Restore cached environment
+        id: cache-restore
+        uses: actions/cache/restore@v4
+        with:
+          key:
+            test-gan-ubuntu-latest-py313-${{ hashFiles('tox.ini', 'pyproject.toml', '.github/workflows/tests.yml') }}
+          path: |
+            ~/.cache
+            ~/.tox
+
+      - name: Setup python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install tox
+        run: python -m pip install tox
+
+      - name: Setup test environment
+        run: tox -vv --notest -e gan
+
+      - name: Cache environment
+        uses: actions/cache/save@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          key:
+            ${{ steps.cache-restore.outputs.cache-primary-key }}
+          path: |
+            ~/.cache
+            ~/.tox
+
+      - name: Run test
+        run: tox --skip-pkg-install -e gan
+
+      - name: Upload coverage reports to Codecov
+        if: success() || failure()
+        uses: codecov/codecov-action@v5
+        with:
+          flags: gan,ubuntu-latest-py3.13
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+
   docs:
     name: docs (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

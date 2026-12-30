@@ -12,6 +12,10 @@ Synthetic
 
     EventGenerator
     SampleGenerator
+    SampleGeneratorCapabilities
+    SignalRepresentation
+    InputContractError
+    OutputContractError
     EventGeneratorRegistry
     SampleGeneratorRegistry
     Range
@@ -23,6 +27,7 @@ Synthetic
     :nosignatures:
     :template: class.rst
 
+    GANSampleGenerator
     GeometricalSampleGenerator
     StatisticalSampleGenerator
 

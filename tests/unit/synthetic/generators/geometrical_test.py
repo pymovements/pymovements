@@ -650,6 +650,20 @@ def test_records_its_hyperparameters():
     assert provenance['run'] == {'n_events': 3}
 
 
+@pytest.mark.parametrize(
+    'location_column_group',
+    [
+        pytest.param('position', id='position'),
+        pytest.param('pixel', id='pixel'),
+    ],
+)
+def test_records_its_output(location_column_group):
+    """Pixels are positions too, so the record names the representation, not the column."""
+    gaze = _generate(location_column_group=location_column_group)
+
+    assert gaze.metadata['synthetic']['output'] == 'position'
+
+
 def test_output_can_be_saved_and_written_to_json(tmp_path):
     """The provenance holds the deviation as plain values, so it comes back equal."""
     gaze = _generate(fixation_deviation=Range(0.1, 0.2, 'normal', std=0.05))

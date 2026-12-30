@@ -27,3 +27,15 @@ To rebuild the full documentation use
 .. code:: bash
 
     tox -e docs -- -aE
+
+The GAN tutorial (``docs/source/tutorials/gan-gaze-generation.ipynb``) is committed with its
+outputs, as executing it needs TensorFlow, which the documentation build does not install. After
+changing it, rerun it on Python 3.13 or older and commit it with the new outputs:
+
+.. code:: bash
+
+    pip install -e '.[docs,tensorflow]'
+    jupyter nbconvert --to notebook --execute --inplace docs/source/tutorials/gan-gaze-generation.ipynb
+
+The run downloads the ToyDataset into ``docs/source/tutorials/data``. Delete that folder before you
+build the documentation, or Sphinx warns about its README.
