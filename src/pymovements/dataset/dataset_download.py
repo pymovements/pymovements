@@ -21,6 +21,10 @@
 from __future__ import annotations
 
 import shutil
+from collections import Counter
+from collections.abc import Sequence
+from functools import partial
+from pathlib import Path
 
 from pymovements.dataset._utils.archives import extract_archive
 from pymovements.dataset.dataset_definition import DatasetDefinition
@@ -32,6 +36,7 @@ def download_dataset(
         definition: DatasetDefinition,
         paths: DatasetPaths,
         *,
+        source_selection: str | Sequence[str] | None = None,
         extract: bool = True,
         remove_finished: bool = False,
         resume: bool = True,
@@ -40,8 +45,8 @@ def download_dataset(
 ) -> None:
     """Download dataset resources.
 
-    This downloads all resources of the dataset. Per default this also extracts all archives
-    into :py:attr:`~pymovements.DatasetPaths.raw`,
+    Download all sources referenced by dataset resources, or only the specified named sources.
+    Extract archives needed by the requested resources by default.
     To save space on your device, you can remove the archive files after
     successful extraction with ``remove_finished=True``.
 
@@ -57,6 +62,8 @@ def download_dataset(
         The dataset definition.
     paths: DatasetPaths
         The dataset paths.
+    source_selection: str | Sequence[str] | None
+        Named sources to download. If None, download all referenced sources. (default: None)
     extract: bool
         Extract dataset archive files. (default: True)
     remove_finished: bool
@@ -76,8 +83,22 @@ def download_dataset(
         If no downloadable sources are found in the dataset definition.
     RuntimeError
         If downloading a resource failed for all given mirrors.
+    ValueError
+        If a requested source name is missing from the dataset definition.
     """
-    sources = definition.resolved_sources()
+    source_names = None
+    if source_selection is None:
+        sources = definition.resolved_sources()
+    else:
+        requested = [source_selection] if isinstance(source_selection, str) else source_selection
+        source_names = set(requested)
+        unknown = source_names.difference(definition.sources)
+        if unknown:
+            raise ValueError(f'Unknown dataset sources: {", ".join(sorted(unknown))}')
+        if not source_names:
+            return
+        selected = (definition.sources[name] for name in requested)
+        sources = list({(source.url, source.filename): source for source in selected}.values())
 
     if not sources:
         raise AttributeError(
@@ -96,6 +117,7 @@ def download_dataset(
         extract_dataset(
             definition=definition,
             paths=paths,
+            source_names=source_names,
             remove_finished=remove_finished,
             resume=resume,
             verbose=verbose,
@@ -106,6 +128,7 @@ def extract_dataset(
         definition: DatasetDefinition,
         paths: DatasetPaths,
         *,
+        source_names: set[str] | None = None,
         remove_finished: bool = False,
         remove_top_level: bool = True,
         resume: bool = True,
@@ -119,6 +142,8 @@ def extract_dataset(
         The dataset definition.
     paths: DatasetPaths
         The dataset paths.
+    source_names: set[str] | None
+        Extract resources referencing these named sources. (default: None)
     remove_finished: bool
         Remove archive files after extraction. (default: False)
     remove_top_level: bool
@@ -154,31 +179,44 @@ def extract_dataset(
         'ImageStimulus': 'stimuli',
     }
 
+    extraction_jobs: list[tuple[Path, Path]] = []
     for content, content_directory in content_dirnames.items():
-        if definition.resources.has_content(content):
-            destination_dirpath = getattr(paths, content_directory)
-            destination_dirpath.mkdir(parents=True, exist_ok=True)
-            for resource in definition.resources.filter(content):
-                source = definition.resolve_source(resource)
-                if source is None:
-                    continue
-                if source.filename is None:
-                    raise AttributeError(
-                        'WebSource.filename must not be None for source of resource '
-                        f"with content '{resource.content}'",
-                    )
+        resources = [
+            resource for resource in definition.resources.filter(content)
+            if source_names is None or (
+                isinstance(resource.source, str) and resource.source in source_names
+            )
+        ]
+        if not resources:
+            continue
+        destination_dirpath = getattr(paths, content_directory)
+        destination_dirpath.mkdir(parents=True, exist_ok=True)
+        for resource in resources:
+            source = definition.resolve_source(resource)
+            if source is None:
+                continue
+            if source.filename is None:
+                raise AttributeError(
+                    'WebSource.filename must not be None for source of resource '
+                    f"with content '{resource.content}'",
+                )
+            extraction_jobs.append((paths.downloads / source.filename, destination_dirpath))
 
-                source_path = paths.downloads / source.filename
-
-                try:
-                    extract_archive(
-                        source_path=source_path,
-                        destination_path=destination_dirpath,
-                        recursive=True,
-                        remove_finished=remove_finished,
-                        remove_top_level=remove_top_level,
-                        resume=resume,
-                        verbose=verbose,
-                    )
-                except UnknownFileType:  # just copy file to target if not an archive.
-                    shutil.copy(source_path, destination_dirpath / source.filename)
+    remaining = Counter(source_path for source_path, _ in extraction_jobs)
+    for source_path, destination_dirpath in extraction_jobs:
+        remaining[source_path] -= 1
+        extract = extract_archive
+        if remove_finished and remaining[source_path] > 0:
+            extract = partial(extract_archive, keep_source=True)
+        try:
+            extract(
+                source_path=source_path,
+                destination_path=destination_dirpath,
+                recursive=True,
+                remove_finished=remove_finished,
+                remove_top_level=remove_top_level,
+                resume=resume,
+                verbose=verbose,
+            )
+        except UnknownFileType:  # just copy file to target if not an archive.
+            shutil.copy(source_path, destination_dirpath / source_path.name)
