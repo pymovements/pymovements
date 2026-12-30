@@ -394,11 +394,18 @@ def _check_patterns(line: str, compiled_patterns: list[dict[str, Any]]) -> dict[
     return context
 
 
+def _format_source_line(line_number: int, line: str) -> str:
+    """Format an ASC source line for a diagnostic."""
+    line = line.rstrip('\r\n')
+    return f'Line {line_number}: {line}'
+
+
 def _match_events_with_context(
         event_starts: list[tuple[str, str, float]],
-        event_ends: list[tuple[str, str, float, float, float]],
+        event_ends: list[tuple[str, str, float, float, float, int]],
         context_timeline: dict[float, dict[str, Any]],
         additional_columns: set[str],
+        source_lines: Sequence[str],
 ) -> list[dict[str, Any]]:
     """Match event starts and ends and build complete events using a stack per eye and type.
 
@@ -410,13 +417,15 @@ def _match_events_with_context(
     ----------
     event_starts : list[tuple[str, str, float]]
         List of event starts as tuples of (event_name, eye, timestamp).
-    event_ends : list[tuple[str, str, float, float, float]]
-        List of event ends as tuples of (event_name, eye, onset, offset, duration).
+    event_ends : list[tuple[str, str, float, float, float, int]]
+        List of event ends as tuples of (event_name, eye, onset, offset, duration, line_number).
     context_timeline : dict[float, dict[str, Any]]
         Dictionary mapping timestamps to context dictionaries containing additional
         column values at that point in time.
     additional_columns : set[str]
         Set of additional column names to include in the output events.
+    source_lines : Sequence[str]
+        Original ASC lines, used to identify an end marker without a matching start.
 
     Returns
     -------
@@ -445,7 +454,7 @@ def _match_events_with_context(
             event_name, eye, start_ts = data
             stacks[(event_name, eye)].append(start_ts)
         else:
-            event_name, eye, onset, offset, duration = data
+            event_name, eye, onset, offset, duration, line_number = data
             stack = stacks[(event_name, eye)]
 
             if stack:
@@ -460,7 +469,8 @@ def _match_events_with_context(
                 warnings.warn(
                     f"Missing start marker before end for event '{event_name}' "
                     f'(onset={onset}, offset={offset}). '
-                    'Using context from end timestamp.',
+                    'Using context from end timestamp. '
+                    f'{_format_source_line(line_number, source_lines[line_number - 1])}',
                 )
                 event_onset = onset
                 start_ts = onset  # fallback
@@ -737,7 +747,7 @@ def parse_eyelink(
     # Event collection for deterministic matching
     context_timeline: dict[float, dict[str, Any]] = {}
     event_starts: list[tuple[str, str, float]] = []
-    event_ends: list[tuple[str, str, float, float, float]] = []
+    event_ends: list[tuple[str, str, float, float, float, int]] = []
 
     if not isinstance(messages, (bool, list)) or (
         isinstance(messages, list)
@@ -783,7 +793,7 @@ def parse_eyelink(
     mono_eye_seen: _MonocularEye | None = None
 
     # Single pass: collect events, patterns, samples, samples config, and metadata
-    for line in lines:
+    for line_number, line in enumerate(lines, start=1):
         # Gaze sample lines start with a digit (their timestamp); every other line is an event,
         # config or metadata line. Dispatch on the first character so the many non-sample regexes
         # are not evaluated for every sample line.
@@ -860,7 +870,7 @@ def parse_eyelink(
 
         elif end_event := parse_eyelink_event_end(line, event_types):
             event_name, eye, onset, offset, duration = end_event
-            event_ends.append((event_name, eye, onset, offset, duration))
+            event_ends.append((event_name, eye, onset, offset, duration, line_number))
             context_timeline[offset] = {**current_additional}
 
         # msg_prefix and the message regexes below expect no offset, so all matching from here on
@@ -920,7 +930,8 @@ def parse_eyelink(
             # GAZE_COORDS is typically logged after RECCFG - if not, warn and skip assignment.
             if not recording_config:
                 warnings.warn(
-                    'GAZE_COORDS encountered before any RECCFG. Skipping resolution assignment.',
+                    'GAZE_COORDS encountered before any RECCFG. Skipping resolution assignment. '
+                    f'{_format_source_line(line_number, line)}',
                 )
             else:
                 width = right - left
@@ -947,7 +958,8 @@ def parse_eyelink(
                 warnings.warn(
                     'END recording message without associated START recording message. '
                     f"File '{file_name}' may be corrupted. "
-                    'Recording intervals may be incomplete.',
+                    'Recording intervals may be incomplete. '
+                    f'{_format_source_line(line_number, line)}',
                 )
             else:
                 total_recording_duration += (
@@ -1038,6 +1050,7 @@ def parse_eyelink(
         event_ends,
         context_timeline,
         additional_columns,
+        lines,
     )
     for event in matched_events:
         for key, value in event.items():

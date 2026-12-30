@@ -1539,6 +1539,7 @@ def test_unmatched_event_end_uses_current_context_and_warns(
     messages = [str(rec.message) for rec in warn]
     assert any('Missing start marker before end for event' in m for m in messages)
     assert any(event_name in m for m in messages)
+    assert any(m.endswith(f'Line 9: {event_end}') for m in messages)
 
 
 @pytest.mark.parametrize(
@@ -1647,16 +1648,16 @@ def test_reccfg_with_optional_fields_parses(
 @pytest.mark.filterwarnings('ignore:No samples configuration found.')
 def test_gaze_coords_without_reccfg_warns_and_skips(make_text_file):
     """GAZE_COORDS before any RECCFG should warn and not crash."""
-    asc_text = 'MSG\t12345 GAZE_COORDS 0 0 1919 1079\n'
-
-    filepath = make_text_file(filename='sub_gaze_only.asc', body=asc_text)
+    source_line = 'MSG\t12345\t15 GAZE_COORDS 0 0 1919 1079'
+    filepath = make_text_file(filename='sub_gaze_only.asc', body=f'\n{source_line}\n')
 
     with pytest.warns(
         UserWarning,
         match='GAZE_COORDS encountered before any RECCFG|No recording configuration found',
-    ):
+    ) as caught:
         _, _, metadata, _ = parsing_eyelink.parse_eyelink(filepath)
 
+    assert any(str(record.message).endswith(f'Line 2: {source_line}') for record in caught)
     assert metadata.get('recording_config', []) == []
 
 
@@ -1851,13 +1852,17 @@ END 20 SAMPLES EVENTS RES 0 0
 def test_parse_eyelink_second_unmatched_stop_recording_warns(make_text_file):
     """Test that a second STOP recording message cannot reuse an earlier START message."""
     asc_content = """MSG 10 RECCFG CR 1000 2 1 L
-START 15 SAMPLES EVENTS
+START 15 LEFT SAMPLES EVENTS
 END 20 SAMPLES EVENTS RES 0 0
 END 30 SAMPLES EVENTS RES 0 0
 """
     filepath = make_text_file('second_unmatched_stop.asc', body=asc_content)
 
-    with pytest.warns(UserWarning, match='END recording message without associated START'):
+    with pytest.warns(
+        UserWarning,
+        match='END recording message without associated START.*'
+        'Line 4: END 30 SAMPLES EVENTS RES 0 0',
+    ):
         parsing_eyelink.parse_eyelink(filepath)
 
 
