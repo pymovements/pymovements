@@ -527,6 +527,12 @@ def from_asc(
     ``-e`` or ``-ns`` to output only events or ``-s`` or ``-ne`` to only output samples will not
     work with this function, as it expects both samples and events to be present in the ASC file.
 
+    For a 2000 Hz export with integer sample timestamps, the reader adds 0.5 ms to the second
+    sample of a pair when the two consecutive ASC lines share a timestamp and neighboring
+    samples have distinct, ordered timestamps. Singletons, ambiguous repeats, event timestamps
+    and message timestamps retain their exported precision. Use ``-ftime`` when exporting new
+    files to retain half-millisecond sample timestamps.
+
     A file whose tracked eye changes between recording blocks, for example a monocular left block
     followed by a monocular right block, is loaded in the binocular four-channel layout. Each
     sample holds the data of the eye tracked at that time and null for the other eye. The
