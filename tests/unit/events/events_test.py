@@ -28,6 +28,7 @@ import polars as pl
 import pytest
 from polars.testing import assert_frame_equal
 
+from pymovements import CheckResult
 from pymovements import Events
 
 
@@ -38,6 +39,55 @@ EXPECTED_MINIMAL_SCHEMA = {
 }
 
 EXPECTED_SCHEMA_AFTER_INIT = {**EXPECTED_MINIMAL_SCHEMA, 'offset': pl.Duration('us')}
+
+
+@pytest.mark.parametrize(
+    ('onsets', 'severity'),
+    [([], 'pass'), ([0, 1, 1, 2], 'pass'), ([0, 2, 1], 'fail')],
+)
+def test_validate_onsets_as_one_sequence(onsets, severity):
+    events = Events(onsets=onsets)
+
+    result, = events.validate(source_path='sample.tsv')
+
+    assert isinstance(result, CheckResult)
+    assert result.code == 'onsets_sorted'
+    assert result.severity == severity
+    assert result.sources == ['sample.tsv']
+    assert not events.validate(onsets_sorted=False)
+
+
+def test_validate_onsets_within_trials():
+    events = Events(
+        pl.DataFrame({'trial': [1, 2, 1, 2], 'onset': [30, 20, 40, 10]}),
+        trial_columns=['trial'],
+    )
+
+    result, = events.validate()
+
+    assert result.severity == 'fail'
+    assert "{'trial': 2}" in result.message
+    assert "{'trial': 1}" not in result.message
+
+
+def test_validate_onsets_with_partition_override():
+    events = Events(
+        pl.DataFrame({'trial': [1, 1], 'page': [1, 2], 'onset': [30, 20]}),
+        trial_columns=['trial'],
+    )
+
+    default_result, = events.validate()
+    partitioned_result, = events.validate(partition_columns=['trial', 'page'])
+    missing_result, = events.validate(partition_columns=['missing'])
+
+    assert default_result.severity == 'fail'
+    assert partitioned_result.severity == 'pass'
+    assert missing_result.severity == 'error'
+    assert 'missing' in missing_result.message
+
+    events.trial_columns = ['missing']
+    declared_result, = events.validate()
+    assert declared_result == missing_result
 
 
 @pytest.fixture(name='make_events', scope='function')
