@@ -92,6 +92,7 @@ def _is_numeric_or_null(dtype: polars.DataType) -> bool:
 
 # Parameter names of transformation methods that refer to the column they read from.
 _TRANSFORM_INPUT_COLUMN_PARAMETERS = ('pixel_column', 'position_column', 'input_column', 'column')
+_TRANSFORM_OUTPUT_COLUMN_PARAMETERS = {'deg2pix': 'pixel_column', 'pix2deg': 'position_column'}
 
 
 def _numeric_counterpart(
@@ -1039,8 +1040,9 @@ class Gaze:
                 polars.exceptions.SchemaError,
         ) as exception:
             parameters = inspect.signature(transform_method).parameters
+            output_parameter = _TRANSFORM_OUTPUT_COLUMN_PARAMETERS.get(transform_method.__name__)
             for parameter_name in _TRANSFORM_INPUT_COLUMN_PARAMETERS:
-                if parameter_name not in parameters:
+                if parameter_name == output_parameter or parameter_name not in parameters:
                     continue
                 column = kwargs.get(parameter_name, parameters[parameter_name].default)
                 if not isinstance(column, str) or column not in samples.schema:

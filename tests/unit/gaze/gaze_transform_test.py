@@ -26,7 +26,6 @@ import pytest
 from polars.testing import assert_frame_equal
 
 import pymovements as pm
-from pymovements.gaze.gaze import _numeric_counterpart
 
 
 @pytest.fixture(name='experiment')
@@ -1823,7 +1822,7 @@ def test_gaze_transform_unrelated_error_is_passed_on_unchanged(experiment):
     def failing_transform(*, column: str = 'pixel') -> pl.Expr:
         return pl.col(column).str.to_uppercase()
 
-    with pytest.raises(pl.exceptions.PolarsError) as excinfo:
+    with pytest.raises(pl.exceptions.PolarsError, match='expected `String`') as excinfo:
         gaze.transform(failing_transform)
 
     assert not isinstance(excinfo.value, pm.ColumnDtypeError)
@@ -1839,7 +1838,7 @@ def test_gaze_transform_error_without_input_column_parameter_is_passed_on_unchan
     def failing_transform() -> pl.Expr:
         return pl.col('pixel').list.get(0) + 1
 
-    with pytest.raises(pl.exceptions.PolarsError) as excinfo:
+    with pytest.raises(pl.exceptions.PolarsError, match='arithmetic on dtypes') as excinfo:
         gaze.transform(failing_transform)
 
     assert not isinstance(excinfo.value, pm.ColumnDtypeError)
@@ -1856,21 +1855,75 @@ def test_gaze_transform_error_with_missing_input_column_is_passed_on_unchanged(e
         del column  # only declared so that the transform names an input column
         return pl.col('pixel').str.to_uppercase()
 
-    with pytest.raises(pl.exceptions.PolarsError) as excinfo:
+    with pytest.raises(pl.exceptions.PolarsError, match='expected `String`') as excinfo:
         gaze.transform(failing_transform)
 
     assert not isinstance(excinfo.value, pm.ColumnDtypeError)
 
 
 @pytest.mark.parametrize(
+    ('transform_method', 'column'),
+    [('deg2pix', 'position'), ('pix2deg', 'pixel')],
+)
+def test_gaze_transform_reports_input_when_both_columns_are_strings(
+        experiment, transform_method, column,
+):
+    gaze = pm.Gaze(
+        samples=pl.DataFrame(
+            {'time': [0], 'pixel': [['1', '2']], 'position': [['3', '4']]},
+        ),
+        experiment=experiment,
+    )
+
+    with pytest.raises(pm.ColumnDtypeError) as excinfo:
+        gaze.transform(transform_method)
+
+    assert excinfo.value.column == column
+    assert f"transformation '{transform_method}' to column '{column}'" in str(excinfo.value)
+
+
+def test_gaze_transform_pix2deg_error_does_not_name_string_output_column(experiment):
+    gaze = pm.Gaze(
+        samples=pl.DataFrame(
+            {'time': [0], 'pixel': [[1.0, 2.0]], 'position': [['3', '4']], 'distance': ['60']},
+        ),
+        experiment=experiment,
+    )
+
+    with pytest.raises(pl.exceptions.InvalidOperationError, match='String'):
+        gaze.transform('pix2deg', distance='distance')
+
+
+def failing_cast(*, column: str) -> pl.Expr:
+    return pl.lit('invalid').cast(pl.Int64, strict=True).alias(column)
+
+
+@pytest.mark.parametrize(
+    'dtype',
+    [
+        pytest.param(pl.Float64, id='float'),
+        pytest.param(pl.Int32, id='int'),
+        pytest.param(pl.Null, id='null'),
+        pytest.param(pl.List(pl.Float32), id='list_float'),
+        pytest.param(pl.Array(pl.Int64, 2), id='array_int'),
+        pytest.param(pl.Struct({'x': pl.Float64, 'y': pl.Int64}), id='struct_numeric'),
+    ],
+)
+def test_gaze_transform_numeric_or_null_dtype_propagates_polars_error(experiment, dtype):
+    gaze = pm.Gaze(
+        samples=pl.DataFrame(
+            {'time': [0], 'pixel': [[1.0, 2.0]], 'extra': pl.Series([None], dtype=dtype)},
+        ),
+        experiment=experiment,
+    )
+
+    with pytest.raises(pl.exceptions.InvalidOperationError, match='conversion from `str`'):
+        gaze.transform(failing_cast, column='extra')
+
+
+@pytest.mark.parametrize(
     ('dtype', 'expected'),
     [
-        pytest.param(pl.Float64, None, id='float'),
-        pytest.param(pl.Int32, None, id='int'),
-        pytest.param(pl.Null, None, id='null'),
-        pytest.param(pl.List(pl.Float32), None, id='list_float'),
-        pytest.param(pl.Array(pl.Int64, 2), None, id='array_int'),
-        pytest.param(pl.Struct({'x': pl.Float64, 'y': pl.Int64}), None, id='struct_numeric'),
         pytest.param(pl.String, pl.Float64, id='string'),
         pytest.param(pl.Boolean, pl.Float64, id='boolean'),
         pytest.param(pl.List(pl.String), pl.List(pl.Float64), id='list_string'),
@@ -1885,5 +1938,16 @@ def test_gaze_transform_error_with_missing_input_column_is_passed_on_unchanged(e
         ),
     ],
 )
-def test_numeric_counterpart(dtype, expected):
-    assert _numeric_counterpart(dtype) == expected
+def test_gaze_transform_non_numeric_dtype_reports_expected_dtype(experiment, dtype, expected):
+    gaze = pm.Gaze(
+        samples=pl.DataFrame(
+            {'time': [0], 'pixel': [[1.0, 2.0]], 'extra': pl.Series([None], dtype=dtype)},
+        ),
+        experiment=experiment,
+    )
+
+    with pytest.raises(pm.ColumnDtypeError) as excinfo:
+        gaze.transform(failing_cast, column='extra')
+
+    assert excinfo.value.expected == str(expected)
+    assert f'dtype {dtype}, but {expected} is expected' in str(excinfo.value)
