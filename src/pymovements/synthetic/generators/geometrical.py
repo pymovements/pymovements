@@ -26,7 +26,6 @@ between follows the mapping step in section 3.7 of :cite:p:`FuhlKasneci2018`.
 """
 from __future__ import annotations
 
-import dataclasses
 import importlib
 from typing import ClassVar
 
@@ -51,8 +50,7 @@ from pymovements.synthetic.value_range import RangeLike
 
 
 @register_generator
-@dataclasses.dataclass
-class GeometricalSampleGenerator(SampleGenerator):
+class GeometricalSampleGenerator(SampleGenerator, kw_only=False):
     """Generates gaze positions that hold each fixation's location and move between them.
 
     Conditioned on fixations with a ``location``, every sample inside a fixation takes its
