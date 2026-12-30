@@ -20,6 +20,7 @@
 """Tests for the time helpers."""
 from __future__ import annotations
 
+import math
 from datetime import timedelta
 from numbers import Real
 
@@ -28,6 +29,8 @@ import polars as pl
 import pytest
 
 from pymovements._utils.time import duration_threshold_to_ms
+from pymovements._utils.time import sampling_interval_ms
+from pymovements._utils.time import sampling_interval_us
 
 
 @pytest.mark.parametrize(
@@ -96,3 +99,56 @@ def test_duration_threshold_to_ms_raises(value, exception, msg_substrings):
     msg, = excinfo.value.args
     for msg_substring in msg_substrings:
         assert msg_substring in msg
+
+
+def test_sampling_interval_ms_with_positive_rate():
+    assert sampling_interval_ms(500) == 2.0
+
+
+def test_sampling_interval_us_with_positive_rate():
+    assert sampling_interval_us(500) == 2000
+
+
+@pytest.mark.parametrize(
+    ('sampling_rate', 'expected_match'),
+    [
+        pytest.param(
+            0,
+            r'sampling_rate must be a finite positive number, but is 0',
+            id='zero',
+        ),
+        pytest.param(
+            -1,
+            r'sampling_rate must be a finite positive number, but is -1',
+            id='negative',
+        ),
+        pytest.param(
+            math.inf,
+            r'sampling_rate must be a finite positive number, but is inf',
+            id='inf',
+        ),
+        pytest.param(
+            math.nan,
+            r'sampling_rate must be a finite positive number, but is nan',
+            id='nan',
+        ),
+        pytest.param(None, r'^sampling_rate must be a number, but is None\.', id='none'),
+        pytest.param('500', r"^sampling_rate must be a number, but is '500'\.", id='str'),
+        pytest.param(True, r'^sampling_rate must be a number, but is True\.', id='bool'),
+    ],
+)
+def test_sampling_interval_ms_invalid_rate_raises_value_error(sampling_rate, expected_match):
+    with pytest.raises(ValueError, match=expected_match):
+        sampling_interval_ms(sampling_rate)
+
+
+@pytest.mark.parametrize(
+    'sampling_rate',
+    [
+        pytest.param(None, id='none'),
+        pytest.param('500', id='str'),
+    ],
+)
+def test_sampling_interval_us_non_numeric_rate_raises_value_error(sampling_rate):
+    with pytest.raises(ValueError, match=r'sampling_rate must be a number'):
+        sampling_interval_us(sampling_rate)
