@@ -13,6 +13,15 @@ description: |
   .. note:: The reading measures are distributed as R data files. Loading them needs the
      ``rdata`` extra, install it with ``pip install 'pymovements[rdata]'``.
 
+citations: |
+  @article{MECOL2W2,
+      title={New data on text reading in English as a second language: The Wave 2 expansion of the Multilingual Eye-Movement Corpus (MECO)},
+      DOI={10.1017/S0272263125000105},
+      journal={Studies in Second Language Acquisition},
+      author={Kuperman, Victor and Schroeder, Sascha and Acartürk, Cengiz and Agrawal, Niket and Alexandre, Dominick M. and Bolliger, Lena S. and Brasser, Jan and Campos-Rojas, César and Drieghe, Denis and Đurđević, Dušica Filipović and et al.}, year={2025},
+      pages={1–19}
+  }
+
 resources:
   - content: precomputed_events
     source:

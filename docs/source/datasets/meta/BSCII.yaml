@@ -30,6 +30,13 @@ description: 'BSCII dataset :cite:p:`BSCII`.
   Check the respective paper for details :cite:p:`BSCII`.
 
   '
+citations:
+- "@article{BSCII,\n    author={Yan, Ming and Pan, Jinger and Kliegl, Reinhold},\n\
+  \    title={The {B}eijing {S}entence {C}orpus {II}: A cross-script comparison between\
+  \ traditional and simplified Chinese sentence reading},\n    journal={Behavior Research\
+  \ Methods},\n    year={2025},\n    url={https://link.springer.com/article/10.3758/s13428-024-02523-z},\n\
+  \    doi={https://doi.org/10.3758/s13428-024-02523-z},\n    volume={57},\n    issue={2},\n\
+  }\n"
 resources:
 - content: precomputed_events
   source:

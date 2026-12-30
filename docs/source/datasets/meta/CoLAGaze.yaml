@@ -14,6 +14,15 @@ description: 'CoLAGaze dataset :cite:p:`CoLAGaze`.
   Check the respective paper for details :cite:p:`CoLAGaze`.
 
   '
+citations:
+- "@inproceedings{CoLAGaze,\n    author = {Bondar, Anna and Reich, David R. and J\\\
+  \"{a}ger, Lena A.},\n    title = {CoLAGaze: A Corpus of Eye Movements for Linguistic\
+  \ Acceptability},\n    year = {2025},\n    isbn = {979-8-4007-1487-0/2025/05},\n\
+  \    publisher = {Association for Computing Machinery},\n    address = {New York,\
+  \ NY, USA},\n    doi = {10.1145/3715669.3723120},\n    booktitle = {2025 Symposium\
+  \ on Eye Tracking Research and Applications},\n    numpages = {9},\n    keywords\
+  \ = {Eye-tracking, reading, dataset, grammatical acceptability judgments},\n   \
+  \ location = {Tokyo, Japan},\n    series = {ETRA '25}\n}\n"
 resources:
 - content: gaze
   source:

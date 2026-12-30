@@ -18,6 +18,33 @@ description: 'InteRead dataset :cite:p:`InteRead`.
   For more details, check the paper :cite:p:`InteRead`.
 
   '
+citations:
+- "@inproceedings{InteRead,\n    title = \"{I}nte{R}ead: An Eye Tracking Dataset of\
+  \ Interrupted Reading\",\n    author = {Zermiani, Francesca  and\n      Dhar, Prajit\
+  \  and\n      Sood, Ekta  and\n      K{\\\"o}gel, Fabian  and\n      Bulling, Andreas\
+  \  and\n      Wirzberger, Maria},\n    editor = \"Calzolari, Nicoletta  and\n  \
+  \    Kan, Min-Yen  and\n      Hoste, Veronique  and\n      Lenci, Alessandro  and\n\
+  \      Sakti, Sakriani  and\n      Xue, Nianwen\",\n    booktitle = \"Proceedings\
+  \ of the 2024 Joint International Conference on Computational Linguistics, Language\
+  \ Resources and Evaluation (LREC-COLING 2024)\",\n    month = may,\n    year = \"\
+  2024\",\n    address = \"Torino, Italia\",\n    publisher = \"ELRA and ICCL\",\n\
+  \    url = \"https://aclanthology.org/2024.lrec-main.802\",\n    pages = \"9154--9169\"\
+  ,\n    abstract = \"Eye movements during reading offer a window into cognitive processes\
+  \ and language comprehension, but the scarcity of reading data with interruptions\
+  \ {--} which learners frequently encounter in their everyday learning environments\
+  \ {--} hampers advances in the development of intelligent learning technologies.\
+  \ We introduce InteRead {--} a novel 50-participant dataset of gaze data recorded\
+  \ during self-paced reading of real-world text. InteRead further offers fine-grained\
+  \ annotations of interruptions interspersed throughout the text as well as resumption\
+  \ lags incurred by these interruptions. Interruptions were triggered automatically\
+  \ once readers reached predefined target words. We validate our dataset by reporting\
+  \ interdisciplinary analyses on different measures of gaze behavior. In line with\
+  \ prior research, our analyses show that the interruptions as well as word length\
+  \ and word frequency effects significantly impact eye movements during reading.\
+  \ We also explore individual differences within our dataset, shedding light on the\
+  \ potential for tailored educational solutions. InteRead is accessible from our\
+  \ datasets web-page: https://www.ife.uni-stuttgart.de/en/llis/research/datasets/.\"\
+  ,\n }\n"
 resources:
 - content: gaze
   source:

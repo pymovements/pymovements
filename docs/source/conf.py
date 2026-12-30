@@ -218,11 +218,137 @@ def strip_property_attributes_handler(app, what, name, obj, options, lines):
         del lines[start:end]
 
 
+def collect_dataset_citations(definitions, base_bib_keys=()):
+    """Collect and validate BibTeX entries from dataset definitions.
+
+    Duplicate keys with identical stripped content are deduplicated. Duplicate keys
+    with differing content, duplicate keys within a single dataset, entries that fail
+    to parse as a single BibTeX record, and keys colliding with ``base_bib_keys`` raise
+    ``ValueError``.
+    """
+    bibtexparser = importlib.import_module('bibtexparser')
+
+    seen_content = {}
+    seen_sources = {}
+    base_keys = set(base_bib_keys)
+    ordered_entries = []
+
+    for definition in definitions:
+        if not definition.citations:
+            continue
+        dataset_keys = set()
+        for raw_entry in definition.citations:
+            library = bibtexparser.parse_string(raw_entry)
+            if library.failed_blocks:
+                raise ValueError(
+                    f"Failed to parse BibTeX entry in dataset '{definition.name}': "
+                    f'{library.failed_blocks[0].error}',
+                )
+            if len(library.entries) != 1:
+                raise ValueError(
+                    f"Each citations item in dataset '{definition.name}' must contain "
+                    f'exactly one BibTeX entry, found {len(library.entries)}.',
+                )
+            key = library.entries[0].key
+            if not key:
+                raise ValueError(
+                    f"BibTeX entry in dataset '{definition.name}' has an empty key.",
+                )
+            if key in base_keys:
+                raise ValueError(
+                    f"BibTeX key '{key}' in dataset '{definition.name}' collides with "
+                    'bibliography.bib.',
+                )
+            if key in dataset_keys:
+                raise ValueError(
+                    f"Duplicate BibTeX key '{key}' within dataset '{definition.name}'.",
+                )
+            dataset_keys.add(key)
+
+            normalized = raw_entry.strip()
+            if key in seen_content:
+                if seen_content[key] != normalized:
+                    raise ValueError(
+                        f"Duplicate BibTeX key '{key}' with differing content in datasets "
+                        f"'{seen_sources[key]}' and '{definition.name}'.",
+                    )
+                continue
+            seen_content[key] = normalized
+            seen_sources[key] = definition.name
+            ordered_entries.append(normalized)
+
+    if not ordered_entries:
+        return ''
+    return '\n\n'.join(ordered_entries) + '\n'
+
+
+def generate_datasets_bib_handler(app, config):
+    """Write the assembled dataset bibliography to ``_generated/datasets.bib``."""
+    bibtexparser = importlib.import_module('bibtexparser')
+    pm = importlib.import_module('pymovements')
+
+    base_bib_path = os.path.join(app.srcdir, 'bibliography.bib')
+    with open(base_bib_path, encoding='utf-8') as bib_file:
+        base_library = bibtexparser.parse_string(bib_file.read())
+    if base_library.failed_blocks:
+        raise ValueError(
+            f'Failed to parse bibliography.bib: {base_library.failed_blocks[0].error}',
+        )
+    base_keys = {entry.key for entry in base_library.entries}
+
+    definitions = [pm.DatasetLibrary.get(name) for name in pm.DatasetLibrary.names()]
+    content = collect_dataset_citations(definitions, base_bib_keys=base_keys)
+
+    generated_bib_path = os.path.join(app.srcdir, config.generated_path, 'datasets.bib')
+    with open(generated_bib_path, 'w', encoding='utf-8', newline='\n') as generated_bib_file:
+        generated_bib_file.write(content)
+
+
+def _make_dataset_citations_directive():
+    """Create the ``dataset-citations`` Sphinx directive lazily.
+
+    Keeping the ``sphinx`` import out of module scope allows ``docs/source/conf.py``
+    to be imported by tests running in a ``.[dev]`` environment without ``[docs]``.
+    """
+    from sphinx.util.docutils import SphinxDirective
+
+    class DatasetCitationsDirective(SphinxDirective):
+        """Render formatted citations for a dataset from ``DatasetLibrary``."""
+
+        required_arguments = 1
+
+        def run(self):
+            from docutils import nodes
+            from pybtex.database import parse_string
+            from pybtex_docutils import Backend
+
+            pm = importlib.import_module('pymovements')
+            dataset_name = self.arguments[0]
+            definition = pm.DatasetLibrary.get(dataset_name)
+            if not definition.citations:
+                return []
+
+            style = PlainStyle()
+            backend = Backend()
+            bullet_list = nodes.bullet_list()
+            for raw_entry in definition.citations:
+                database = parse_string(raw_entry, bib_format='bibtex')
+                formatted = next(style.format_entries(database.entries.values()))
+                item = nodes.list_item()
+                item += backend.paragraph(formatted)
+                bullet_list += item
+            return [bullet_list]
+
+    return DatasetCitationsDirective
+
+
 def setup(app):
     app.add_config_value('REVISION', 'master', 'env')
     app.add_config_value('generated_path', '_generated', 'env')
+    app.add_directive('dataset-citations', _make_dataset_citations_directive())
     app.connect('config-inited', config_inited_handler)
     app.connect('config-inited', generate_readme_handler)
+    app.connect('config-inited', generate_datasets_bib_handler)
     app.connect('doctree-resolved', doctree_resolved_handler)
     # napoleon connects with the default priority 500, lower priorities run first.
     app.connect('autodoc-process-docstring', strip_property_attributes_handler, priority=400)
@@ -389,7 +515,7 @@ favicons = [
 
 
 # -- Options for BibTeX ------------------------------------------------------
-bibtex_bibfiles = ['bibliography.bib']
+bibtex_bibfiles = ['bibliography.bib', '_generated/datasets.bib']
 bibtex_default_style = 'author_year_style'
 bibtex_reference_style = 'label'
 

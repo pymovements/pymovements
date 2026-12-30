@@ -13,6 +13,25 @@ description: |
 
   Check the respective paper for details :cite:p:`DIDEC`.
 
+citations: |
+  @inproceedings{DIDEC,
+      title = "{DIDEC}: The {D}utch Image Description and Eye-tracking Corpus",
+      author = "van Miltenburg, Emiel  and
+        K{\'a}d{\'a}r, {\'A}kos  and
+        Koolen, Ruud  and
+        Krahmer, Emiel",
+      editor = "Bender, Emily M.  and
+        Derczynski, Leon  and
+        Isabelle, Pierre",
+      booktitle = "Proceedings of the 27th International Conference on Computational Linguistics",
+      month = aug,
+      year = "2018",
+      address = "Santa Fe, New Mexico, USA",
+      publisher = "Association for Computational Linguistics",
+      url = "https://aclanthology.org/C18-1310",
+      pages = "3658--3669",
+  }
+
 resources:
   - content: gaze
     source:

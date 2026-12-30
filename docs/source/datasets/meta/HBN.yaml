@@ -19,6 +19,30 @@ description: 'HBN dataset :cite:p:`HBN`.
   Check the respective paper for details :cite:p:`HBN`.
 
   '
+citations:
+- "@article{HBN,\n  title={An open resource for transdiagnostic research in pediatric\
+  \ mental health and learning disorders},\n  author={Alexander, Lindsay M. and\n\
+  \ Escalera, Jasmine and\n Ai, Lei and\n Andreotti, Charissa and\n Febre, Karina\
+  \ and\n Mangone, Alexander and\n Vega-Potler, Natan and\n Langer, Nicolas and\n\
+  \ Alexander, Alexis and\n Kovacs, Meagan and\n Litke, Shannon and\n O'Hagan, Bridget\
+  \ and\n Andersen, Jennifer and\n Bronstein, Batya and\n Bui, Anastasia and\n Bushey,\
+  \ Marijayne and\n Butler, Henry and\n Castagna, Victoria and\n Camacho, Nicolas\
+  \ and\n Chan, Elisha and\n Citera, Danielle and\n Clucas, Jon and\n Cohen, Samantha\
+  \ and\n Dufek, Sarah and\n Eaves, Megan and\n Fradera, Brian and\n Gardner, Judith\
+  \ and\n Grant-Villegas, Natalie and\n Green, Gabriella and\n Gregory, Camille and\n\
+  \ Hart, Emily and\n Harris, Shana and\n Horton, Megan and\n Kahn, Danielle and\n\
+  \ Kabotyanski, Katherine and\n Karmel, Bernard and\n Kelly, Simon P. and\n Kleinman,\
+  \ Kayla and\n Koo, Bonhwang and\n Kramer, Eliza and\n Lennon, Elizabeth and\n Lord,\
+  \ Catherine and\n Mantello, Ginny and\n Margolis, Amy and\n Merikangas, Kathleen\
+  \ R. and\n Milham, Judith and\n Minniti, Giuseppe and\n Neuhaus, Rebecca and\n Levine,\
+  \ Alexandra and\n Osman, Yael and\n Parra, Lucas C. and\n Pugh, Ken R. and\n Racanello,\
+  \ Amy and\n Restrepo, Anita and\n Saltzman, Tian and\n Septimus, Batya and\n Tobe,\
+  \ Russell and\n Waltz, Rachel and\n Williams, Anna and\n Yeo, Anna and\nCastellanos,\
+  \ Francisco X. and\nKlein, Arno and\nPaus, Tomas and\nLeventhal, Bennett L. and\n\
+  Craddock, R. Cameron and\nKoplewicz, Harold S. and\nMilham, Michael P.},\n  journal={Scientific\
+  \ data},\n  volume={4},\n  number={1},\n  pages={1--26},\n  url={https://www.nature.com/articles/sdata2017181},\n\
+  \  doi={https://doi.org/10.1038/sdata.2017.181},\n  year={2017},\n  publisher={Nature\
+  \ Publishing Group}\n}\n"
 resources:
 - content: gaze
   source:

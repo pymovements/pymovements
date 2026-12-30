@@ -30,6 +30,12 @@ description: 'OneStop dataset :cite:p:`OneStop`.
   For more information please consult :cite:p:`OneStop`.
 
   '
+citations:
+- "@article{OneStop,\n    title={OneStop: A 360-Participant English Eye Tracking Dataset\
+  \ with Different Reading Regimes},\n    author={Berzak, Yevgeni and Malmaud, Jonathan\
+  \ and Shubi, Omer and Meiri, Yoav and Lion, Ella and Levy, Roger},\n    journal={PsyArXiv\
+  \ preprint},\n    url={https://osf.io/preprints/psyarxiv/kgxv5_v2},\n    doi={https://doi.org/10.31234/osf.io/kgxv5_v2},\n\
+  \    year={2025}\n}\n"
 resources:
 - content: precomputed_events
   source:

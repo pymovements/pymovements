@@ -6,6 +6,13 @@ description: "UCL dataset :cite:p:`UCL`.\n\n  UCL is a dataset of word-by-word r
   \  361 sentences from narrative sources, ensuring they were understandable without\
   \ context,\n  and recorded reading times from participants using both methods.\n\
   \n  For more details check out the original paper :cite:p:`UCL`.\n"
+citations:
+- "@article{UCL,\n    author = {\n        Frank, Stefan L. and\n        Fernandez\
+  \ Monsalve, Irene and\n        Thompson, Robin L. and\n        Vigliocco, Gabriella\n\
+  \    },\n    year = {2013},\n    title = {Reading time data for evaluating broad-coverage\
+  \ models of {E}nglish sentence processing},\n    journal = {Behavior Research Methods},\n\
+  \    volume = {45},\n    issue = {4},\n    doi = {10.3758/s13428-012-0313-y},\n\
+  }\n"
 sources:
   dataset:
     url: https://static-content.springer.com/esm/art%3A10.3758%2Fs13428-012-0313-y/MediaObjects/13428_2012_313_MOESM1_ESM.zip

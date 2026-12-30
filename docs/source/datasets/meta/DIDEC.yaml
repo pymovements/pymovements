@@ -18,6 +18,16 @@ description: 'DIDEC dataset :cite:p:`DIDEC`.
   Check the respective paper for details :cite:p:`DIDEC`.
 
   '
+citations:
+- "@inproceedings{DIDEC,\n    title = \"{DIDEC}: The {D}utch Image Description and\
+  \ Eye-tracking Corpus\",\n    author = \"van Miltenburg, Emiel  and\n      K{\\\
+  'a}d{\\'a}r, {\\'A}kos  and\n      Koolen, Ruud  and\n      Krahmer, Emiel\",\n\
+  \    editor = \"Bender, Emily M.  and\n      Derczynski, Leon  and\n      Isabelle,\
+  \ Pierre\",\n    booktitle = \"Proceedings of the 27th International Conference\
+  \ on Computational Linguistics\",\n    month = aug,\n    year = \"2018\",\n    address\
+  \ = \"Santa Fe, New Mexico, USA\",\n    publisher = \"Association for Computational\
+  \ Linguistics\",\n    url = \"https://aclanthology.org/C18-1310\",\n    pages =\
+  \ \"3658--3669\",\n}\n"
 resources:
 - content: gaze
   source:

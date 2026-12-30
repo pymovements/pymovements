@@ -11,6 +11,25 @@ description: |
   The participant is instructed to read texts and answer questions.
   Check the respective paper for details :cite:p:`SB-SAT`.
 
+citations: |
+  @inproceedings{SB-SAT,
+  author = {Ahn, Seoyoung and Kelton, Conor and Balasubramanian, Aruna and Zelinsky, Greg},
+  title = {Towards Predicting Reading Comprehension From Gaze Behavior},
+  year = {2020},
+  isbn = {9781450371346},
+  publisher = {Association for Computing Machinery},
+  address = {New York, NY, USA},
+  url = {https://doi.org/10.1145/3379156.3391335},
+  doi = {10.1145/3379156.3391335},
+  abstract = {As readers of a language, we all agree to move our eyes in roughly the same way. Yet might there be hidden within this self-similar behavior subtle clues as to how a reader is understanding the material being read? Here we attempt to decode a reader’s eye movements to predict their level of text comprehension and related states. Eye movements were recorded from 95 people reading 4 published SAT passages, each followed by corresponding SAT questions and self-evaluation questionnaires. A sequence of 21 fixation-location (x,y), fixation-duration, and pupil-size features were extracted from the reading behavior and input to two deep networks (CNN/RNN), which were used to predict the reader’s comprehension level and other comprehension-related variables. The best overall comprehension prediction accuracy was 65\% (cf. null accuracy = 54\%) obtained by CNN. This prediction generalized well to fixations on new passages (64\%) from the same readers, but did not generalize to fixations from new readers (41\%), implying substantial individual differences in reading behavior. Our work is the first attempt to predict comprehension from fixations using deep networks, where we hope that our large reading dataset and our protocol for evaluation will benefit the development of new methods for predicting reading comprehension by decoding gaze behavior.},
+  booktitle = {ACM Symposium on Eye Tracking Research and Applications},
+  articleno = {32},
+  numpages = {5},
+  keywords = {Eye tracking, Machine learning, Reading dataset, Text comprehension prediction},
+  location = {Stuttgart, Germany},
+  series = {ETRA '20 Short Papers}
+  }
+
 resources:
   - content: gaze
     source:

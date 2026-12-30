@@ -20,6 +20,17 @@ description: |
 
   Check the respective paper for details :cite:p:`GazeBaseVR`.
 
+citations: |
+  @article{GazeBaseVR,
+      author = {Lohr, Dillon and Aziz, Samantha and Friedman, Lee and Komogortsev, Oleg},
+      year = {2023},
+      pages = {},
+      title = {{GazeBaseVR}, a large-scale, longitudinal, binocular eye-tracking dataset collected in virtual reality},
+      volume = {10},
+      journal = {Scientific Data},
+      doi = {10.1038/s41597-023-02075-5},
+  }
+
 resources:
   - content: gaze
     source:

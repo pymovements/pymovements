@@ -13,6 +13,18 @@ description: |
 
   For more details see :cite:p:`FakeNewsPerception`.
 
+citations: |
+  @article{FakeNewsPerception,
+  author = {Sümer, Ömer and Bozkir, Efe and Kübler, Thomas and Grüner, Sven and Utz, Sonja and Kasneci, Enkelejda},
+  year = {2021},
+  month = {03},
+  pages = {106909},
+  title = {FakeNewsPerception: An Eye Movement Dataset on the Perceived Believability of News Stories},
+  volume = {35},
+  journal = {Data in Brief},
+  doi = {10.1016/j.dib.2021.106909}
+  }
+
 resources:
   - content: precomputed_events
     source:

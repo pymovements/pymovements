@@ -17,6 +17,37 @@ description: |
   Check the respective paper :cite:p:`MCFW-Gaze-Paper` and zenodo page :cite:p:`MCFW-Gaze-Zenodo`
   for details.
 
+citations:
+  - |
+    @inproceedings{MCFW-Gaze-Paper,
+      author = {Nagasawa, Junichi and Isomoto, Toshiya and Hiroe, Mamoru and Nagamatsu, Takashi},
+      title = {MCFW-Gaze: MultiContext Free-Web Gaze Dataset},
+      year = {2026},
+      isbn = {9798400725197},
+      publisher = {Association for Computing Machinery},
+      address = {New York, NY, USA},
+      url = {https://doi.org/10.1145/3797246.3806660},
+      doi = {10.1145/3797246.3806660},
+      booktitle = {Proceedings of the 2026 Symposium on Eye Tracking Research and Applications},
+      articleno = {66},
+      numpages = {4},
+      location = {},
+      series = {ETRA '26}
+    }
+  - |
+    @dataset{MCFW-Gaze-Zenodo,
+      author       = {Nagasawa, Junichi and
+                      Isomoto, Toshiya and
+                      Hiroe, Mamoru and
+                      Nagamatsu, Takashi},
+      title        = {MCFW-Gaze Dataset},
+      month        = apr,
+      year         = 2026,
+      publisher    = {Zenodo},
+      doi          = {10.5281/zenodo.20300972},
+      url          = {https://doi.org/10.5281/zenodo.20300972},
+    }
+
 sources:
   dataset:
     url: https://zenodo.org/records/20300972/files/dataset.zip?download=1

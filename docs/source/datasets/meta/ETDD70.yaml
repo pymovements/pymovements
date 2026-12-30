@@ -8,6 +8,29 @@ description: "Eye-Tracking Dyslexia Dataset (ETDD70) :cite:p:`ETDD70`.\n\nThis d
   \ MeaningfulText consists of a passage about\n    a young boy who watches a squirrel\
   \ from his window.\n  - Task called PseudoText comprises fictional, meaningless\
   \ words.\n\nCheck the respective paper for details :cite:p:`ETDD70`.\n"
+citations:
+- "@InProceedings{ETDD70,\n    author={Sedmidubsky, Jan and Dostalova, Nicol and Svaricek,\
+  \ Roman and Culemann, Wolf},\n    editor={Ch{\\'a}vez, Edgar and Kimia, Benjamin\
+  \ and Loko{\\v{c}}, Jakub and Patella, Marco and Sedmidubsky, Jan},\n    title=\"\
+  ETDD70: Eye-Tracking Dataset for Classification of Dyslexia Using AI-Based Methods\"\
+  ,\n    booktitle=\"Similarity Search and Applications\",\n    year=\"2025\",\n \
+  \   publisher=\"Springer Nature Switzerland\",\n    address=\"Cham\",\n    pages=\"\
+  34--48\",\n    url={https://link.springer.com/chapter/10.1007/978-3-031-75823-2_3},\n\
+  \    doi={https://doi.org/10.1007/978-3-031-75823-2_3},\n    abstract=\"Dyslexia,\
+  \ a specific learning disorder, poses challenges in reading and language processing.\
+  \ Traditional diagnostic methods often rely on subjective assessments, leading to\
+  \ inaccuracies and delays in intervention. This work proposes classifying dyslexia\
+  \ using AI-based methods applied to eye-tracking data captured during text reading\
+  \ tasks. To facilitate future research in this domain, we collect a novel dataset\
+  \ (ETDD70) comprising eye-tracking recordings of 70 individuals for three reading\
+  \ tasks. In particular, the dataset contains high-frequency and accurate time series\
+  \ of 2D positions of eye movements and many derived characteristics extracted from\
+  \ eye movement patterns. By leveraging similarity-search approaches and deep learning\
+  \ models, we demonstrate the utility of such data in training several classification\
+  \ models, the best of which can distinguish between dyslexic and non-dyslexic individuals\
+  \ with an accuracy of around 90 {\\%}. Both the dataset and evaluated models provide\
+  \ a valuable resource for researchers to further advance AI-based methods for dyslexia\
+  \ classification.\",\n    isbn=\"978-3-031-75823-2\"\n}\n"
 sources:
   dataset:
     url: https://zenodo.org/records/13332134/files/data.zip?download=1

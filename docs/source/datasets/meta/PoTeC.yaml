@@ -15,6 +15,13 @@ description: "PoTeC dataset :cite:p:`PoTeC`.\n\nThe Potsdam Textbook Corpus (PoT
   non-expert reading strategies.\n\nThe corpus and all the accompanying data at all\n\
   stages of the preprocessing pipeline and all code used to preprocess the data are\n\
   made available via `GitHub. <https://github.com/DiLi-Lab/PoTeC>`_\n"
+citations:
+- "@misc{PoTeC,\n    url = {https://github.com/DiLi-Lab/PoTeC},\n    author = {Jakobi,\
+  \ Deborah N. and Kern, Thomas and Reich, David R. and Haller, Patrick and J\\\"\
+  ager, Lena A.},\n    title = {{PoTeC}: A {G}erman Naturalistic Eye-tracking-while-reading\
+  \ Corpus},\n    volume = {57},\n    ISSN = {1554-3528},\n    DOI = {10.3758/s13428-024-02536-8},\n\
+  \    number = {8},\n    journal = {Behavior Research Methods},\n    publisher =\
+  \ {Springer Science and Business Media LLC},\n    year = {2025},\n}\n"
 resources:
 - content: gaze
   source:

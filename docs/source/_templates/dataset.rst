@@ -26,3 +26,16 @@ How to Download
 
     # Load the dataset into memory for processing
     dataset.load()
+
+{% if data.get('citations') %}
+
+How to Cite
+^^^^^^^^^^^
+
+.. dataset-citations:: {{ data['name'] }}
+
+.. code-block:: bibtex
+
+    {{ data['citations'] | map('trim') | join('\n\n') | indent(4, false) }}
+
+{% endif %}

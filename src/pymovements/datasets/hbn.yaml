@@ -14,6 +14,86 @@ description: |
 
   Check the respective paper for details :cite:p:`HBN`.
 
+citations: |
+  @article{HBN,
+    title={An open resource for transdiagnostic research in pediatric mental health and learning disorders},
+    author={Alexander, Lindsay M. and
+   Escalera, Jasmine and
+   Ai, Lei and
+   Andreotti, Charissa and
+   Febre, Karina and
+   Mangone, Alexander and
+   Vega-Potler, Natan and
+   Langer, Nicolas and
+   Alexander, Alexis and
+   Kovacs, Meagan and
+   Litke, Shannon and
+   O'Hagan, Bridget and
+   Andersen, Jennifer and
+   Bronstein, Batya and
+   Bui, Anastasia and
+   Bushey, Marijayne and
+   Butler, Henry and
+   Castagna, Victoria and
+   Camacho, Nicolas and
+   Chan, Elisha and
+   Citera, Danielle and
+   Clucas, Jon and
+   Cohen, Samantha and
+   Dufek, Sarah and
+   Eaves, Megan and
+   Fradera, Brian and
+   Gardner, Judith and
+   Grant-Villegas, Natalie and
+   Green, Gabriella and
+   Gregory, Camille and
+   Hart, Emily and
+   Harris, Shana and
+   Horton, Megan and
+   Kahn, Danielle and
+   Kabotyanski, Katherine and
+   Karmel, Bernard and
+   Kelly, Simon P. and
+   Kleinman, Kayla and
+   Koo, Bonhwang and
+   Kramer, Eliza and
+   Lennon, Elizabeth and
+   Lord, Catherine and
+   Mantello, Ginny and
+   Margolis, Amy and
+   Merikangas, Kathleen R. and
+   Milham, Judith and
+   Minniti, Giuseppe and
+   Neuhaus, Rebecca and
+   Levine, Alexandra and
+   Osman, Yael and
+   Parra, Lucas C. and
+   Pugh, Ken R. and
+   Racanello, Amy and
+   Restrepo, Anita and
+   Saltzman, Tian and
+   Septimus, Batya and
+   Tobe, Russell and
+   Waltz, Rachel and
+   Williams, Anna and
+   Yeo, Anna and
+  Castellanos, Francisco X. and
+  Klein, Arno and
+  Paus, Tomas and
+  Leventhal, Bennett L. and
+  Craddock, R. Cameron and
+  Koplewicz, Harold S. and
+  Milham, Michael P.},
+    journal={Scientific data},
+    volume={4},
+    number={1},
+    pages={1--26},
+    url={https://www.nature.com/articles/sdata2017181},
+    doi={https://doi.org/10.1038/sdata.2017.181},
+    year={2017},
+    publisher={Nature Publishing Group}
+  }
+
 resources:
   - content: gaze
     source:

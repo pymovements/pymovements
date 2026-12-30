@@ -21,6 +21,60 @@ description: 'Provo dataset :cite:p:`Provo`.
   Check the respective paper for details :cite:p:`Provo`.
 
   '
+citations:
+- '@article{Provo,
+
+  author = {Luke, Steven G. and Christianson, Kiel},
+
+  address = {New York},
+
+  copyright = {Psychonomic Society, Inc. 2017},
+
+  issn = {1554-3528},
+
+  journal = {Behavior Research Methods},
+
+  keywords = {Cognitive psychology ; Computational linguistics ; Female ; Human beings
+  ; Information storage and retrieval systems ; Male ; Psychology ; Reading ; Semantics},
+
+  language = {eng},
+
+  number = {2},
+
+  abstract = {This article presents the Provo Corpus, a corpus of eye-tracking data
+  with accompanying predictability norms. The predictability norms for the Provo Corpus
+  differ from those of other corpora. In addition to traditional cloze scores that
+  estimate the predictability of the full orthographic form of each word, the Provo
+  Corpus also includes measures of the predictability of the morpho-syntactic and
+  semantic information for each word. This makes the Provo Corpus ideal for studying
+  predictive processes in reading. Some analyses using these data have previously
+  been reported elsewhere (Luke \& Christianson,
+
+  2016
+
+  ). The Provo Corpus is available for download on the Open Science Framework, at
+
+  https://osf.io/sjefs
+
+  .},
+
+  pages = {826-833},
+
+  publisher = {Springer US},
+
+  title = {The {P}rovo {C}orpus: A large eye-tracking corpus with predictability norms},
+
+  url={https://link.springer.com/article/10.3758/s13428-017-0908-4},
+
+  doi={https://doi.org/10.3758/s13428-017-0908-4},
+
+  volume = {50},
+
+  year = {2018},
+
+  }
+
+  '
 resources:
 - content: precomputed_events
   source:

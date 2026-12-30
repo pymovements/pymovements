@@ -21,6 +21,12 @@ description: 'BSC dataset :cite:p:`BSC`.
   Check the respective paper for details :cite:p:`BSC`.
 
   '
+citations:
+- "@article{BSC,\n    author={Pan, Jinger and Yan, Ming and Richter, Eike M. and Shu,\
+  \ Hua and Kliegl, Reinhold},\n    title={The {B}eijing {S}entence {C}orpus: A {C}hinese\
+  \ sentence corpus with eye movement data and predictability norms},\n    journal={Behavior\
+  \ Research Methods},\n    year={2022},\n    volume={54},\n    url={https://link.springer.com/article/10.3758/s13428-021-01730-2},\n\
+  \    doi={https://doi.org/10.3758/s13428-021-01730-2},\n    issue={4},\n}\n"
 resources:
 - content: precomputed_events
   source:

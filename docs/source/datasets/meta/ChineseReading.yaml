@@ -6,6 +6,16 @@ description: "ChineseReading dataset :cite:p:`ChineseReading`.\n\nThis dataset i
   \ :cite:p:`ChineseReading`.\n\n.. note:: The reading measures are distributed as\
   \ Excel files. Loading them needs the\n   ``excel`` extra, install it with ``pip\
   \ install 'pymovements[excel]'``.\n"
+citations:
+- "@article{ChineseReading,\n  title = {The database of eye-movement measures on words\
+  \ in {Chinese} reading},\n  volume = {9},\n  number={1},\n  ISSN = {2052\u20134463},\n\
+  \  DOI = {10.1038/s41597-022-01464-6},\n  journal = {Scientific Data},\n  publisher\
+  \ = {Springer Science and Business Media LLC},\n  author = {Zhang,  Guangyao and\
+  \ Yao,  Panpan and Ma,  Guojie and Wang,  Jingwen and Zhou,  Junyi and Huang,  Linjieqiong\
+  \ and Xu,  Pingping and Chen,  Lijing and Chen,  Songlin and Gu,  Junjuan and Wei,\
+  \  Wei and Cheng,  Xi and Hua,  Huimin and Liu,  Pingping and Lou,  Ya and Shen,\
+  \  Wei and Bao,  Yaqian and Liu,  Jiayu and Lin,  Nan and Li,  Xingshan},\n  year\
+  \ = {2022},\n  pages={1-8}\n}\n"
 resources:
 - content: precomputed_events
   source:

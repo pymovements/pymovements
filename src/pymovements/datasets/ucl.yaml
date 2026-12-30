@@ -13,6 +13,22 @@ description: |
 
     For more details check out the original paper :cite:p:`UCL`.
 
+citations: |
+  @article{UCL,
+      author = {
+          Frank, Stefan L. and
+          Fernandez Monsalve, Irene and
+          Thompson, Robin L. and
+          Vigliocco, Gabriella
+      },
+      year = {2013},
+      title = {Reading time data for evaluating broad-coverage models of {E}nglish sentence processing},
+      journal = {Behavior Research Methods},
+      volume = {45},
+      issue = {4},
+      doi = {10.3758/s13428-012-0313-y},
+  }
+
 sources:
   dataset:
     url: "https://static-content.springer.com/esm/art%3A10.3758%2Fs13428-012-0313-y/MediaObjects/13428_2012_313_MOESM1_ESM.zip"

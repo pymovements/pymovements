@@ -12,6 +12,22 @@ description: |
 
   Check the respective `repository <https://osf.io/qf7e6/>`_ for details.
 
+citations: |
+  @inproceedings{PotsdamBingePVT,
+      author = {
+          Prasse, Paul and
+          Reich, David R. and
+          Chwastek, Jakob and
+          Makowski, Silvia and
+          Jäger, Lena A. and
+          Scheffer, Tobias
+      },
+      booktitle = {Proceedings of the ACM Symposium on Eye Tracking Research and Applications},
+      year = {2025},
+      title = {Detection of Alcohol Inebriation from Eye Movements using Remote and Wearable Eye Trackers},
+      doi = {10.1145/3715669.3723109},
+  }
+
 resources:
   - content: gaze
     source:

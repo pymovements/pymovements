@@ -26,6 +26,12 @@ description: 'DAEMONS dataset :cite:p:`DAEMONS`.
   Check the respective paper for details :cite:p:`DAEMONS`.
 
   '
+citations:
+- "@ARTICLE{DAEMONS,\n    AUTHOR={Schwetlick, Lisa  and K\xFCmmerer, Matthias  and\
+  \ Bethge, Matthias  and Engbert, Ralf},\n    TITLE={Potsdam data set of eye movement\
+  \ on natural scenes (DAEMONS)},\n    JOURNAL={Frontiers in Psychology},\n    VOLUME={15},\n\
+  \    YEAR={2024},\n    URL={https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2024.1389609},\n\
+  \    DOI={10.3389/fpsyg.2024.1389609},\n    ISSN={1664-1078},\n}\n"
 resources:
 - content: precomputed_events
   source:

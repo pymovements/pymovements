@@ -11,6 +11,28 @@ description: |
 
   Check the respective paper for details :cite:p:`IITB_HGC`.
 
+citations: |
+  @inproceedings{IITB_HGC,
+      title = "Eyes Show the Way: Modelling Gaze Behaviour for Hallucination Detection",
+      author = "Maharaj, Kishan  and
+        Saxena, Ashita  and
+        Kumar, Raja  and
+        Mishra, Abhijit  and
+        Bhattacharyya, Pushpak",
+      editor = "Bouamor, Houda  and
+        Pino, Juan  and
+        Bali, Kalika",
+      booktitle = "Findings of the Association for Computational Linguistics: EMNLP 2023",
+      month = dec,
+      year = "2023",
+      address = "Singapore",
+      publisher = "Association for Computational Linguistics",
+      url = "https://aclanthology.org/2023.findings-emnlp.764/",
+      doi = "10.18653/v1/2023.findings-emnlp.764",
+      pages = "11424--11438",
+      abstract = "Detecting hallucinations in natural language processing (NLP) is a critical undertaking that demands a deep understanding of both the semantic and pragmatic aspects of languages. Cognitive approaches that leverage users' behavioural signals, such as gaze, have demonstrated effectiveness in addressing NLP tasks with similar linguistic complexities. However, their potential in the context of hallucination detection remains largely unexplored. In this paper, we propose a novel cognitive approach for hallucination detection that leverages gaze signals from humans. We first collect and introduce an eye tracking corpus (IITB-HGC: IITB-Hallucination Gaze corpus) consisting of 500 instances, annotated by five annotators for hallucination detection. Our analysis reveals that humans selectively attend to relevant parts of the text based on distributional similarity, similar to the attention bias phenomenon in psychology. We identify two attention strategies employed by humans: global attention, which focuses on the most informative sentence, and local attention, which focuses on important words within a sentence. Leveraging these insights, we propose a novel cognitive framework for hallucination detection that incorporates these attention biases. Experimental evaluations on the FactCC dataset demonstrate the efficacy of our approach, obtaining a balanced accuracy of 87.1{\%}. Our study highlights the potential of gaze-based approaches in addressing the task of hallucination detection and sheds light on the cognitive processes employed by humans in identifying inconsistencies."
+  }
+
 resources:
   - content: precomputed_events
     source:
