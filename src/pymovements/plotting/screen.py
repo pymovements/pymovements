@@ -23,6 +23,8 @@ from __future__ import annotations
 import importlib
 from typing import TYPE_CHECKING
 
+from pymovements._utils import SCREEN_EXTENT_ATTR
+
 if TYPE_CHECKING:
     import matplotlib.pyplot as plt
 
@@ -126,5 +128,6 @@ def make_screen_axes(
         ax.set_ylim(height_px, 0)
 
     ax.set_aspect('equal', adjustable='box')
+    setattr(ax, SCREEN_EXTENT_ATTR, (*ax.get_xlim(), *ax.get_ylim()))
 
     return fig, ax
