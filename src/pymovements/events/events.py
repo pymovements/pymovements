@@ -1345,7 +1345,7 @@ class Events:
         if isinstance(column, str):
             trial_columns = {column: data}
         # In case a list of a single column is passed as an explicit value.
-        elif len(column) == 1 and (isinstance(data, (int, float, str) or data is None)):
+        elif len(column) == 1 and (isinstance(data, (int, float, str)) or data is None):
             trial_columns = {column[0]: data}
         else:
             if not isinstance(data, Sequence):
