@@ -424,6 +424,32 @@ def test_dataset_download_without_extract_skips_extraction(
     mock_extract_dataset.assert_not_called()
 
 
+@mock.patch('pymovements.dataset.websource.WebSource.download')
+def test_dataset_download_forwards_retry_options(mock_download, tmp_path):
+    dataset_definition = DatasetDefinition(
+        name='CustomPublicDataset',
+        resources=[{
+            'content': 'gaze',
+            'source': {
+                'url': 'https://example.com/test.gz.tar',
+                'filename': 'test.gz.tar',
+                'md5': '52bbf03a7c50ee7152ccb9d357c2bb30',
+            },
+        }],
+    )
+    dataset = Dataset(dataset_definition, path=tmp_path)
+
+    dataset.download(extract=False, max_retries=2, max_retry_wait=30.0)
+
+    mock_download.assert_called_once_with(
+        target_dirpath=dataset.paths.downloads,
+        verbose=True,
+        verify_checksum=True,
+        max_retries=2,
+        max_retry_wait=30.0,
+    )
+
+
 @mock.patch('pymovements.dataset.dataset_download.extract_archive')
 @pytest.mark.parametrize(
     'dataset_definition',

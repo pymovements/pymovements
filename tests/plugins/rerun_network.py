@@ -17,7 +17,7 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-"""Retry network tests to absorb transient connectivity issues and rate limiting."""
+"""Mark network tests so they can be selected and deselected with the network marker."""
 from __future__ import annotations
 
 import pytest
@@ -31,9 +31,7 @@ def _is_network_doctest(item):
 
 
 def pytest_collection_modifyitems(items):
-    """Apply the network marker to downloading doctests and a retry marker to all network tests."""
+    """Apply the network marker to downloading doctests."""
     for item in items:
         if _is_network_doctest(item):
             item.add_marker(pytest.mark.network)
-        if item.get_closest_marker('network'):
-            item.add_marker(pytest.mark.flaky(reruns=2, reruns_delay=30))
