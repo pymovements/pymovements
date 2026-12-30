@@ -44,6 +44,7 @@ def extract_archive(
         *,
         recursive: bool = True,
         remove_finished: bool = False,
+        keep_source: bool = False,
         remove_top_level: bool = True,
         resume: bool = True,
         verbose: int = 1,
@@ -64,7 +65,9 @@ def extract_archive(
     recursive: bool
         Recursively extract archives which are included in the extracted archive. (default: True)
     remove_finished: bool
-        If ``True``, remove the file after the extraction. (default: False)
+        If ``True``, remove archive files after extraction. (default: False)
+    keep_source: bool
+        If ``True``, keep the source file when removing nested archives. (default: False)
     remove_top_level: bool
         If ``True``, remove the top-level directory if it has only one child. (default: True)
     resume: bool
@@ -86,7 +89,7 @@ def extract_archive(
         return _decompress(
             source_path=source_path,
             destination_path=destination_path,
-            remove_finished=remove_finished,
+            remove_finished=remove_finished and not keep_source,
         )
 
     # We don't need to check for a missing key, since this was already done in__detect_file_type().
@@ -106,7 +109,7 @@ def extract_archive(
         resume=resume,
         verbose=verbose,
     )
-    if remove_finished:
+    if remove_finished and not keep_source:
         source_path.unlink()
 
     if remove_top_level:
@@ -116,7 +119,10 @@ def extract_archive(
             extract_destination = destination_path
 
         # check if extracted archive has single child that is a directory
-        children = [str(file) for file in extract_destination.glob('*')]
+        children = [
+            str(file) for file in extract_destination.glob('*')
+            if not keep_source or file != source_path
+        ]
         if len(children) == 1 and os.path.isdir(children[0]):
             # move contents of single child and remove it
             for f in [str(file) for file in Path(children[0]).glob('*')]:

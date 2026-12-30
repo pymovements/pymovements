@@ -21,8 +21,10 @@
 from __future__ import annotations
 
 import shutil
+from io import BytesIO
 from pathlib import Path
 from unittest import mock
+from zipfile import ZipFile
 
 import pytest
 
@@ -451,6 +453,7 @@ def test_dataset_extract_remove_finished_true_gaze(
             destination_path=tmp_path / 'raw',
             recursive=True,
             remove_finished=True,
+            keep_source=False,
             remove_top_level=False,
             resume=True,
             verbose=1,
@@ -484,6 +487,7 @@ def test_dataset_extract_rm(
             destination_path=tmp_path / 'precomputed_reading_measures',
             recursive=True,
             remove_finished=False,
+            keep_source=False,
             remove_top_level=True,
             resume=True,
             verbose=1,
@@ -517,6 +521,7 @@ def test_dataset_extract_remove_finished_true_both(
             destination_path=tmp_path / 'raw',
             recursive=True,
             remove_finished=True,
+            keep_source=False,
             remove_top_level=False,
             resume=True,
             verbose=1,
@@ -526,6 +531,7 @@ def test_dataset_extract_remove_finished_true_both(
             destination_path=tmp_path / 'precomputed_events',
             recursive=True,
             remove_finished=True,
+            keep_source=False,
             remove_top_level=False,
             resume=True,
             verbose=1,
@@ -559,6 +565,7 @@ def test_dataset_extract_remove_finished_true_precomputed(
             destination_path=tmp_path / 'precomputed_events',
             recursive=True,
             remove_finished=True,
+            keep_source=False,
             remove_top_level=False,
             resume=True,
             verbose=1,
@@ -594,6 +601,7 @@ def test_dataset_extract_remove_finished_true_stimuli(
             destination_path=tmp_path / 'stimuli',
             recursive=True,
             remove_finished=True,
+            keep_source=False,
             remove_top_level=False,
             resume=True,
             verbose=1,
@@ -627,6 +635,7 @@ def test_dataset_extract_remove_finished_false_both(
             destination_path=tmp_path / 'raw',
             recursive=True,
             remove_finished=False,
+            keep_source=False,
             remove_top_level=True,
             resume=True,
             verbose=1,
@@ -636,6 +645,7 @@ def test_dataset_extract_remove_finished_false_both(
             destination_path=tmp_path / 'precomputed_events',
             recursive=True,
             remove_finished=False,
+            keep_source=False,
             remove_top_level=True,
             resume=True,
             verbose=1,
@@ -670,6 +680,7 @@ def test_dataset_extract_remove_finished_false_gaze(
             destination_path=tmp_path / 'raw',
             recursive=True,
             remove_finished=False,
+            keep_source=False,
             remove_top_level=True,
             resume=True,
             verbose=1,
@@ -703,6 +714,7 @@ def test_dataset_extract_remove_finished_false_precomputed(
             destination_path=tmp_path / 'precomputed_events',
             recursive=True,
             remove_finished=False,
+            keep_source=False,
             remove_top_level=True,
             resume=True,
             verbose=1,
@@ -738,6 +750,7 @@ def test_dataset_extract_remove_finished_false_stimuli(
             destination_path=tmp_path / 'stimuli',
             recursive=True,
             remove_finished=False,
+            keep_source=False,
             remove_top_level=True,
             resume=True,
             verbose=1,
@@ -1086,7 +1099,73 @@ def test_extract_dataset_resolves_named_source(mock_extract_archive, tmp_path):
         destination_path=tmp_path / 'raw',
         recursive=True,
         remove_finished=False,
+        keep_source=False,
         remove_top_level=True,
         resume=True,
         verbose=1,
     )
+
+
+@pytest.mark.parametrize(
+    ('dataset_name', 'destination_names'),
+    [
+        pytest.param(
+            'UCL', ('precomputed_events', 'precomputed_reading_measures'), id='ucl',
+        ),
+        pytest.param('ETDD70', ('raw', 'precomputed_events'), id='etdd70'),
+    ],
+)
+def test_extract_dataset_removes_shared_archive_after_all_resources(
+        tmp_path, dataset_name, destination_names,
+):
+    dataset = Dataset(dataset_name, path=tmp_path)
+    sources = dataset.definition.resolved_sources()
+    assert len(sources) == 1
+    archive = dataset.paths.downloads / sources[0].filename
+    archive.parent.mkdir(parents=True)
+
+    nested = BytesIO()
+    with ZipFile(nested, 'w') as nested_archive:
+        nested_archive.writestr('observations.csv', 'time,x\n0,10\n')
+    with ZipFile(archive, 'w') as downloaded_archive:
+        downloaded_archive.writestr('nested.zip', nested.getvalue())
+
+    dataset.extract(remove_finished=True, remove_top_level=False, verbose=0)
+
+    assert not archive.exists()
+    for destination_name in destination_names:
+        destination_path = getattr(dataset.paths, destination_name)
+        assert (destination_path / 'nested' / 'observations.csv').read_text() == 'time,x\n0,10\n'
+        assert not (destination_path / 'nested.zip').exists()
+
+
+def test_extract_dataset_can_retry_with_shared_archive_after_failure(tmp_path):
+    dataset = Dataset('UCL', path=tmp_path)
+    source = dataset.definition.resolved_sources()[0]
+    archive = dataset.paths.downloads / source.filename
+    archive.parent.mkdir(parents=True)
+    nested = BytesIO()
+    with ZipFile(nested, 'w') as nested_archive:
+        nested_archive.writestr('observations.csv', 'time,x\n0,10\n')
+    with ZipFile(archive, 'w') as downloaded_archive:
+        downloaded_archive.writestr('nested.zip', nested.getvalue())
+
+    events_dir = dataset.paths.precomputed_events
+    reading_measures_dir = dataset.paths.precomputed_reading_measures
+    reading_measures_dir.mkdir(parents=True)
+    blocked_directory = reading_measures_dir / 'nested'
+    blocked_directory.touch()
+    with pytest.raises(OSError) as error:
+        dataset.extract(remove_finished=True, verbose=0)
+
+    assert error.value.filename == str(blocked_directory / 'observations.csv')
+    assert archive.is_file()
+    assert (events_dir / 'nested' / 'observations.csv').is_file()
+    assert (reading_measures_dir / 'nested.zip').is_file()
+
+    blocked_directory.unlink()
+    dataset.extract(remove_finished=True, verbose=0)
+
+    assert not archive.exists()
+    assert (events_dir / 'nested' / 'observations.csv').is_file()
+    assert (reading_measures_dir / 'nested' / 'observations.csv').is_file()
