@@ -283,6 +283,25 @@ def test_stretch(sample_fixations_and_lines):
     assert res == [100.0] * 4 + [200.0] * 4 + [300.0] * 4
 
 
+def test_stretch_pinned_result():
+    """The corrected lines of a fixed input are pinned to the pre-vectorization result."""
+    fixations = make_location_frame(
+        [100.0, 200.0, 300.0, 400.0, 500.0],
+        [150.0, 102.0, 195.0, 250.0, 302.0],
+    )
+
+    res = corrected_y(
+        fixations,
+        correction.stretch(
+            [100.0, 200.0, 300.0],
+            scale_bounds=(1.03, 1.03),
+            offset_bounds=(-4.5, -4.5),
+        ),
+    )
+
+    assert res == [100.0, 100.0, 200.0, 300.0, 300.0]
+
+
 def test_warp(sample_fixations_and_lines):
     fixations, line_ys = sample_fixations_and_lines
     word_locations = make_word_locations(
