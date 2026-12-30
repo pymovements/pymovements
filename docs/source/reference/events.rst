@@ -101,3 +101,18 @@ single trial and must be applied per trial. The
     stretch
     warp
     wisdom_of_the_crowd
+
+.. rubric:: Fixation Correction Metrics
+    :name: fixation-correction-metrics
+
+These metrics can be used to evaluate fixation drift correction results.
+
+.. autosummary::
+    :toctree: api
+    :nosignatures:
+    :template: function.rst
+
+    reassignment_rate
+    mean_vertical_distance
+    implausible_transitions
+    ensemble_agreement
