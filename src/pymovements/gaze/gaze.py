@@ -611,10 +611,26 @@ class Gaze:
             A collection of new Gaze instances, each containing a partition of the
             original data with all metadata and configurations preserved.
 
+        Raises
+        ------
+        TypeError
+            If no split columns are specified or the sample and event key types are incompatible.
+        ValueError
+            If an event group matches multiple sample groups on the available split columns.
+        polars.exceptions.ColumnNotFoundError
+            If the events contain none of the split columns and either the gaze has no samples or
+            a sample group already uses the all-``None`` key.
+
         Notes
         -----
-            The original gaze data and metadata are not modified; the method returns new
-            Gaze objects.
+        Missing event split columns trigger a warning when events can be split by a subset
+        or the gaze has sample groups. Events are matched to sample groups using the available
+        split columns. Unmatched event groups follow the sample groups, sorted by the
+        available columns, with ``None`` for the missing parts of their split key. If the events
+        share no split columns with the samples, all events form one additional group when
+        the key with ``None`` for every split column is available.
+
+        Each split creates a new Gaze object.
 
         Examples
         --------
@@ -714,18 +730,78 @@ class Gaze:
             grouped_samples = {}
             sample_key_dtypes = []
 
+        grouped_events: dict[tuple[Any, ...], Events] = {}
+        unmatched_event_groups: dict[tuple[Any, ...], Events] = {}
+        events_key_dtypes: list[type] = []
         if self.events:
-            # We use as_dict=True here to make sure to map events to the correct samples.
-            grouped_events = self.events.split(by=by, as_dict=True)
-            events_key_dtypes = [dtype.to_python() for dtype in self.events.frame[by].dtypes]
-        else:
-            grouped_events = {}
-            events_key_dtypes = []
+            event_columns = self.events.frame.columns
+            missing_event_columns = [column for column in by if column not in event_columns]
+            event_key_indices = [i for i, column in enumerate(by) if column in event_columns]
+            if not missing_event_columns or not (grouped_samples or event_key_indices):
+                grouped_events = self.events.split(by=by, as_dict=True)
+                events_key_dtypes = [dtype.to_python() for dtype in self.events.frame[by].dtypes]
+            else:
+                event_by = [by[i] for i in event_key_indices]
+                event_only_key = (None,) * len(by)
+                if not event_by and event_only_key in grouped_samples:
+                    raise polars.exceptions.ColumnNotFoundError(
+                        f'Events share none of the split columns {missing_event_columns!r}. '
+                        f'Event-only key {event_only_key!r} already identifies a sample group.',
+                    )
+                matching_message = (
+                    f'Matching events using {event_by!r}.'
+                    if event_by
+                    else 'The events share no split columns and form their own group.'
+                )
+                warn(
+                    f'Events are missing split columns {missing_event_columns!r}. '
+                    f'{matching_message}',
+                    UserWarning,
+                    stacklevel=2,
+                )
+                if event_by:
+                    shared_event_key_dtypes = [
+                        dtype.to_python() for dtype in self.events.frame[event_by].dtypes
+                    ]
+                    if sample_key_dtypes:
+                        _check_split_key_dtypes(
+                            [sample_key_dtypes[i] for i in event_key_indices],
+                            shared_event_key_dtypes,
+                        )
+                    event_groups = self.events.split(by=event_by, as_dict=True)
+                    matching_sample_keys = {}
+                    for sample_key in grouped_samples:
+                        event_key = tuple(sample_key[i] for i in event_key_indices)
+                        if event_key not in event_groups:
+                            continue
+                        if event_key in matching_sample_keys:
+                            raise ValueError(
+                                f'Event key {event_key!r} for {event_by!r} matches multiple '
+                                'sample groups. Provide the missing split columns in events '
+                                'or split by fewer columns.',
+                            )
+                        matching_sample_keys[event_key] = sample_key
+
+                    for event_key, sample_key in matching_sample_keys.items():
+                        grouped_events[sample_key] = event_groups[event_key]
+
+                    unmatched_event_keys = sorted(
+                        event_groups.keys() - matching_sample_keys.keys(),
+                        key=_replace_nones_in_split_keys([], shared_event_key_dtypes),
+                    )
+                    for event_key in unmatched_event_keys:
+                        event_values = dict(zip(event_by, event_key))
+                        split_key = tuple(event_values.get(column) for column in by)
+                        unmatched_event_groups[split_key] = event_groups[event_key]
+                else:
+                    unmatched_event_groups[event_only_key] = self.events
 
         keys = sorted(
             set(grouped_samples.keys()) | set(grouped_events.keys()),
             key=_replace_nones_in_split_keys(sample_key_dtypes, events_key_dtypes),
         )
+        keys.extend(unmatched_event_groups)
+        grouped_events.update(unmatched_event_groups)
 
         gazes: dict[tuple[Any, ...], Gaze] = {}
 
@@ -3872,21 +3948,20 @@ def _replace_nones_in_split_keys(
             )
         return key
 
-    # Create single list of key dtypes.
-    if sample_key_dtypes and events_key_dtypes:
-        if sample_key_dtypes != events_key_dtypes:
-            raise TypeError(
-                '"by" column dtypes do not match between samples and events:'
-                f'{[c.__name__ for c in sample_key_dtypes]}'
-                f' != {[c.__name__ for c in events_key_dtypes]}',
-            )
-        key_dtypes = sample_key_dtypes
-    elif sample_key_dtypes and not events_key_dtypes:
-        key_dtypes = sample_key_dtypes
-    else:
-        key_dtypes = events_key_dtypes
+    _check_split_key_dtypes(sample_key_dtypes, events_key_dtypes)
+    key_dtypes = sample_key_dtypes or events_key_dtypes
 
     return _replace_nones_in_key
+
+
+def _check_split_key_dtypes(sample_key_dtypes: list[type], events_key_dtypes: list[type]) -> None:
+    """Check that event and sample split keys have matching Python types."""
+    if sample_key_dtypes and events_key_dtypes and sample_key_dtypes != events_key_dtypes:
+        raise TypeError(
+            '"by" column dtypes do not match between samples and events:'
+            f'{[c.__name__ for c in sample_key_dtypes]}'
+            f' != {[c.__name__ for c in events_key_dtypes]}',
+        )
 
 
 def _check_messages(messages: polars.DataFrame) -> None:
