@@ -19,7 +19,9 @@
 # SOFTWARE.
 """Test read from IPC/feather."""
 import io
+from datetime import timedelta
 
+import polars as pl
 import pytest
 from polars.testing import assert_frame_equal
 
@@ -105,3 +107,75 @@ def test_from_ipc_accepts_file_object(make_example_file):
 
     assert not buffer.closed
     assert_frame_equal(gaze.samples, expected_gaze.samples)
+
+
+@pytest.fixture(name='flat_ipc_file')
+def fixture_flat_ipc_file(tmp_path):
+    """Write a flat IPC file with unnested sample columns."""
+    filepath = tmp_path / 'flat.feather'
+    pl.DataFrame({
+        't': [0, 1, 2],
+        'x_pix': [1.0, 2.0, 3.0],
+        'y_pix': [4.0, 5.0, 6.0],
+        'x_pos': [0.1, 0.2, 0.3],
+        'y_pos': [0.4, 0.5, 0.6],
+        'x_vel': [1.0, 1.0, 1.0],
+        'y_vel': [2.0, 2.0, 2.0],
+        'x_acc': [0.5, 0.5, 0.5],
+        'y_acc': [0.6, 0.6, 0.6],
+        'dist': [600.0, 601.0, 602.0],
+        'trial': [1, 1, 1],
+    }).write_ipc(filepath)
+    return filepath
+
+
+def test_from_ipc_nests_columns_like_from_csv(flat_ipc_file):
+    """Test that column parameters of from_ipc behave like those of from_csv."""
+    gaze = from_ipc(
+        flat_ipc_file,
+        trial_columns='trial',
+        time_column='t',
+        time_unit='ms',
+        pixel_columns=['x_pix', 'y_pix'],
+        position_columns=['x_pos', 'y_pos'],
+        velocity_columns=['x_vel', 'y_vel'],
+        acceleration_columns=['x_acc', 'y_acc'],
+        distance_column='dist',
+    )
+
+    assert set(gaze.samples.columns) == {
+        'trial', 'time', 'pixel', 'position', 'velocity', 'acceleration', 'distance',
+    }
+    assert gaze.samples['time'].dtype == pl.Duration('us')
+    assert gaze.samples['time'].to_list() == [
+        timedelta(milliseconds=0), timedelta(milliseconds=1), timedelta(milliseconds=2),
+    ]
+    assert gaze.samples['pixel'].to_list() == [[1.0, 4.0], [2.0, 5.0], [3.0, 6.0]]
+    assert gaze.samples['position'].to_list() == [[0.1, 0.4], [0.2, 0.5], [0.3, 0.6]]
+    assert gaze.samples['velocity'].to_list() == [[1.0, 2.0]] * 3
+    assert gaze.samples['acceleration'].to_list() == [[0.5, 0.6]] * 3
+    assert gaze.samples['distance'].to_list() == [600.0, 601.0, 602.0]
+    assert gaze.trial_columns == ['trial']
+
+
+@pytest.mark.filterwarnings('ignore:Gaze contains samples but no.*:UserWarning')
+def test_from_ipc_without_column_parameters_keeps_samples(flat_ipc_file):
+    """Test that omitting the column parameters leaves the loaded columns unchanged."""
+    gaze = from_ipc(flat_ipc_file)
+
+    assert gaze.samples.columns == pl.read_ipc(flat_ipc_file).columns
+
+
+def test_from_ipc_casts_text_component_columns_to_float(tmp_path):
+    """Test that a numeric component column stored as text nests as Float64, as in from_csv."""
+    filepath = tmp_path / 'text_column.feather'
+    pl.DataFrame({
+        't': [0, 1, 2],
+        'x_pix': ['1.0', '2.0', '3.0'],
+        'y_pix': ['4.0', '5.0', '6.0'],
+    }).write_ipc(filepath)
+
+    gaze = from_ipc(filepath, time_column='t', time_unit='ms', pixel_columns=['x_pix', 'y_pix'])
+
+    assert gaze.samples.schema['pixel'] == pl.List(pl.Float64)
+    assert gaze.samples['pixel'].to_list() == [[1.0, 4.0], [2.0, 5.0], [3.0, 6.0]]
