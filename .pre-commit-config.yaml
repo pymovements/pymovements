@@ -62,7 +62,7 @@ repos:
         args: [ --use-current-year ]
         types: [ python ]
   - repo: https://github.com/jsh9/pydoclint
-    rev: 0.12.0
+    rev: 0.12.1
     hooks:
       - id: pydoclint
         args: [ "--config=pyproject.toml" ]
@@ -77,7 +77,7 @@ repos:
       - id: nbqa-pyupgrade
         args: [ "--py311-plus" ]
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v2.4.1
+    rev: v2.5.0
     hooks:
       - id: mypy
         additional_dependencies: [ pandas-stubs, types-tqdm, types-PyYAML ]
@@ -102,7 +102,7 @@ repos:
       - id: requirements-txt-fixer
       - id: trailing-whitespace
   - repo: https://github.com/hhatto/autopep8
-    rev: v2.3.2
+    rev: v2.4.0
     hooks:
       - id: autopep8
   - repo: https://github.com/PyCQA/autoflake
@@ -133,7 +133,7 @@ repos:
             '--ignore=D101,D102,D103,D107,D203,D213',
           ]
   - repo: https://github.com/PyCQA/pylint
-    rev: v4.2.0
+    rev: v4.2.1
     hooks:
       - id: pylint
         name: pylint
