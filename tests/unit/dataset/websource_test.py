@@ -36,9 +36,16 @@ from pymovements.dataset.websource import WebSource
 class FakeResponse(io.BytesIO):
     """Minimal stand-in for the response object returned by ``urllib.request.urlopen``."""
 
-    def __init__(self, content: bytes, headers: dict[str, str] | None = None):
+    def __init__(
+            self, content: bytes, headers: dict[str, str] | None = None, url: str = '',
+    ):
         super().__init__(content)
         self.headers = headers if headers is not None else {}
+        self.url = url
+
+    def geturl(self):
+        """Return the URL after redirects."""
+        return self.url
 
 
 def raises_download_failed(source):
@@ -473,12 +480,6 @@ def test_websource_download_interrupted_transfer_without_md5_redownloads(tmp_pat
             id='url_none',
         ),
         pytest.param(
-            WebSource(url='https://example.com/test.gz.tar', filename=None),
-            AttributeError,
-            'WebSource.filename must not be None',
-            id='filename_none',
-        ),
-        pytest.param(
             WebSource(url='test.gz.tar', filename='test.gz.tar'),
             ValueError,
             'unknown url type: ',
@@ -489,6 +490,74 @@ def test_websource_download_interrupted_transfer_without_md5_redownloads(tmp_pat
 def test_websource_download_raises_exception(websource, expected_exception, expected_msg, tmp_path):
     with pytest.raises(expected_exception, match=expected_msg):
         websource.download(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ('url', 'resolved_url', 'disposition', 'expected'),
+    [
+        pytest.param(
+            'https://example.com/resource', 'https://example.com/files/samples.csv?download=1',
+            None, 'samples.csv', id='redirected-url',
+        ),
+        pytest.param(
+            'https://osf.io/download/example/', 'https://files.osf.io/collections/example',
+            'attachment; filename="eye tracking.zip"', 'eye tracking.zip', id='osf',
+        ),
+        pytest.param(
+            'https://github.com/owner/repo/archive/refs/heads/main.zip',
+            'https://codeload.github.com/owner/repo/zip/refs/heads/main',
+            'attachment; filename=repo-main.zip', 'repo-main.zip', id='github',
+        ),
+        pytest.param(
+            'https://figshare.com/ndownloader/files/1234', 'https://example.com/GazeBase.zip',
+            'attachment', 'GazeBase.zip', id='figshare',
+        ),
+        pytest.param(
+            'https://dataverse.example.com/file/1234', 'https://example.com/object',
+            "attachment; filename=archive.zip; filename*=UTF-8''caf%C3%A9.zip",
+            'caf\u00e9.zip', id='extended-filename',
+        ),
+        pytest.param(
+            'https://zenodo.org/records/1/files/eye%20tracking.zip?download=1',
+            'https://zenodo.org/records/1/files/eye%20tracking.zip?download=1',
+            None, 'eye tracking.zip', id='decoded-url',
+        ),
+    ],
+)
+def test_websource_download_infers_filename(url, resolved_url, disposition, expected, tmp_path):
+    content = b'dataset contents'
+    headers = {'Content-Disposition': disposition} if disposition else {}
+    response = FakeResponse(content, headers, resolved_url)
+    checksum = hashlib.md5(content, usedforsecurity=False).hexdigest()
+
+    with mock.patch('urllib.request.urlopen', return_value=response) as urlopen:
+        path = WebSource(url=url, md5=checksum).download(tmp_path, verbose=False)
+
+    urlopen.assert_called_once()
+    assert path == tmp_path / expected
+    assert path.read_bytes() == content
+
+
+def test_websource_explicit_filename_overrides_server_metadata(tmp_path):
+    response = FakeResponse(b'data', {'Content-Disposition': 'attachment; filename=remote.zip'})
+    source = WebSource(url='https://example.com/file', filename='local.zip')
+
+    with mock.patch('urllib.request.urlopen', return_value=response):
+        assert source.download(tmp_path, verbose=False) == tmp_path / 'local.zip'
+
+
+def test_websource_download_infers_name_from_mirror(tmp_path):
+    source = WebSource(url='https://example.com/', mirrors=['https://mirror.example.com/data.zip'])
+    responses = [FakeResponse(b'', url=source.url), FakeResponse(b'data', url=source.mirrors[0])]
+
+    with mock.patch('urllib.request.urlopen', side_effect=responses) as urlopen, \
+            pytest.warns(UserWarning, match='Trying mirror'):
+        path = source.download(tmp_path, verbose=False)
+
+    assert urlopen.call_count == 2
+    assert all(response.closed for response in responses)
+    assert path == tmp_path / 'data.zip'
+    assert path.read_bytes() == b'data'
 
 
 @mock.patch('pymovements.dataset.websource._download_file')

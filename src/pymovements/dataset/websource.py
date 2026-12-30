@@ -24,14 +24,21 @@ import errno
 import hashlib
 import os
 import urllib.request
+from contextlib import ExitStack
 from dataclasses import asdict
 from dataclasses import dataclass
 from dataclasses import KW_ONLY
+from email.message import Message
+from email.utils import collapse_rfc2231_value
+from http.client import HTTPResponse
 from pathlib import Path
 from typing import Any
 from urllib.error import ContentTooShortError
 from urllib.error import HTTPError
 from urllib.error import URLError
+from urllib.parse import unquote
+from urllib.parse import urlsplit
+from urllib.response import addinfourl
 from warnings import warn
 
 from tqdm.auto import tqdm
@@ -53,8 +60,8 @@ class WebSource:
     url: str
         Primary URL of the resource to be downloaded.
     filename: str | None
-        Optional target filename. Must be provided for calling
-        :py:meth:`~pymovements.WebSource.download`.
+        Optional target filename. If omitted, :py:meth:`~pymovements.WebSource.download`
+        uses the server's Content-Disposition filename or the final URL's basename.
     md5: str | None
         Optional MD5 checksum for integrity verification.
     mirrors: list[str] | None
@@ -101,6 +108,9 @@ class WebSource:
         Tries the primary `url` first, then any `mirrors` in order. Integrity is
         validated via MD5 when available. Returns the local file path.
 
+        When `filename` is omitted, a response is needed to infer the filename even if the
+        local file already exists.
+
         The file is streamed into a temporary ``<filename>.part`` next to the target and moved
         into place once the download has completed, so a failed download never leaves a file at
         the target path.
@@ -109,8 +119,6 @@ class WebSource:
 
         if self.url is None:
             raise AttributeError('WebSource.url must not be None')
-        if self.filename is None:
-            raise AttributeError('WebSource.filename must not be None')
 
         # Attempt downloading from primary URL.
         try:
@@ -153,7 +161,7 @@ class WebSource:
 
             # If we are here, downloading failed for all mirrors.
             raise RuntimeError(
-                f"Downloading resource {self.filename} failed for all mirrors.",
+                f"Downloading resource {self.filename or self.url} failed for all mirrors.",
             ) from primary_error
 
     def verify_checksum(self, path: Path, *, chunk_size: int = 1024 * 1024) -> None:
@@ -230,7 +238,7 @@ class WebSource:
 def _download_file(
         url: str,
         dirpath: Path,
-        filename: str,
+        filename: str | None,
         md5: str | None = None,
         *,
         verify_checksum: bool = True,
@@ -244,8 +252,8 @@ def _download_file(
         URL of file to be downloaded.
     dirpath : Path
         Path to directory where file will be saved to.
-    filename : str
-        Target filename of saved file.
+    filename : str | None
+        Target filename of saved file. If None, infer it from the response.
     md5 : str | None
         MD5 checksum of downloaded file. If None, do not check. (default: None)
     verify_checksum : bool
@@ -268,34 +276,44 @@ def _download_file(
     """
     dirpath = dirpath.expanduser()
     dirpath.mkdir(parents=True, exist_ok=True)
-    filepath = dirpath / filename
 
-    if filepath.is_file():
-        if verify_checksum and md5:
-            if verbose:
-                print('Verifying existing file:', filepath)
-            try:
-                WebSource(url=url, md5=md5).verify_checksum(filepath)
-            except ChecksumError as e:
+    with ExitStack() as stack:
+        response = None
+        if filename is None:
+            response = _open_download(url)
+            stack.enter_context(response)
+            filename = _infer_filename(response)
+        filepath = dirpath / filename
+
+        if filepath.is_file():
+            if verify_checksum and md5:
                 if verbose:
-                    print('Local file failed checksum verification:')
-                    print(f"expected '{e.expected}', got '{e.actual}'")
-                    print('Re-downloading file.')
+                    print('Verifying existing file:', filepath)
+                try:
+                    WebSource(url=url, md5=md5).verify_checksum(filepath)
+                except ChecksumError as e:
+                    if verbose:
+                        print('Local file failed checksum verification:')
+                        print(f"expected '{e.expected}', got '{e.actual}'")
+                        print('Re-downloading file.')
+                else:
+                    if verbose:
+                        print('Using existing verified file:', filepath)
+                    return filepath
             else:
                 if verbose:
-                    print('Using existing verified file:', filepath)
+                    print('Using existing unverified file:', filepath)
+                    print(
+                        'Please set verify_checksum to True if you require checksum verification.',
+                    )
                 return filepath
-        else:
-            if verbose:
-                print('Using existing unverified file:', filepath)
-                print('Please set verify_checksum to True if you require checksum verification.')
-            return filepath
 
-    if verbose:
-        print(f'Downloading {url} to {filepath}')
-
-    # download the file
-    _download_url(url=url, destination=filepath, verbose=verbose)
+        if verbose:
+            print(f'Downloading {url} to {filepath}')
+        if response is None:
+            response = _open_download(url)
+            stack.enter_context(response)
+        _stream_download(response, filepath, verbose=verbose)
 
     # check integrity of downloaded file
     if verify_checksum and md5:
@@ -304,6 +322,40 @@ def _download_file(
         WebSource(url=url, md5=md5).verify_checksum(filepath)
 
     return filepath
+
+
+def _open_download(url: str) -> HTTPResponse | addinfourl:
+    """Open a single download request and close any HTTP error response."""
+    request = urllib.request.Request(url, headers={'User-Agent': USER_AGENT})
+    try:
+        return urllib.request.urlopen(request)
+    except HTTPError as e:
+        # Close explicitly to avoid a ResourceWarning for the buffered error response.
+        e.close()
+        raise
+
+
+def _infer_filename(response: HTTPResponse | addinfourl) -> str:
+    """Use the response's suggested filename or its final URL basename."""
+    message = Message()
+    message['Content-Disposition'] = response.headers.get('Content-Disposition', '')
+    filename = message.get_filename()
+
+    # Extended parameters take precedence when the server also supplies a legacy filename.
+    for key, value in message.get_params(header='Content-Disposition') or ():
+        if key == 'filename' and isinstance(value, tuple):
+            filename = collapse_rfc2231_value(value)
+            break
+
+    if not filename:
+        url_path = urlsplit(response.geturl()).path
+        filename = unquote(url_path.rsplit('/', 1)[-1])
+
+    if not filename or filename != filename.rstrip(' .') or any(
+            char in '/\\:<>|?*"' or ord(char) < 32 for char in filename
+    ):
+        raise RuntimeError('Could not infer a local filename. Specify WebSource.filename.')
+    return filename
 
 
 class _DownloadProgressBar(tqdm):
@@ -318,17 +370,19 @@ class _DownloadProgressBar(tqdm):
         super().__init__(unit='B', unit_scale=True, unit_divisor=1024, miniters=1, **kwargs)
 
 
-def _download_url(url: str, destination: Path, verbose: bool = True) -> None:
-    """Download file from URL and save to destination.
+def _stream_download(
+        response: HTTPResponse | addinfourl, destination: Path, verbose: bool = True,
+) -> None:
+    """Stream a download response to its destination.
 
-    A single request is issued, redirects are followed by urllib. The response is streamed into
-    ``<destination>.part`` and moved to ``destination`` only after the transfer has completed, so
+    The response is streamed into ``<destination>.part`` and moved to
+    ``destination`` only after the transfer has completed, so
     a failed download never leaves a file at ``destination``.
 
     Parameters
     ----------
-    url : str
-        URL of file to be downloaded.
+    response : HTTPResponse | addinfourl
+        Open response for the download.
     destination : Path
         Destination path of downloaded file.
     verbose : bool
@@ -336,49 +390,36 @@ def _download_url(url: str, destination: Path, verbose: bool = True) -> None:
 
     Raises
     ------
-    HTTPError
-        If the server returns an HTTP error status.
-    URLError
-        If the connection to the server fails.
     ContentTooShortError
         If the server announced a content length and the response ended before reaching it.
     OSError
         If writing the temporary file or moving it into place fails.
     """
-    request = urllib.request.Request(url, headers={'User-Agent': USER_AGENT})
-    try:
-        response = urllib.request.urlopen(request)
-    except HTTPError as e:
-        # Close explicitly, otherwise the buffered error response leaks a temporary file
-        # on Python 3.14, causing a ResourceWarning during garbage collection.
-        e.close()
-        raise
-
     part_path = destination.with_name(f'{destination.name}.part')
     completed = False
     try:
-        with response:
-            try:
-                expected_size = int(response.headers.get('Content-Length'))
-            except (TypeError, ValueError):
-                # A missing or malformed header means no expected size.
-                expected_size = None
+        content_length = response.headers.get('Content-Length')
+        try:
+            expected_size = int(content_length) if content_length is not None else None
+        except (TypeError, ValueError):
+            # A missing or malformed header means no expected size.
+            expected_size = None
 
-            with open(part_path, 'wb') as part_file, _DownloadProgressBar(
-                    desc=destination.name, total=expected_size, disable=not verbose,
-            ) as progress_bar:
-                bytes_read = 0
-                while chunk := response.read(_CHUNK_SIZE):
-                    part_file.write(chunk)
-                    bytes_read += len(chunk)
-                    progress_bar.update(len(chunk))
+        with open(part_path, 'wb') as part_file, _DownloadProgressBar(
+                desc=destination.name, total=expected_size, disable=not verbose,
+        ) as progress_bar:
+            bytes_read = 0
+            while chunk := response.read(_CHUNK_SIZE):
+                part_file.write(chunk)
+                bytes_read += len(chunk)
+                progress_bar.update(len(chunk))
 
-                progress_bar.total = bytes_read
-                if expected_size is not None and bytes_read < expected_size:
-                    raise ContentTooShortError(
-                        f'retrieval incomplete: got only {bytes_read} out of {expected_size} bytes',
-                        (str(destination), response.headers),
-                    )
+            progress_bar.total = bytes_read
+            if expected_size is not None and bytes_read < expected_size:
+                raise ContentTooShortError(
+                    f'retrieval incomplete: got only {bytes_read} out of {expected_size} bytes',
+                    (str(destination), response.headers),
+                )
 
         os.replace(part_path, destination)
         completed = True
