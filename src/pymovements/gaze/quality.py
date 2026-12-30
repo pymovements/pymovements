@@ -571,6 +571,10 @@ def run_report(
         max_gap_factor: float = 5.0,
         max_deviation: float = 0.05,
         min_fraction: float = 0.95,
+        *,
+        velocity_noise_degenerate: bool = True,
+        velocity_noise_method: str = 'engbert2015',
+        velocity_noise_minimum: float = 1e-10,
 ) -> DataQualityReport:
     """Core implementation of ``Gaze.report_data_quality()``.
 
@@ -579,7 +583,7 @@ def run_report(
     gaze : Gaze
         The :py:class:`~pymovements.gaze.gaze.Gaze` object to report on.
     checks : list[str] | None
-        Check identifiers to run; ``None`` runs all eight.
+        Check identifiers to run. ``None`` runs all enabled checks.
     measures : list[str] | None
         Measure identifiers to compute; ``None`` computes all four.
     levels : list[str] | None
@@ -600,6 +604,12 @@ def run_report(
     min_fraction : float
         Passed to :py:func:`~pymovements.gaze.validation.check_gaze_range`.
         (default: 0.95)
+    velocity_noise_degenerate : bool
+        Allow the velocity noise check when selected. (default: True)
+    velocity_noise_method : str
+        Microsaccade threshold estimation method to check. (default: 'engbert2015')
+    velocity_noise_minimum : float
+        Minimum accepted velocity noise estimate in each component. (default: 1e-10)
 
     Returns
     -------
@@ -637,6 +647,11 @@ def run_report(
             time_monotone='time_monotone' in checks_to_run,
             max_gap='max_gap' in checks_to_run,
             max_gap_factor=max_gap_factor,
+            velocity_noise_degenerate=(
+                velocity_noise_degenerate and 'velocity_noise_degenerate' in checks_to_run
+            ),
+            velocity_noise_method=velocity_noise_method,
+            velocity_noise_minimum=velocity_noise_minimum,
             sampling_rate_consistency='sampling_rate_consistency' in checks_to_run,
             max_deviation=max_deviation,
             gaze_range='gaze_range' in checks_to_run,

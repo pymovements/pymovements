@@ -87,9 +87,9 @@ class TestGazeValidateContract:
         for r in gaze.validate():
             assert isinstance(r, CheckResult)
 
-    def test_default_returns_eight_results(self) -> None:
+    def test_default_returns_nine_results(self) -> None:
         gaze = Gaze(samples=pl.DataFrame({'time': [0, 1, 2]}))
-        assert len(gaze.validate()) == 8
+        assert len(gaze.validate()) == 9
 
     def test_all_severities_valid(self) -> None:
         gaze = Gaze(samples=pl.DataFrame({'time': [0, 1, 2]}))
@@ -117,6 +117,7 @@ class TestGazeValidateDisableChecks:
             ('gaze_components_defined', 'gaze_components_defined'),
             ('time_monotone', 'time_monotone'),
             ('max_gap', 'max_gap'),
+            ('velocity_noise_degenerate', 'velocity_noise_degenerate'),
             ('sampling_rate_consistency', 'sampling_rate_consistency'),
             ('gaze_range', 'gaze_range'),
         ],
@@ -126,7 +127,7 @@ class TestGazeValidateDisableChecks:
         results = gaze.validate(**{kwarg: False})  # type: ignore[arg-type]
         codes = [r.code for r in results]
         assert check_code not in codes
-        assert len(results) == 7
+        assert len(results) == 8
 
     def test_disable_all_returns_empty(self) -> None:
         gaze = Gaze(samples=pl.DataFrame({'time': [0, 1, 2]}))
@@ -137,6 +138,7 @@ class TestGazeValidateDisableChecks:
             gaze_components_defined=False,
             time_monotone=False,
             max_gap=False,
+            velocity_noise_degenerate=False,
             sampling_rate_consistency=False,
             gaze_range=False,
         )
@@ -151,6 +153,7 @@ class TestGazeValidateDisableChecks:
             gaze_components_defined=False,
             time_monotone=False,
             max_gap=False,
+            velocity_noise_degenerate=False,
             sampling_rate_consistency=False,
             gaze_range=False,
         )
@@ -172,6 +175,7 @@ class TestGazeValidateOrder:
             'gaze_components_defined',
             'time_monotone',
             'max_gap',
+            'velocity_noise_degenerate',
             'sampling_rate_consistency',
             'gaze_range',
         ]
@@ -190,6 +194,7 @@ class TestGazeValidateOrder:
             'gaze_components_defined',
             'time_monotone',
             'max_gap',
+            'velocity_noise_degenerate',
             'sampling_rate_consistency',
             'gaze_range',
         ]
@@ -245,6 +250,7 @@ class TestGazeValidateCheckOutcomes:
             gaze_components_defined=False,
             time_monotone=False,
             max_gap=False,
+            velocity_noise_degenerate=False,
             sampling_rate_consistency=False,
             gaze_range=False,
         )
@@ -262,6 +268,7 @@ class TestGazeValidateCheckOutcomes:
             gaze_components_defined=False,
             time_monotone=False,
             max_gap=False,
+            velocity_noise_degenerate=False,
             sampling_rate_consistency=False,
             gaze_range=False,
         )
@@ -279,6 +286,7 @@ class TestGazeValidateCheckOutcomes:
             gaze_components_defined=False,
             time_monotone=False,
             max_gap=False,
+            velocity_noise_degenerate=False,
             sampling_rate_consistency=False,
             gaze_range=False,
         )
@@ -293,6 +301,7 @@ class TestGazeValidateCheckOutcomes:
             gaze_components_defined=False,
             time_monotone=False,
             max_gap=False,
+            velocity_noise_degenerate=False,
             sampling_rate_consistency=False,
             gaze_range=False,
         )
@@ -307,6 +316,7 @@ class TestGazeValidateCheckOutcomes:
             gaze_components_defined=True,
             time_monotone=False,
             max_gap=False,
+            velocity_noise_degenerate=False,
             sampling_rate_consistency=False,
             gaze_range=False,
         )
@@ -323,6 +333,7 @@ class TestGazeValidateCheckOutcomes:
             gaze_components_defined=True,
             time_monotone=False,
             max_gap=False,
+            velocity_noise_degenerate=False,
             sampling_rate_consistency=False,
             gaze_range=False,
         )
@@ -340,6 +351,7 @@ class TestGazeValidateCheckOutcomes:
             gaze_components_defined=False,
             time_monotone=True,
             max_gap=False,
+            velocity_noise_degenerate=False,
             sampling_rate_consistency=False,
             gaze_range=False,
         )
@@ -360,6 +372,7 @@ class TestGazeValidateCheckOutcomes:
             gaze_components_defined=False,
             time_monotone=False,
             max_gap=True,
+            velocity_noise_degenerate=False,
             sampling_rate_consistency=False,
             gaze_range=False,
         )
@@ -380,6 +393,7 @@ class TestGazeValidateCheckOutcomes:
             gaze_components_defined=False,
             time_monotone=False,
             max_gap=True,
+            velocity_noise_degenerate=False,
             sampling_rate_consistency=False,
             gaze_range=False,
         )
@@ -400,6 +414,7 @@ class TestGazeValidateCheckOutcomes:
             gaze_components_defined=False,
             time_monotone=False,
             max_gap=True,
+            velocity_noise_degenerate=False,
             max_gap_factor=1.0,
             sampling_rate_consistency=False,
             gaze_range=False,
@@ -420,6 +435,7 @@ class TestGazeValidateCheckOutcomes:
             gaze_components_defined=False,
             time_monotone=False,
             max_gap=False,
+            velocity_noise_degenerate=False,
             sampling_rate_consistency=True,
             max_deviation=0.01,
             gaze_range=False,
@@ -439,6 +455,7 @@ class TestGazeValidateCheckOutcomes:
             gaze_components_defined=False,
             time_monotone=False,
             max_gap=False,
+            velocity_noise_degenerate=False,
             sampling_rate_consistency=True,
             gaze_range=False,
         )
@@ -457,6 +474,7 @@ class TestGazeValidateCheckOutcomes:
             gaze_components_defined=False,
             time_monotone=False,
             max_gap=False,
+            velocity_noise_degenerate=False,
             sampling_rate_consistency=True,
             gaze_range=False,
         )
@@ -471,6 +489,7 @@ class TestGazeValidateCheckOutcomes:
             gaze_components_defined=False,
             time_monotone=False,
             max_gap=False,
+            velocity_noise_degenerate=False,
             sampling_rate_consistency=False,
             gaze_range=True,
         )
@@ -492,6 +511,7 @@ class TestGazeValidateCheckOutcomes:
             gaze_components_defined=False,
             time_monotone=False,
             max_gap=False,
+            velocity_noise_degenerate=False,
             sampling_rate_consistency=False,
             gaze_range=True,
         )
@@ -510,6 +530,7 @@ class TestGazeValidateCheckOutcomes:
             gaze_components_defined=False,
             time_monotone=False,
             max_gap=False,
+            velocity_noise_degenerate=False,
             sampling_rate_consistency=False,
             gaze_range=True,
         )
@@ -529,6 +550,7 @@ class TestGazeValidateCheckOutcomes:
             gaze_components_defined=False,
             time_monotone=False,
             max_gap=False,
+            velocity_noise_degenerate=False,
             sampling_rate_consistency=False,
             gaze_range=True,
         )
@@ -554,6 +576,7 @@ class TestGazeValidateWithRealGaze:
             gaze_components_defined=False,
             time_monotone=False,
             max_gap=False,
+            velocity_noise_degenerate=False,
             sampling_rate_consistency=False,
             gaze_range=False,
         )
@@ -578,6 +601,7 @@ class TestGazeValidateWithRealGaze:
             gaze_components_defined=True,
             time_monotone=False,
             max_gap=False,
+            velocity_noise_degenerate=False,
             sampling_rate_consistency=False,
             gaze_range=False,
         )
@@ -596,6 +620,7 @@ class TestGazeValidateWithRealGaze:
             gaze_components_defined=False,
             time_monotone=False,
             max_gap=False,
+            velocity_noise_degenerate=False,
             sampling_rate_consistency=True,
             gaze_range=False,
         )
@@ -619,6 +644,7 @@ class TestGazeValidateWithRealGaze:
             gaze_components_defined=True,
             time_monotone=False,
             max_gap=False,
+            velocity_noise_degenerate=False,
             sampling_rate_consistency=False,
             gaze_range=True,
         )
@@ -642,6 +668,7 @@ class TestGazeValidateWithRealGaze:
             gaze_components_defined=False,
             time_monotone=True,
             max_gap=False,
+            velocity_noise_degenerate=False,
             sampling_rate_consistency=False,
             gaze_range=False,
         )
@@ -650,7 +677,7 @@ class TestGazeValidateWithRealGaze:
         assert severities['trial_columns_dtype'] == 'pass'
         assert severities['time_monotone'] == 'pass'
 
-    def test_all_eight_checks_with_healthy_gaze(self) -> None:
+    def test_all_nine_checks_with_healthy_gaze(self) -> None:
         exp = _exp(sampling_rate=1000.0)
         gaze = Gaze(
             samples=pl.DataFrame({
@@ -664,7 +691,7 @@ class TestGazeValidateWithRealGaze:
             experiment=exp,
         )
         results = gaze.validate()
-        assert len(results) == 8
+        assert len(results) == 9
         for r in results:
             assert r.severity in {'pass', 'warning'}, (
                 f'{r.code} unexpectedly errored: {r.message}'
@@ -731,7 +758,7 @@ class TestGazeReportDataQuality:
     def test_all_checks_run_by_default(self) -> None:
         gaze = self._clean_gaze()
         report = gaze.report_data_quality()
-        assert len(report.check_results) == 8
+        assert len(report.check_results) == 9
 
     def test_invalid_check_raises_value_error(self) -> None:
         gaze = self._clean_gaze()

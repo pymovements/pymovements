@@ -267,7 +267,7 @@ def microsaccades(
             raise ValueError('threshold must be either string or two-dimensional')
         threshold = numpy.array(threshold)
 
-    if (threshold < minimum_threshold).any():
+    if _threshold_below_minimum(threshold, minimum_threshold):
         raise ValueError(
             'threshold does not provide enough variance as required by min_threshold'
             f' ({threshold} < {minimum_threshold})',
@@ -313,6 +313,11 @@ def microsaccades(
         sampling_rate=sampling_rate,
     )
     return events
+
+
+def _threshold_below_minimum(threshold: numpy.ndarray, minimum_threshold: float) -> bool:
+    """Return whether a threshold component is below the minimum."""
+    return bool((threshold < minimum_threshold).any())
 
 
 def compute_threshold(arr: numpy.ndarray, method: str = 'engbert2015') -> numpy.ndarray:
