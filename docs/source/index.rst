@@ -4,6 +4,8 @@
 Welcome to the pymovements documentation!
 =========================================
 
+This documentation covers pymovements |release|.
+
 .. mdinclude:: _generated/README.md
 
 .. toctree::
