@@ -810,6 +810,9 @@ def data_loss(
     If ``start_time``/``end_time`` are not provided, the group's first/last timestamps
     (min/max of ``time_column``) are used as bounds.
 
+    The number of expected samples follows from the bounds and ``sampling_rate``. Timestamps may be
+    rounded, as in a 60 Hz recording with timestamps in whole milliseconds.
+
     Parameters
     ----------
     column: str
@@ -899,7 +902,15 @@ def data_loss(
     # Expected sample count over [start, end] with inclusive endpoints for a fixed rate.
     span = end_expr - start_expr
     # Time span unit: ms, sampling rate unit: Hz = 1/s
-    expected = (span * sampling_rate / 1000).floor().cast(pl.Int64) + 1
+    if start_time is None and end_time is None:
+        # Both bounds are samples, so the span is a whole number of sampling intervals.
+        # Timestamps are rounded, which can put the quotient just below that number.
+        n_intervals = (span * sampling_rate / 1000).round()
+    else:
+        # Given bounds can lie between two samples, only full intervals count. Bounds in whole
+        # microseconds can shorten the span by up to one microsecond.
+        n_intervals = ((span + 0.001) * sampling_rate / 1000).floor()
+    expected = n_intervals.cast(pl.Int64) + 1
 
     # Missing rows due to time gaps, ensure non-negative and valid range
     valid_range = end_expr >= start_expr

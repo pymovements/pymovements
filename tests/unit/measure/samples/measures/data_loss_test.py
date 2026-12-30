@@ -404,6 +404,43 @@ class TestDataLoss:
         expected = pl.DataFrame({expected_col: [expected_vals[unit]]})
         assert_frame_equal(result, expected, check_exact=False, rel_tol=1e-12, abs_tol=1e-12)
 
+    @pytest.mark.parametrize('decimals', [0, 3, 12])
+    @pytest.mark.parametrize('sampling_rate', [60, 90, 120, 300])
+    @pytest.mark.parametrize('n_samples', [4, 5, 6, 60, 61, 62])
+    def test_rounded_timestamps(self, unit, expected_col, n_samples, sampling_rate, decimals):
+        """Test that rounded timestamps do not hide a missing sample."""
+        times = np.round(np.arange(n_samples) * 1000 / sampling_rate, decimals)
+        df = pl.DataFrame({'time': np.delete(times, 2), 'value': np.ones(n_samples - 1)})
+        result = df.select(data_loss('value', sampling_rate=sampling_rate, unit=unit))
+        expected_vals = {'count': 1, 'time': 1 / sampling_rate, 'ratio': 1 / n_samples}
+        expected = pl.DataFrame({expected_col: [expected_vals[unit]]})
+        assert_frame_equal(result, expected, check_exact=False, rel_tol=1e-12, abs_tol=1e-12)
+
+    @pytest.mark.parametrize('sampling_rate', [60, 90, 120, 300])
+    @pytest.mark.parametrize('n_samples', [4, 5, 6, 60, 61, 62])
+    def test_explicit_bounds_in_microseconds(
+            self, unit, expected_col, n_samples, sampling_rate,
+    ):
+        """Test that bounds rounded to microseconds include the sample at the end."""
+        times = np.round(np.arange(n_samples) * 1000 / sampling_rate, 3)
+        df = pl.DataFrame({'time': times[:-1], 'value': np.ones(n_samples - 1)})
+        expr = data_loss(
+            'value', sampling_rate=sampling_rate, start_time=0.0, end_time=times[-1], unit=unit,
+        )
+        result = df.select(expr)
+        expected_vals = {'count': 1, 'time': 1 / sampling_rate, 'ratio': 1 / n_samples}
+        expected = pl.DataFrame({expected_col: [expected_vals[unit]]})
+        assert_frame_equal(result, expected, check_exact=False, rel_tol=1e-12, abs_tol=1e-12)
+
+    def test_explicit_end_between_samples(self, unit, expected_col):
+        """Test that no sample is expected after the last full interval."""
+        # 1 kHz, end=2.7: expected [0, 1, 2] (3 samples), all observed
+        df = pl.DataFrame({'time': [0.0, 1.0, 2.0], 'value': [1.0, 1.0, 1.0]})
+        expr = data_loss('value', sampling_rate=1000.0, end_time=2.7, unit=unit)
+        result = df.select(expr)
+        expected = pl.DataFrame({expected_col: [0.0 if unit != 'count' else 0]})
+        assert_frame_equal(result, expected, check_exact=False, rel_tol=1e-12, abs_tol=1e-12)
+
     @pytest.mark.parametrize(
         ('value', 'expected_vals'),
         [
