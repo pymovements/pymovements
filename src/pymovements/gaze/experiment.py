@@ -265,8 +265,7 @@ class Experiment:
         Raises
         ------
         ValueError
-            If the selected method is invalid, the input array is too short for the
-            selected method or the sampling rate is below zero
+            If the selected method is invalid or the sampling rate is below zero.
 
         Examples
         --------
@@ -284,12 +283,12 @@ class Experiment:
         ...    arr=arr,
         ...    method="smooth",
         ... )# doctest: +SKIP
-        array([[ 500.,  500.],
+        array([[   0.,    0.],
                [1000., 1000.],
                [1000., 1000.],
                [1000., 1000.],
                [1000., 1000.],
-               [ 500.,  500.]])
+               [   0.,    0.]])
         """
         assert self.sampling_rate is not None
         return pos2vel(

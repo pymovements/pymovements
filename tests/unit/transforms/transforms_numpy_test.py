@@ -560,30 +560,6 @@ def test_pos2acc_returns(kwargs, padding, expected_value):
         ),
         pytest.param(
             {
-                'arr': [0] * 5,
-                'method': 'smooth',
-            },
-            ValueError,
-            id='list_length_below_six_method_smooth_raises_value_error',
-        ),
-        pytest.param(
-            {
-                'arr': [0] * 2,
-                'method': 'neighbors',
-            },
-            ValueError,
-            id='list_length_below_three_method_neighbors_raises_value_error',
-        ),
-        pytest.param(
-            {
-                'arr': [0],
-                'method': 'preceding',
-            },
-            ValueError,
-            id='list_length_below_two_method_preceding_raises_value_error',
-        ),
-        pytest.param(
-            {
                 'arr': [0] * 10,
                 'method': 'invalid',
             },
@@ -615,11 +591,11 @@ def test_pos2vel_raises_error(kwargs, expected_error):
 
 
 @pytest.mark.parametrize(
-    'method',
+    ('method', 'valid_window'),
     [
-        pytest.param('smooth', id='method_smooth'),
-        pytest.param('neighbors', id='method_neighbors'),
-        pytest.param('preceding', id='method_preceding'),
+        pytest.param('smooth', slice(None), id='method_smooth'),
+        pytest.param('neighbors', slice(1, -1), id='method_neighbors'),
+        pytest.param('preceding', slice(1, None), id='method_preceding'),
     ],
 )
 @pytest.mark.parametrize(
@@ -645,9 +621,13 @@ def test_pos2vel_raises_error(kwargs, expected_error):
         ),
     ],
 )
-def test_pos2vel_returns(method, kwargs, padding, expected_value):
+def test_pos2vel_returns(method, valid_window, kwargs, padding, expected_value):
     actual_value = pos2vel(method=method, **kwargs)
-    assert (actual_value[padding[0]:padding[1]] == expected_value[padding[0]:padding[1]]).all()
+    expected_window = slice(*padding)
+    np.testing.assert_allclose(
+        actual_value[expected_window][valid_window],
+        expected_value[expected_window][valid_window],
+    )
 
 
 @pytest.mark.parametrize(

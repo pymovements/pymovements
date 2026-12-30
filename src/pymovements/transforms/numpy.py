@@ -20,12 +20,12 @@
 """Module for numpy transformation functions."""
 from __future__ import annotations
 
-import importlib
 from typing import Any
 
 import numpy as np
 
 from pymovements._utils import checks
+from pymovements.transforms._utils import _savgol_filter
 
 
 def pix2deg(
@@ -190,7 +190,10 @@ def pos2acc(
     degree: int
         The degree of the polynomial to use. (default: 2)
     mode: str
-        The padding mode to use. (default: 'interp')
+        The padding mode to use. The default fits a polynomial to each edge window.
+        An edge window containing a missing value produces NaN at its fitted samples. Series
+        shorter than the window return NaN. Pass ``'nearest'`` to repeat edge values.
+        (default: 'interp')
     cval: float
         A constant value for padding, in the same unit as ``arr``. (default: 0.0)
 
@@ -215,8 +218,6 @@ def pos2acc(
            [2000000., 2000000.],
            [2000000., 2000000.]])
     """
-    scipy_signal = importlib.import_module('scipy.signal')
-
     if sampling_rate <= 0:
         raise ValueError('sampling_rate needs to be above zero')
 
@@ -233,7 +234,7 @@ def pos2acc(
 
     # transform to accelerations
     if arr.ndim == 1:
-        acc = scipy_signal.savgol_filter(
+        acc = _savgol_filter(
             x=arr,
             deriv=2,
             delta=delta,
@@ -245,7 +246,7 @@ def pos2acc(
     else:  # we already checked for error cases
 
         for channel_id in range(arr.shape[1]):
-            acc[:, channel_id] = scipy_signal.savgol_filter(
+            acc[:, channel_id] = _savgol_filter(
                 x=arr[:, channel_id],
                 deriv=2,
                 delta=delta,
@@ -276,13 +277,18 @@ def pos2vel(
     sampling_rate: float
         Sampling rate of input time series in Hz. (default: 1000)
     method: str
-        Following methods are available:
-        * *smooth*: velocity is calculated from the difference of the mean values
-        of the subsequent two samples and the preceding two samples
-        * *neighbors*: velocity is calculated from the difference of the subsequent
-        sample and the preceding sample
-        * *preceding*: velocity is calculated from the difference of the current
-        sample to the preceding sample
+        The available methods are:
+
+        * ``fivepoint``: Use the two preceding and two subsequent samples. The first and last
+          two samples are NaN.
+        * ``smooth``: Use the five-point calculation with Microsaccade Toolbox 0.9 boundaries.
+          The first and last samples are zero. The second and second-to-last use ``neighbors``.
+        * ``neighbors``: Use the preceding and subsequent samples. The first and last are NaN.
+        * ``preceding``: Use the current and preceding sample. The first is NaN.
+        * ``savitzky_golay``: Fit a polynomial over a window of fixed length. By default a
+          polynomial is fit to each edge window as well. An edge window containing a missing
+          value produces NaN at its fitted samples. Series shorter than the window return NaN.
+
         (default: 'smooth')
     **kwargs: int | float | str
         Additional keyword arguments used for savitzky golay method.
@@ -295,8 +301,7 @@ def pos2vel(
     Raises
     ------
     ValueError
-        If selected method is invalid, input array is too short for the
-        selected method or the sampling rate is below zero
+        If the selected method is invalid or the sampling rate is below zero.
 
     Examples
     --------
@@ -306,12 +311,12 @@ def pos2vel(
     ...    sampling_rate=1000,
     ...    method="smooth",
     ... )
-    array([[ 500.,  500.],
+    array([[   0.,    0.],
            [1000., 1000.],
            [1000., 1000.],
            [1000., 1000.],
            [1000., 1000.],
-           [ 500.,  500.]])
+           [   0.,    0.]])
     """
     if sampling_rate <= 0:
         raise ValueError('sampling_rate needs to be above zero')
@@ -323,63 +328,44 @@ def pos2vel(
         raise ValueError(
             'arr needs to have 1 or 2 dimensions (are: {arr.ndim = })',
         )
-    if method == 'smooth' and arr.shape[0] < 6:
-        raise ValueError(
-            'arr has to have at least 6 elements for method "smooth"',
-        )
-    if method == 'neighbors' and arr.shape[0] < 3:
-        raise ValueError(
-            'arr has to have at least 3 elements for method "neighbors"',
-        )
-    if method == 'preceding' and arr.shape[0] < 2:
-        raise ValueError(
-            'arr has to have at least 2 elements for method "preceding"',
-        )
     if method != 'savitzky_golay' and kwargs:
         raise ValueError(
             'selected method doesn\'t support any additional kwargs',
         )
 
     N = arr.shape[0]
-    v = np.zeros(arr.shape)
+    v = np.full(arr.shape, np.nan)
 
-    valid_methods = ['smooth', 'neighbors', 'preceding', 'savitzky_golay']
-    if method == 'smooth':
-        # center is N - 2
-        moving_avg = arr[4:N] + arr[3:N - 1] - arr[1:N - 3] - arr[0:N - 4]
-        # mean(arr_-2, arr_-1) and mean(arr_1, arr_2) needs division by two
-        # window is now 3 samples long (arr_-1.5, arr_0, arr_1+5)
-        # we therefore need a division by three. All in all it's a division by 6
-        v[2:N - 2] = moving_avg * sampling_rate / 6
+    valid_methods = ['fivepoint', 'smooth', 'neighbors', 'preceding', 'savitzky_golay']
+    if method in {'fivepoint', 'smooth'}:
+        if N >= 5:
+            # The means of the two pairs are three samples apart.
+            moving_avg = arr[4:] + arr[3:-1] - arr[1:-3] - arr[:-4]
+            v[2:-2] = moving_avg * sampling_rate / 6
 
-        # for second and second last sample:
-        # calculate velocity from preceding and subsequent sample
-        v[1] = (arr[2] - arr[0]) * sampling_rate / 2
-        v[N - 2] = (arr[N - 1] - arr[N - 3]) * sampling_rate / 2
-
-        # for first and second sample:
-        # calculate velocity from current and neighboring sample
-        v[0] = (arr[1] - arr[0]) * sampling_rate / 2
-        v[N - 1] = (arr[N - 1] - arr[N - 2]) * sampling_rate / 2
+        if method == 'smooth' and N:
+            v[0] = v[-1] = 0
+            if N >= 3:
+                v[1] = (arr[2] - arr[0]) * sampling_rate / 2
+                v[-2] = (arr[-1] - arr[-3]) * sampling_rate / 2
 
     elif method == 'neighbors':
         # window size is two, so we need to divide by two
-        v[1:N - 1] = (arr[2:N] - arr[0:N - 2]) * sampling_rate / 2
+        v[1:-1] = (arr[2:] - arr[:-2]) * sampling_rate / 2
 
     elif method == 'preceding':
-        v[1:N] = (arr[1:N] - arr[0:N - 1]) * sampling_rate
+        v[1:] = (arr[1:] - arr[:-1]) * sampling_rate
 
     elif method == 'savitzky_golay':
-        scipy_signal = importlib.import_module('scipy.signal')
-
+        scipy_kwargs: dict[str, Any] = kwargs
         # transform to velocities
         if arr.ndim == 1:
-            v = scipy_signal.savgol_filter(x=arr, deriv=1, **kwargs)
+            v = _savgol_filter(x=arr, deriv=1, **scipy_kwargs)
         else:  # we already checked for error cases
 
             for channel_id in range(arr.shape[1]):
-                v[:, channel_id] = scipy_signal.savgol_filter(
-                    x=arr[:, channel_id], deriv=1, **kwargs,
+                v[:, channel_id] = _savgol_filter(
+                    x=arr[:, channel_id], deriv=1, **scipy_kwargs,
                 )
         v *= sampling_rate
 

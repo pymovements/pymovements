@@ -18,6 +18,8 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 """Test pymovements.transforms.pos2vel."""
+import math
+
 import polars as pl
 import pytest
 from polars.testing import assert_frame_equal
@@ -128,35 +130,17 @@ def test_pos2vel_init_raises_error(kwargs, exception, msg_substrings):
 
 
 @pytest.mark.parametrize(
-    ('kwargs', 'series', 'exception', 'msg_substrings'),
+    ('kwargs', 'series', 'expected_df'),
     [
         pytest.param(
             {
-                'method': 'savitzky_golay', 'window_length': 3,
-                'degree': 1, 'padding': None, 'sampling_rate': 1, 'n_components': 2,
+                'window_length': 3, 'degree': 1, 'sampling_rate': 1, 'n_components': 2,
+                'method': 'savitzky_golay',
             },
             pl.Series('position', [[1, 1]], pl.List(pl.Float64)),
-            ValueError,
-            ('If mode is \'interp\', window_length must be less than or equal to the size of x',),
-            id='no_padding_input_shorter_than_window_length_raises_valueerror',
+            pl.Series('velocity', [[math.nan] * 2], pl.List(pl.Float64)),
+            id='input_shorter_than_window_returns_missing_values',
         ),
-    ],
-)
-def test_pos2vel_raises_error(kwargs, series, exception, msg_substrings):
-    df = series.to_frame()
-    expression = pos2vel(**kwargs)
-
-    with pytest.raises(exception) as excinfo:
-        df.select(expression)
-
-    msg, = excinfo.value.args
-    for msg_substring in msg_substrings:
-        assert msg_substring.lower() in msg.lower()
-
-
-@pytest.mark.parametrize(
-    ('kwargs', 'series', 'expected_df'),
-    [
         pytest.param(
             {
                 'method': 'savitzky_golay', 'window_length': 3, 'degree': 1,
@@ -164,7 +148,7 @@ def test_pos2vel_raises_error(kwargs, series, exception, msg_substrings):
             },
             pl.Series('position', [], pl.List(pl.Float64)),
             pl.Series('velocity', [], pl.List(pl.Float64)),
-            id='empty_series_raises_compute_error',
+            id='empty_series_returns_empty_series',
         ),
         pytest.param(
             {
@@ -332,9 +316,7 @@ def test_pos2vel_raises_error(kwargs, series, exception, msg_substrings):
             pl.Series('position', [[1, 1], [1, 1], [1, 1], [1, 1], [1, 1]], pl.List(pl.Float64)),
             pl.Series(
                 'velocity', [
-                    [None, None], [None, None], [0, 0], [
-                        None, None,
-                    ], [None, None],
+                    [0, 0], [0, 0], [0, 0], [0, 0], [0, 0],
                 ], pl.List(pl.Float64),
             ),
             id='five_equal_elements_method_smooth_results_zero',
@@ -346,12 +328,10 @@ def test_pos2vel_raises_error(kwargs, series, exception, msg_substrings):
             pl.Series('position', [[1, 1], [2, 2], [3, 3], [4, 4], [5, 5]], pl.List(pl.Float64)),
             pl.Series(
                 'velocity', [
-                    [None, None], [None, None], [1, 1], [
-                        None, None,
-                    ], [None, None],
+                    [0, 0], [1, 1], [1, 1], [1, 1], [0, 0],
                 ], pl.List(pl.Float64),
             ),
-            id='three_rising_elements_method_smooth_results_one',
+            id='five_rising_elements_method_smooth_results_one',
         ),
         pytest.param(
             {
@@ -360,11 +340,10 @@ def test_pos2vel_raises_error(kwargs, series, exception, msg_substrings):
             pl.Series('position', [[1, 1], [2, 2], [3, 3], [4, 4], [5, 5]], pl.List(pl.Float64)),
             pl.Series(
                 'velocity', [
-                    [None, None], [None, None], [1000, 1000],
-                    [None, None], [None, None],
+                    [0, 0], [1000, 1000], [1000, 1000], [1000, 1000], [0, 0],
                 ], pl.List(pl.Float64),
             ),
-            id='three_rising_elements_method_smooth_sampling_rate_1000_results_1000',
+            id='five_rising_elements_method_smooth_sampling_rate_1000_results_1000',
         ),
     ],
 )
