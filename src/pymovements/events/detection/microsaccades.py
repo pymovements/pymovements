@@ -20,14 +20,17 @@
 """Provides the implementation for the Engbert microsaccades algorithm."""
 from __future__ import annotations
 
+import datetime
 from collections.abc import Sized
 
 import numpy
 import polars
 
-from pymovements._utils import _checks
-from pymovements._utils._time import normalize_timesteps
-from pymovements.events._utils._filters import filter_candidates_remove_nans
+from pymovements._utils import checks
+from pymovements._utils.time import duration_threshold_to_ms
+from pymovements._utils.time import normalize_timesteps
+from pymovements._utils.time import sampling_interval_ms
+from pymovements.events._utils.filters import filter_candidates_remove_nans
 from pymovements.events.detection.library import register_event_detection
 from pymovements.events.events import Events
 from pymovements.transforms.numpy import consecutive
@@ -37,12 +40,14 @@ from pymovements.transforms.numpy import consecutive
 def microsaccades(
         velocities: list[list[float]] | list[tuple[float, float]] | numpy.ndarray | polars.Series,
         timesteps: list[int] | list[float] | numpy.ndarray | polars.Series | None = None,
-        minimum_duration: int = 6,
+        minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr = 6,
         threshold: numpy.ndarray | tuple[float, float] | str = 'engbert2015',
         threshold_factor: float = 6,
         minimum_threshold: float = 1e-10,
         include_nan: bool = False,
         name: str = 'saccade',
+        *,
+        sampling_rate: float,
 ) -> Events:
     """Detect micro-saccades from velocity gaze sequence.
 
@@ -57,31 +62,38 @@ def microsaccades(
     ----------
     velocities: list[list[float]] | list[tuple[float, float]] | numpy.ndarray | polars.Series
         shape (N, 2)
-        x and y velocities of N samples in chronological order
+        x and y velocities of N samples in chronological order (e.g., in deg/s or px/s).
     timesteps: list[int] | list[float] | numpy.ndarray | polars.Series | None
         shape (N, )
         Corresponding continuous 1D timestep time series. Fractional (float) timesteps are
-        accepted. If None, sample based timesteps are assumed. (default: None)
-    minimum_duration: int
-        Minimum saccade duration. The duration is specified in the units used in ``timesteps``;
-         for a ``polars.Duration`` timesteps series the unit is milliseconds. If ``timesteps`` is
-         None, then ``minimum_duration`` is specified in numbers of samples.
-         (default: 6)
+        accepted. If None, the timesteps are built from ``sampling_rate`` as a grid in milliseconds
+        starting at ``0``. (default: None)
+    minimum_duration: float | datetime.timedelta | numpy.timedelta64 | polars.Expr
+        Minimum saccade duration. A plain number is in the units used in ``timesteps``, which
+        are milliseconds for a ``polars.Duration`` timesteps series and for ``timesteps=None``.
+        A :py:class:`datetime.timedelta`, a :py:class:`numpy.timedelta64` or a polars duration
+        expression such as ``pl.duration(milliseconds=6)`` is converted to milliseconds, which
+        presumes millisecond ``timesteps``.
+        (default: 6)
     threshold: numpy.ndarray | tuple[float, float] | str
-        If tuple of floats then use this as explicit elliptic threshold. If str, then use
-        a data-driven velocity threshold method. Refer to
+        If tuple of floats then use this as explicit elliptic threshold in the same unit as
+        ``velocities``. If str, then use a data-driven velocity threshold method. Refer to
         :func:`~pymovements.events.detection.microsaccades.compute_threshold`
         for valid methods. (default: 'engbert2015')
     threshold_factor: float
         factor for relative velocity threshold computation. (default: 6)
     minimum_threshold: float
-        minimal threshold value. Raises ValueError if calculated threshold is too low.
-        (default: 1e-10)
+        minimal threshold value in the same unit as ``velocities``. Raises ValueError if
+        calculated threshold is too low. (default: 1e-10)
     include_nan: bool
         Indicator, whether we want to split events on missing/corrupt value (numpy.nan)
         (default: False)
     name: str
         Name for detected events in Events. (default: 'saccade')
+    sampling_rate: float
+        Sampling rate of the signal in Hz. Each sample covers the nominal interval
+        ``1000 / sampling_rate`` milliseconds, which is added to the duration of every event
+        and written to the sampling-rate entry of the events metadata.
 
     Returns
     -------
@@ -93,10 +105,13 @@ def microsaccades(
     TypeError
         If velocities is a polars Series and dtype not List
         If timesteps is neither a Duration series nor of a numeric dtype
+        If minimum_duration is neither a number, a timedelta nor a polars duration expression
     ValueError
+        If sampling_rate is not positive.
         If timesteps are not in ascending order.
         If `threshold` value is below `min_threshold` value.
         If passed `threshold` is either not two-dimensional or not a supported method.
+        If minimum_duration is a not-a-time or null duration.
 
     Examples
     --------
@@ -116,27 +131,27 @@ def microsaccades(
 
     Apply event detection algorithm on numpy array:
 
-    >>> microsaccades(velocities)
-    shape: (1, 4)
-    ┌─────────┬──────────────┬──────────────┬──────────────┐
-    │ name    ┆ onset        ┆ offset       ┆ duration     │
-    │ ---     ┆ ---          ┆ ---          ┆ ---          │
-    │ str     ┆ duration[μs] ┆ duration[μs] ┆ duration[μs] │
-    ╞═════════╪══════════════╪══════════════╪══════════════╡
-    │ saccade ┆ 2ms          ┆ 199ms        ┆ 197ms        │
-    └─────────┴──────────────┴──────────────┴──────────────┘
+    >>> microsaccades(velocities, sampling_rate=1000)
+    shape: (1, 3)
+    ┌──────────────┬──────────────┬─────────┐
+    │ onset        ┆ duration     ┆ name    │
+    │ ---          ┆ ---          ┆ ---     │
+    │ duration[μs] ┆ duration[μs] ┆ str     │
+    ╞══════════════╪══════════════╪═════════╡
+    │ 2ms          ┆ 198ms        ┆ saccade │
+    └──────────────┴──────────────┴─────────┘
 
     Run saccade detection with custom parameters:
 
-    >>> microsaccades(velocities, minimum_duration=10, threshold=0.1)
-    shape: (1, 4)
-    ┌─────────┬──────────────┬──────────────┬──────────────┐
-    │ name    ┆ onset        ┆ offset       ┆ duration     │
-    │ ---     ┆ ---          ┆ ---          ┆ ---          │
-    │ str     ┆ duration[μs] ┆ duration[μs] ┆ duration[μs] │
-    ╞═════════╪══════════════╪══════════════╪══════════════╡
-    │ saccade ┆ 111ms        ┆ 149ms        ┆ 38ms         │
-    └─────────┴──────────────┴──────────────┴──────────────┘
+    >>> microsaccades(velocities, minimum_duration=10, threshold=0.1, sampling_rate=1000)
+    shape: (1, 3)
+    ┌──────────────┬──────────────┬─────────┐
+    │ onset        ┆ duration     ┆ name    │
+    │ ---          ┆ ---          ┆ ---     │
+    │ duration[μs] ┆ duration[μs] ┆ str     │
+    ╞══════════════╪══════════════╪═════════╡
+    │ 111ms        ┆ 39ms         ┆ saccade │
+    └──────────────┴──────────────┴─────────┘
 
     Polars series are also supported as input. Let's create a nested position series from our numpy
     array:
@@ -162,15 +177,15 @@ def microsaccades(
 
     Apply event detection algorithm on polars series:
 
-    >>> microsaccades(velocity_series)
-    shape: (1, 4)
-    ┌─────────┬──────────────┬──────────────┬──────────────┐
-    │ name    ┆ onset        ┆ offset       ┆ duration     │
-    │ ---     ┆ ---          ┆ ---          ┆ ---          │
-    │ str     ┆ duration[μs] ┆ duration[μs] ┆ duration[μs] │
-    ╞═════════╪══════════════╪══════════════╪══════════════╡
-    │ saccade ┆ 2ms          ┆ 199ms        ┆ 197ms        │
-    └─────────┴──────────────┴──────────────┴──────────────┘
+    >>> microsaccades(velocity_series, sampling_rate=1000)
+    shape: (1, 3)
+    ┌──────────────┬──────────────┬─────────┐
+    │ onset        ┆ duration     ┆ name    │
+    │ ---          ┆ ---          ┆ ---     │
+    │ duration[μs] ┆ duration[μs] ┆ str     │
+    ╞══════════════╪══════════════╪═════════╡
+    │ 2ms          ┆ 198ms        ┆ saccade │
+    └──────────────┴──────────────┴─────────┘
 
     We can also apply the detection on a :py:class:`~pymovements.Gaze` object.
 
@@ -178,6 +193,7 @@ def microsaccades(
     >>> gaze = from_numpy(
     ...    velocity=velocities.T,
     ...    time=np.arange(len(velocities)),
+    ...    experiment=Experiment(sampling_rate=1000),
     ... )
     >>> gaze  # doctest: +SKIP
     shape: (200, 2)
@@ -203,29 +219,30 @@ def microsaccades(
 
     >>> gaze.detect('microsaccades')
     >>> gaze.events
-    shape: (1, 4)
-    ┌─────────┬──────────────┬──────────────┬──────────────┐
-    │ name    ┆ onset        ┆ offset       ┆ duration     │
-    │ ---     ┆ ---          ┆ ---          ┆ ---          │
-    │ str     ┆ duration[μs] ┆ duration[μs] ┆ duration[μs] │
-    ╞═════════╪══════════════╪══════════════╪══════════════╡
-    │ saccade ┆ 2ms          ┆ 199ms        ┆ 197ms        │
-    └─────────┴──────────────┴──────────────┴──────────────┘
+    shape: (1, 3)
+    ┌──────────────┬──────────────┬─────────┐
+    │ onset        ┆ duration     ┆ name    │
+    │ ---          ┆ ---          ┆ ---     │
+    │ duration[μs] ┆ duration[μs] ┆ str     │
+    ╞══════════════╪══════════════╪═════════╡
+    │ 2ms          ┆ 198ms        ┆ saccade │
+    └──────────────┴──────────────┴─────────┘
 
     Passing parameters to :py:meth:`~pymovements.Gaze.detect`:
 
     >>> gaze.detect('microsaccades', minimum_duration=10, threshold=0.1, name='microsaccade')
     >>> gaze.events.filter_by_name('microsaccade')
-    shape: (1, 4)
-    ┌──────────────┬──────────────┬──────────────┬──────────────┐
-    │ name         ┆ onset        ┆ offset       ┆ duration     │
-    │ ---          ┆ ---          ┆ ---          ┆ ---          │
-    │ str          ┆ duration[μs] ┆ duration[μs] ┆ duration[μs] │
-    ╞══════════════╪══════════════╪══════════════╪══════════════╡
-    │ microsaccade ┆ 111ms        ┆ 149ms        ┆ 38ms         │
-    └──────────────┴──────────────┴──────────────┴──────────────┘
+    shape: (1, 3)
+    ┌──────────────┬──────────────┬──────────────┐
+    │ onset        ┆ duration     ┆ name         │
+    │ ---          ┆ ---          ┆ ---          │
+    │ duration[μs] ┆ duration[μs] ┆ str          │
+    ╞══════════════╪══════════════╪══════════════╡
+    │ 111ms        ┆ 39ms         ┆ microsaccade │
+    └──────────────┴──────────────┴──────────────┘
 
     """
+    minimum_duration = duration_threshold_to_ms(minimum_duration, 'minimum_duration')
     if isinstance(velocities, polars.Series):
         if not isinstance(velocities.dtype, polars.List):
             raise TypeError(f'velocities dtype must be List but is {velocities.dtype}')
@@ -234,10 +251,14 @@ def microsaccades(
             raise ValueError(f'velocities must be 2D list but list lengths are: {list_lengths}')
         velocities = numpy.vstack([velocities.list.get(0), velocities.list.get(1)]).transpose()
     velocities = numpy.array(velocities)
-    _checks.check_shapes(velocities=velocities)
+    checks.check_shapes(velocities=velocities)
 
-    timesteps = normalize_timesteps(timesteps, length=len(velocities))
-    _checks.check_is_length_matching(velocities=velocities, timesteps=timesteps)
+    timesteps = normalize_timesteps(
+        timesteps, length=len(velocities), sampling_rate=sampling_rate,
+    )
+    checks.check_is_length_matching(velocities=velocities, timesteps=timesteps)
+
+    sampling_interval = sampling_interval_ms(sampling_rate)
 
     if isinstance(threshold, str):
         threshold = compute_threshold(velocities, method=threshold)
@@ -272,20 +293,25 @@ def microsaccades(
     if include_nan:
         candidates = filter_candidates_remove_nans(candidates=candidates, values=velocities)
 
-    # Filter all candidates by minimum duration.
+    # Filter all candidates by minimum duration, each sample covering the nominal interval.
     candidates = [
         candidate for candidate in candidates
         if len(candidate) > 0
-        and timesteps[candidate[-1]] - timesteps[candidate[0]] >= minimum_duration
+        and timesteps[candidate[-1]] - timesteps[candidate[0]] + sampling_interval
+        >= minimum_duration
     ]
 
     # Onset of each event candidate is first index in candidate indices.
     onsets = timesteps[[candidate_indices[0] for candidate_indices in candidates]].flatten()
     # Offset of each event candidate is last event in candidate indices.
     offsets = timesteps[[candidate_indices[-1] for candidate_indices in candidates]].flatten()
+    # Each sample covers the nominal interval, so the duration reaches past the last sample.
+    durations = offsets - onsets + sampling_interval
 
-    # Create event dataframe from onsets and offsets.
-    events = Events(name=name, onsets=onsets, offsets=offsets)
+    events = Events(
+        name=name, onsets=onsets, durations=durations,
+        sampling_rate=sampling_rate,
+    )
     return events
 
 
@@ -309,7 +335,7 @@ def compute_threshold(arr: numpy.ndarray, method: str = 'engbert2015') -> numpy.
     Returns
     -------
     numpy.ndarray
-        Threshold values for horizontal and vertical direction.
+        Threshold values for horizontal and vertical direction, in the same unit as ``arr``.
 
     Raises
     ------

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Final |
 | **Type** | Standards |
 | **Author** | Daniel G. Krakowczyk |
 | **Created** | 2026-09-16 |
@@ -569,18 +569,24 @@ column, and the `parse_offset` default.
 
 ## Implementation
 
-One issue per line, drafted once the PMEP is accepted:
+One issue per line:
 
-- [ ] `Events` constructor: schema and order, `durations=`, the construction rules, the
+- [x] `Events` constructor: schema and order, `durations=`, the construction rules, the
       consistency check, `durations_from_offsets`, `validate`, the legacy message
-- [ ] `Events.metadata` entries: per-column convention and sampling rate, the warning for an
-      entry without its column
-- [ ] offset and duration measures, `compute_event_properties` sampling-rate injection
-- [ ] `Gaze.detect`: detector `sampling_rate` from the experiment, metadata carried over
-- [ ] Dataset loaders: the three keywords, `sampling_rate` from the experiment
-- [ ] EyeLink and BeGaze parsers: `DUR` verbatim, `parse_offset`, `durations=`
-- [ ] offset consumers, duration thresholds, null duration semantics
-- [ ] changelog entry and versioned migration note per Backwards compatibility
+      ([#1791](https://github.com/pymovements/pymovements/issues/1791), [#1798](https://github.com/pymovements/pymovements/issues/1798))
+- [x] `Events.metadata` entries: per-column convention and sampling rate, the warning for an
+      entry without its column ([#1792](https://github.com/pymovements/pymovements/issues/1792))
+- [x] offset and duration measures, `compute_event_properties` sampling-rate injection
+      ([#1794](https://github.com/pymovements/pymovements/issues/1794))
+- [x] `Gaze.detect`: detector `sampling_rate` from the experiment, metadata carried over
+      ([#1793](https://github.com/pymovements/pymovements/issues/1793))
+- [x] Dataset loaders: the three keywords, `sampling_rate` from the experiment
+      ([#1797](https://github.com/pymovements/pymovements/issues/1797))
+- [x] EyeLink and BeGaze parsers: `DUR` verbatim, `parse_offset`, `durations=`
+      ([#1796](https://github.com/pymovements/pymovements/issues/1796))
+- [x] offset consumers, duration thresholds, null duration semantics ([#1795](https://github.com/pymovements/pymovements/issues/1795))
+- [x] changelog entry and versioned migration note per Backwards compatibility
+      ([#1799](https://github.com/pymovements/pymovements/issues/1799))
 
 ## References
 

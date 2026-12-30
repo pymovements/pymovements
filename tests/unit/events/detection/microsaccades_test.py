@@ -18,6 +18,8 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 """Test all functions in pymovements.events.microsaccades."""
+from datetime import timedelta
+
 import numpy as np
 import polars as pl
 import pytest
@@ -34,6 +36,7 @@ from pymovements.synthetic import step_function
     [
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': pl.zeros(100, dtype=pl.Int64, eager=True),
                 'threshold': 1.,
             },
@@ -43,6 +46,7 @@ from pymovements.synthetic import step_function
         ),
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': pl.repeat((1, 2, 3), 100, eager=True),
                 'threshold': 1.,
             },
@@ -52,6 +56,7 @@ from pymovements.synthetic import step_function
         ),
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': pl.Series([[1], [1, 2], [1, 2, 3]]),
                 'threshold': 1.,
             },
@@ -61,6 +66,7 @@ from pymovements.synthetic import step_function
         ),
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': np.zeros(shape=(10, 2)),
                 'threshold': (1, 1, 1),
             },
@@ -70,6 +76,7 @@ from pymovements.synthetic import step_function
         ),
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': np.random.uniform(size=(10, 2)),
                 'threshold': (0, 100),
             },
@@ -79,6 +86,7 @@ from pymovements.synthetic import step_function
         ),
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': np.random.uniform(size=(10, 2)),
                 'threshold': (100, 0),
             },
@@ -88,6 +96,7 @@ from pymovements.synthetic import step_function
         ),
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': pl.repeat((1, 2), 100, eager=True),
                 'threshold': 1.0,
                 'timesteps': pl.repeat('b', 10, eager=True),
@@ -98,6 +107,7 @@ from pymovements.synthetic import step_function
         ),
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': pl.repeat((1, 2), 10, eager=True),
                 'threshold': 1.0,
                 'timesteps': [0, 1, 2, 3, 4, 9, 8, 7, 6, 5],
@@ -118,6 +128,7 @@ def test_microsaccades_raises_error(kwargs, expected_error, expected_message):
     [
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': pl.from_numpy(
                     step_function(
                         length=100,
@@ -134,6 +145,7 @@ def test_microsaccades_raises_error(kwargs, expected_error, expected_message):
         ),
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': step_function(
                     length=100,
                     steps=[40, 50],
@@ -147,6 +159,7 @@ def test_microsaccades_raises_error(kwargs, expected_error, expected_message):
         ),
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': pl.from_numpy(
                     step_function(
                         length=100,
@@ -161,12 +174,14 @@ def test_microsaccades_raises_error(kwargs, expected_error, expected_message):
             Events(
                 name='saccade',
                 onsets=[40],
-                offsets=[49],
+                durations=[10],
+                sampling_rate=1000,
             ),
             id='two_steps_one_saccade',
         ),
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': step_function(
                     length=100,
                     steps=[40, 50],
@@ -178,12 +193,14 @@ def test_microsaccades_raises_error(kwargs, expected_error, expected_message):
             Events(
                 name='saccade',
                 onsets=[40],
-                offsets=[49],
+                durations=[10],
+                sampling_rate=1000,
             ),
             id='two_steps_one_saccade_numpy',
         ),
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': pl.from_numpy(
                     step_function(
                         length=100,
@@ -199,12 +216,14 @@ def test_microsaccades_raises_error(kwargs, expected_error, expected_message):
             Events(
                 name='custom_saccade',
                 onsets=[40],
-                offsets=[49],
+                durations=[10],
+                sampling_rate=1000,
             ),
             id='two_steps_one_saccade_custom_name',
         ),
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': step_function(
                     length=100,
                     steps=[40, 50],
@@ -217,12 +236,14 @@ def test_microsaccades_raises_error(kwargs, expected_error, expected_message):
             Events(
                 name='custom_saccade',
                 onsets=[40],
-                offsets=[49],
+                durations=[10],
+                sampling_rate=1000,
             ),
             id='two_steps_one_saccade_custom_name_numpy',
         ),
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': pl.from_numpy(
                     step_function(
                         length=100,
@@ -237,12 +258,14 @@ def test_microsaccades_raises_error(kwargs, expected_error, expected_message):
             Events(
                 name='saccade',
                 onsets=[20, 70],
-                offsets=[29, 79],
+                durations=[10, 10],
+                sampling_rate=1000,
             ),
             id='four_steps_two_saccades',
         ),
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': step_function(
                     length=100,
                     steps=[20, 30, 70, 80],
@@ -254,12 +277,14 @@ def test_microsaccades_raises_error(kwargs, expected_error, expected_message):
             Events(
                 name='saccade',
                 onsets=[20, 70],
-                offsets=[29, 79],
+                durations=[10, 10],
+                sampling_rate=1000,
             ),
             id='four_steps_two_saccades_numpy',
         ),
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': pl.from_numpy(
                     step_function(
                         length=100,
@@ -275,12 +300,14 @@ def test_microsaccades_raises_error(kwargs, expected_error, expected_message):
             Events(
                 name='saccade',
                 onsets=[20, 70],
-                offsets=[29, 79],
+                durations=[10, 10],
+                sampling_rate=1000,
             ),
             id='two_saccades_nan_delete_ending_leading_nan',
         ),
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': step_function(
                     length=100,
                     steps=[20, 25, 28, 30, 70, 80],
@@ -293,12 +320,14 @@ def test_microsaccades_raises_error(kwargs, expected_error, expected_message):
             Events(
                 name='saccade',
                 onsets=[20, 70],
-                offsets=[29, 79],
+                durations=[10, 10],
+                sampling_rate=1000,
             ),
             id='two_saccades_nan_delete_ending_leading_nan_numpy',
         ),
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': pl.from_numpy(
                     step_function(
                         length=100,
@@ -314,12 +343,14 @@ def test_microsaccades_raises_error(kwargs, expected_error, expected_message):
             Events(
                 name='saccade',
                 onsets=[20, 28, 70],
-                offsets=[24, 29, 79],
+                durations=[5, 2, 10],
+                sampling_rate=1000,
             ),
             id='three_saccades_nan_delete_ending_leading_nan',
         ),
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': step_function(
                     length=100,
                     steps=[20, 25, 28, 30, 70, 80],
@@ -332,12 +363,14 @@ def test_microsaccades_raises_error(kwargs, expected_error, expected_message):
             Events(
                 name='saccade',
                 onsets=[20, 28, 70],
-                offsets=[24, 29, 79],
+                durations=[5, 2, 10],
+                sampling_rate=1000,
             ),
             id='three_saccades_nan_delete_ending_leading_nan_numpy',
         ),
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': pl.from_numpy(
                     step_function(
                         length=100,
@@ -354,6 +387,7 @@ def test_microsaccades_raises_error(kwargs, expected_error, expected_message):
         ),
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': step_function(
                     length=100,
                     steps=[40, 50],
@@ -367,6 +401,7 @@ def test_microsaccades_raises_error(kwargs, expected_error, expected_message):
         ),
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': pl.from_numpy(
                     step_function(
                         length=100,
@@ -382,12 +417,14 @@ def test_microsaccades_raises_error(kwargs, expected_error, expected_message):
             Events(
                 name='saccade',
                 onsets=[1040],
-                offsets=[1049],
+                durations=[10],
+                sampling_rate=1000,
             ),
             id='two_steps_one_saccade_timesteps',
         ),
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': step_function(
                     length=100,
                     steps=[40, 50],
@@ -400,12 +437,14 @@ def test_microsaccades_raises_error(kwargs, expected_error, expected_message):
             Events(
                 name='saccade',
                 onsets=[1040],
-                offsets=[1049],
+                durations=[10],
+                sampling_rate=1000,
             ),
             id='two_steps_one_saccade_timesteps_numpy',
         ),
         pytest.param(
             {
+                'sampling_rate': 1000,
                 'velocities': step_function(
                     length=100,
                     steps=[40, 50],
@@ -418,12 +457,14 @@ def test_microsaccades_raises_error(kwargs, expected_error, expected_message):
             Events(
                 name='saccade',
                 onsets=[1040],
-                offsets=[1049],
+                durations=[10],
+                sampling_rate=1000,
             ),
             id='two_steps_one_saccade_with_duration_timesteps',
         ),
         pytest.param(
             {
+                'sampling_rate': 2000,
                 'velocities': step_function(
                     length=100,
                     steps=[40, 50],
@@ -437,7 +478,8 @@ def test_microsaccades_raises_error(kwargs, expected_error, expected_message):
             Events(
                 name='saccade',
                 onsets=[20],
-                offsets=[24.5],
+                durations=[5],
+                sampling_rate=2000,
             ),
             id='two_steps_one_saccade_with_2khz_duration_timesteps',
         ),
@@ -490,3 +532,26 @@ def test_compute_threshold(params, expected):
     else:
         result = compute_threshold(arr=v, **params)
         assert np.allclose(result, expected['value'])
+
+
+@pytest.mark.parametrize(
+    'minimum_duration',
+    [
+        pytest.param(timedelta(milliseconds=10), id='timedelta'),
+        pytest.param(np.timedelta64(10, 'ms'), id='timedelta64'),
+        pytest.param(pl.duration(milliseconds=10), id='polars_duration'),
+    ],
+)
+def test_microsaccades_accepts_duration_minimum_duration(minimum_duration):
+    # A 10 ms saccade at 1000 Hz sits exactly on the threshold, so a wrong unit would drop it.
+    velocities = step_function(
+        length=100, steps=[40, 50], values=[(9, 9), (0, 0)], start_value=(0, 0),
+    )
+
+    events = microsaccades(
+        velocities, minimum_duration=minimum_duration, threshold=1e-5, sampling_rate=1000,
+    )
+    expected = microsaccades(velocities, minimum_duration=10, threshold=1e-5, sampling_rate=1000)
+
+    assert expected.frame.height == 1
+    assert_frame_equal(events.frame, expected.frame)

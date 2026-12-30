@@ -20,13 +20,13 @@
 """Module for py:func:`pymovements.transforms.savitzky_golay`."""
 from __future__ import annotations
 
+import importlib
 from functools import partial
 from typing import Any
 
 import polars as pl
-import scipy
 
-from pymovements._utils import _checks
+from pymovements._utils import checks
 from pymovements.transforms._utils import _check_padding
 from pymovements.transforms._utils import _check_window_length
 from pymovements.transforms.library import register_transform
@@ -49,15 +49,15 @@ def savitzky_golay(
     Parameters
     ----------
     window_length: int
-        The length of the filter window (i.e., the number of coefficients).
+        The length of the filter window in number of samples (i.e., the number of coefficients).
         If `padding` is ``None``, `window_length` must be less than or equal
         to the length of the input.
     degree: int
         The degree of the polynomial used to fit the samples.
         `degree` must be less than `window_length`.
     sampling_rate: float
-        The spacing of the samples to which the filter will be applied.
-        This is only used if deriv > 0. Default is 1.0.
+        Sampling rate of the input time series in Hz. Used to set the sample spacing
+        ``delta = 1 / sampling_rate`` in seconds when ``derivative > 0``.
     n_components: int
         Number of components in input column.
     input_column: str
@@ -75,14 +75,16 @@ def savitzky_golay(
         When passing ``None``, no extension padding is used. Instead, a degree `degree` polynomial
         is fit to the last ``window_length`` values of the edges, and this polynomial is used to
         evaluate the last ``window_length // 2`` output values.
-        When passing a scalar value, data will be padded using the passed value.
+        When passing a scalar value, data will be padded using the passed value, in the same unit
+        as ``input_column``.
         See the Notes for more details on the padding methods ``mirror``, ``nearest`` or ``wrap``.
         (default: 'nearest')
 
     Returns
     -------
     pl.Expr
-        The respective polars expression
+        The respective polars expression. For ``derivative=0`` the output keeps the unit of
+        ``input_column``. For ``derivative > 0`` the unit is ``input_unit / s^derivative``.
 
     Notes
     -----
@@ -115,6 +117,8 @@ def savitzky_golay(
     | ``wrap``    | ``6  7  8`` | ``1  2  3  4  5  6  7  8`` | ``1  2  3`` |
     +-------------+-------------+----------------------------+-------------+
     """
+    scipy_signal = importlib.import_module('scipy.signal')
+
     _check_window_length(window_length=window_length)
     _check_degree(degree=degree, window_length=window_length)
     _check_derivative(derivative=derivative)
@@ -133,7 +137,7 @@ def savitzky_golay(
         padding = 'interp'
 
     func = partial(
-        scipy.signal.savgol_filter,
+        scipy_signal.savgol_filter,
         window_length=window_length,
         polyorder=degree,
         deriv=derivative,
@@ -165,9 +169,9 @@ def _check_degree(degree: Any, window_length: int) -> None:
     window_length: int
         The window length to check against.
     """
-    _checks.check_is_not_none(degree=degree)
-    _checks.check_is_int(degree=degree)
-    _checks.check_is_greater_than_zero(degree=degree)
+    checks.check_is_not_none(degree=degree)
+    checks.check_is_int(degree=degree)
+    checks.check_is_greater_than_zero(degree=degree)
 
     if degree >= window_length:
         raise ValueError("'degree' must be less than 'window_length'")
@@ -181,5 +185,5 @@ def _check_derivative(derivative: Any) -> None:
     derivative: Any
         The derivative to check.
     """
-    _checks.check_is_int(derivative=derivative)
-    _checks.check_is_positive_value(derivative=derivative)
+    checks.check_is_int(derivative=derivative)
+    checks.check_is_positive_value(derivative=derivative)

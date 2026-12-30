@@ -20,14 +20,13 @@
 """Provides the regress drift correction algorithm."""
 from __future__ import annotations
 
+import importlib
 from collections.abc import Callable
 from collections.abc import Sequence
 from functools import partial
 
 import numpy as np
 import polars as pl
-from scipy.optimize import minimize
-from scipy.stats import norm
 
 from pymovements.events.correction._utils import locations_to_lists
 from pymovements.events.correction._utils import map_locations
@@ -113,55 +112,59 @@ def _regress_core(
     s_bounds: tuple[float, float],
 ) -> pl.Series:
     """Fit the regression parameters for a single trial and pick the likeliest lines."""
+    scipy_optimize = importlib.import_module('scipy.optimize')
+
     x_values, y_values = locations_to_lists(locations)
+    x_values_array = np.asarray(x_values, dtype=np.float64)
+    y_values_array = np.asarray(y_values, dtype=np.float64)
+    if np.isnan(x_values_array).any() or np.isnan(y_values_array).any():
+        raise ValueError('Fixation location contains a null or NaN coordinate.')
+    line_values_array = np.asarray(line_values, dtype=np.float64)
     densities_of = partial(
         _line_log_densities,
-        x_values=x_values,
-        y_values=y_values,
-        line_values=line_values,
+        x_values=x_values_array,
+        y_values=y_values_array,
+        line_values=line_values_array,
         k_bounds=k_bounds,
         o_bounds=o_bounds,
         s_bounds=s_bounds,
     )
-    best_fit = minimize(partial(_negative_log_likelihood, densities_of=densities_of), [0, 0, 0])
+    objective = partial(_negative_log_likelihood, densities_of=densities_of)
+    best_fit = scipy_optimize.minimize(objective, [0, 0, 0])
     densities = densities_of(best_fit.x)
-    corrected_y = [
-        line_values[max(range(len(line_values)), key=list(fixation).__getitem__)]
-        for fixation in zip(*densities)
-    ]
+    corrected_y = line_values_array[np.argmax(densities, axis=1)]
     return pl.Series(corrected_y)
 
 
 def _line_log_densities(
     params: Sequence[float],
     *,
-    x_values: list[float],
-    y_values: list[float],
-    line_values: list[float],
+    x_values: np.ndarray,
+    y_values: np.ndarray,
+    line_values: np.ndarray,
     k_bounds: tuple[float, float],
     o_bounds: tuple[float, float],
     s_bounds: tuple[float, float],
-) -> list[np.ndarray]:
-    """Per-line log-densities of observing the fixation y-values."""
-    slope = k_bounds[0] + (k_bounds[1] - k_bounds[0]) * norm.cdf(params[0])
-    offset = o_bounds[0] + (o_bounds[1] - o_bounds[0]) * norm.cdf(params[1])
-    deviation = s_bounds[0] + (s_bounds[1] - s_bounds[0]) * norm.cdf(params[2])
-    predicted_y = [x * slope for x in x_values]
-    return [
-        norm.logpdf(
-            y_values,
-            [predicted + line_y + offset for predicted in predicted_y],
-            deviation,
-        )
-        for line_y in line_values
-    ]
+) -> np.ndarray:
+    """Per-line log-densities of the fixation y-values, shape (n_fixations, n_lines)."""
+    scipy_stats = importlib.import_module('scipy.stats')
+
+    slope = k_bounds[0] + (k_bounds[1] - k_bounds[0]) * scipy_stats.norm.cdf(params[0])
+    offset = o_bounds[0] + (o_bounds[1] - o_bounds[0]) * scipy_stats.norm.cdf(params[1])
+    deviation = s_bounds[0] + (s_bounds[1] - s_bounds[0]) * scipy_stats.norm.cdf(params[2])
+    predicted_y = x_values * slope
+    return scipy_stats.norm.logpdf(
+        y_values[:, None],
+        predicted_y[:, None] + line_values[None, :] + offset,
+        deviation,
+    )
 
 
 def _negative_log_likelihood(
     params: Sequence[float],
     *,
-    densities_of: Callable[[Sequence[float]], list[np.ndarray]],
+    densities_of: Callable[[Sequence[float]], np.ndarray],
 ) -> float:
     """Negative log-likelihood of the fixation y-values under the fitted parameters."""
     densities = densities_of(params)
-    return -sum(max(fixation) for fixation in zip(*densities))
+    return -float(np.sum(np.max(densities, axis=1)))

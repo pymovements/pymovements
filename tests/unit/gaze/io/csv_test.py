@@ -210,31 +210,6 @@ from pymovements.gaze import from_csv
         ),
 
         pytest.param(
-            'potec_example.tsv',
-            {
-                'experiment': DatasetLibrary.get('PoTeC').experiment,
-                'time_column': 'time',
-                'time_unit': 'ms',
-                'pixel_columns': ['x', 'y'],
-                'schema_overrides': {
-                    'time': pl.Duration('ms'),
-                    'x': pl.Float64,
-                    'y': pl.Float64,
-                    'pupil_diameter': pl.Float64,
-                },
-                'separator': '\t',
-            },
-            (10, 3),
-            {
-                'time': pl.Duration('us'),
-                'pupil_diameter': pl.Float64,
-                'pixel': pl.List(pl.Float64),
-            },
-            marks=pytest.mark.filterwarnings('ignore:from_csv.*kwargs.*:DeprecationWarning'),
-            id='potec_example_deprecated_kwargs',
-        ),
-
-        pytest.param(
             'sbsat_example.csv',
             {
                 'experiment': DatasetLibrary.get('SBSAT').experiment,
@@ -257,35 +232,6 @@ def test_from_csv_gaze_has_expected_shape_and_columns(
 
     assert gaze.samples.shape == expected_shape
     assert gaze.samples.schema == expected_schema
-
-
-@pytest.mark.parametrize(
-    ('filename', 'kwargs'),
-    [
-        pytest.param(
-            'monocular_example.csv',
-            {
-                'pixel_columns': ['x_left_pix', 'y_left_pix'],
-                'skip_lines': 0,
-            },
-            id='**kwargs',
-        ),
-    ],
-)
-def test_from_asc_parameter_is_deprecated(
-        filename, kwargs, make_example_file, assert_deprecation_is_removed,
-):
-    filepath = make_example_file(filename)
-
-    with pytest.raises(DeprecationWarning) as info:
-        from_csv(filepath, **kwargs)
-
-    assert_deprecation_is_removed(
-        function_name=f'keyword argument {list(kwargs.keys())[0]}',
-        warning_message=info.value.args[0],
-        scheduled_version='0.29.0',
-
-    )
 
 
 @pytest.mark.parametrize(
@@ -335,26 +281,6 @@ def test_from_csv_decimal_overrides_with_precision_and_scale(tmp_path):
     )
 
     assert gaze.samples.schema['pupil'] == pl.Decimal(38, 10)
-
-
-@pytest.mark.filterwarnings('ignore:from_csv.*kwargs.*:DeprecationWarning')
-@pytest.mark.filterwarnings('ignore:Gaze contains samples but no components could be inferred.')
-def test_from_csv_deprecated_schema_overrides_merged_with_column_schema_overrides(tmp_path):
-    p = tmp_path / 'mini.csv'
-    p.write_text('time,pupil,extra\n0,1.23,1\n1,4.56,2\n')
-
-    gaze = from_csv(
-        file=str(p),
-        time_column='time',
-        time_unit='ms',
-        column_schema_overrides={'pupil': pl.Float32},
-        schema_overrides={'pupil': pl.Float64, 'extra': pl.Float64},
-    )
-
-    # The explicit argument wins over the deprecated kwarg on conflicts,
-    # while non-conflicting deprecated overrides are still applied.
-    assert gaze.samples.schema['pupil'] == pl.Float32
-    assert gaze.samples.schema['extra'] == pl.Float64
 
 
 def test_from_csv_adds_no_source_for_file_object(make_example_file):
