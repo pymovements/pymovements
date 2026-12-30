@@ -13,5 +13,6 @@ Exceptions
     :template: class.rst
 
     ChecksumError
+    ColumnDtypeError
     UnknownFileType
     UnknownMeasure

@@ -53,6 +53,39 @@ class ChecksumError(Exception):
         )
 
 
+@dataclass(slots=True, eq=False)
+class ColumnDtypeError(TypeError):
+    """Exception raised when a transformation gets a column with an unsupported data type.
+
+    Attributes
+    ----------
+    transform: str
+        Name of the transformation method that was applied.
+    column: str
+        Name of the column with the unsupported data type.
+    actual: str
+        Data type of the column.
+    expected: str
+        Data type the transformation expects for the column.
+    """
+
+    transform: str
+    column: str
+    actual: str
+    expected: str
+
+    def __str__(self) -> str:
+        """Get exception message."""
+        return (
+            f"Cannot apply transformation '{self.transform}' to column '{self.column}': "
+            f"the column has dtype {self.actual}, but {self.expected} is expected. "
+            'Cast the column to a numeric dtype before applying the transformation, or specify '
+            'the schema when loading the data, for example with the argument '
+            "'column_schema_overrides' of pymovements.gaze.from_csv() or with "
+            "'schema_overrides' in the 'custom_read_kwargs' of the dataset definition."
+        )
+
+
 class UnknownMeasure(Exception):
     """Raised if requested measure is unknown.
 
