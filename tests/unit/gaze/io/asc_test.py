@@ -1262,6 +1262,59 @@ def test_from_asc_messages(make_text_file, body, messages, expected_data):
         )
 
 
+@pytest.mark.parametrize(
+    ('kwargs', 'message_indices', 'warning_indices'),
+    [
+        pytest.param({}, [0, 1], [0, 1], id='default'),
+        pytest.param({'messages': True}, [0, 1, 2, 3], [0, 1], id='all'),
+        pytest.param({'messages': ['^ERROR COMMANDS LOST 1$']}, [1], [1], id='filtered_loss'),
+        pytest.param({'messages': ['^trial notes']}, [2], [], id='filtered_other'),
+        pytest.param({'messages': False}, None, [], id='disabled'),
+        pytest.param({'messages': []}, None, [], id='empty_filter'),
+    ],
+)
+def test_from_asc_lost_messages(
+        make_example_file, tmp_path, kwargs, message_indices, warning_indices,
+):
+    """Keep the requested lost records and warn with their original text and line numbers."""
+    original = make_example_file('eyelink_monocular_example.asc').read_text(encoding='utf-8')
+    lost_lines = [
+        'MSG\t12586817 ERROR MESSAGES LOST 2',
+        'MSG\t12605176 -2 ERROR COMMANDS LOST 1',
+        'MSG\t12605179 trial notes ERROR MESSAGES LOST 3',
+        'MSG\t12605180 ERROR COMMANDS LOST 4 ignored',
+    ]
+    filepath = tmp_path / 'lost.asc'
+    filepath.write_text(original + '\n'.join(lost_lines) + '\n', encoding='utf-8')
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always', UserWarning)
+        gaze = from_asc(filepath, **kwargs)
+
+    first_line = original.count('\n') + 1
+    assert [str(warning.message) for warning in caught] == [
+        f"EyeLink data loss in '{filepath}', line {first_line + index}: {lost_lines[index]}"
+        for index in warning_indices
+    ]
+    if message_indices is None:
+        assert gaze.messages is None
+    else:
+        contents = [
+            'ERROR MESSAGES LOST 2',
+            'ERROR COMMANDS LOST 1',
+            'trial notes ERROR MESSAGES LOST 3',
+            'ERROR COMMANDS LOST 4 ignored',
+        ]
+        times_us = [12_586_817_000, 12_605_178_000, 12_605_179_000, 12_605_180_000]
+        selected = gaze.messages
+        if kwargs.get('messages') is True:
+            selected = selected.filter(pl.col('time').dt.total_microseconds() >= times_us[0])
+        assert selected['content'].to_list() == [contents[index] for index in message_indices]
+        assert selected['time'].dt.total_microseconds().to_list() == [
+            times_us[index] for index in message_indices
+        ]
+
+
 def test_from_asc_keeps_remaining_metadata_private_and_pops_cal_val(make_example_file):
     filepath = make_example_file('eyelink_monocular_example.asc')
     gaze = from_asc(filepath)
