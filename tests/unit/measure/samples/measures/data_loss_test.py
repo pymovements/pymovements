@@ -454,15 +454,56 @@ class TestDataLoss:
         """Test data loss with a degenerate interval (start == end)."""
         # end == start -> expected = (0*rate).floor() + 1 = 1 sample
         # Observed: 2 samples (1.0, 2.0) but we requested start=5, end=5
-        # span = 0, expected = 1. observed = 2
-        # time_missing = max(1 - 2, 0) = 0
+        # span = 0, expected = 1. observed within the bounds = 0
+        # time_missing = max(1 - 0, 0) = 1
         df = pl.DataFrame({'time': [1.0, 2.0], 'value': [1.0, 1.0]})
         expr = data_loss(
             'value', sampling_rate=1.0, start_time=5.0,
             end_time=5.0, unit=unit,
         )
         result = df.select(expr)
-        expected = pl.DataFrame({expected_col: [0.0 if unit != 'count' else 0]})
+        expected = pl.DataFrame({expected_col: [1.0 if unit != 'count' else 1]})
+        assert_frame_equal(result, expected, check_exact=False, rel_tol=1e-12, abs_tol=1e-12)
+
+    @pytest.mark.parametrize(
+        ('times', 'values', 'start', 'end', 'expected_vals'),
+        [
+            # Expected [0..4] (5 samples), 2 and 3 are missing
+            pytest.param(
+                [0, 1, 4, 5, 6, 7, 8, 9], [1.0] * 8, 0, 4,
+                {'count': 2, 'time': 2.0, 'ratio': 2 / 5},
+                id='missing_rows_within_bounds',
+            ),
+            pytest.param(
+                [0, 1, 2, 3, 4, 5, 6], [1.0] * 5 + [None, None], 0, 4,
+                {'count': 0, 'time': 0.0, 'ratio': 0.0},
+                id='invalid_rows_after_end',
+            ),
+            pytest.param(
+                [0, 1, 2, 3, 4, 5, 6], [None, None] + [1.0] * 5, 2, 6,
+                {'count': 0, 'time': 0.0, 'ratio': 0.0},
+                id='invalid_rows_before_start',
+            ),
+            # Expected [2..6] (5 samples), 5 is missing, 3 is invalid
+            pytest.param(
+                [0, 1, 2, 3, 4, 6], [None, 1.0, 1.0, None, 1.0, 1.0], 2, None,
+                {'count': 2, 'time': 2.0, 'ratio': 2 / 5},
+                id='only_start',
+            ),
+        ],
+    )
+    def test_samples_outside_of_bounds_are_ignored(
+            self, unit, expected_col, times, values, start, end, expected_vals,
+    ):
+        """Test that only the samples within the bounds are counted."""
+        df = pl.DataFrame({'time': times, 'value': values})
+        expr = data_loss(
+            'value', sampling_rate=1000.0, start_time=start, end_time=end, unit=unit,
+        )
+        result = df.select(expr)
+        if unit == 'time':
+            expected_vals = {'time': expected_vals['time'] / 1000}
+        expected = pl.DataFrame({expected_col: [expected_vals[unit]]})
         assert_frame_equal(result, expected, check_exact=False, rel_tol=1e-12, abs_tol=1e-12)
 
     def test_clip_negative(self, unit, expected_col):
