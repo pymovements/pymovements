@@ -1,4 +1,4 @@
-# Copyright (c) 2023-2026 The pymovements Project Authors
+# Copyright (c) 2023-2027 The pymovements Project Authors
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -808,7 +808,7 @@ def data_loss(
        (for list columns, any invalid element marks the row invalid).
 
     If ``start_time``/``end_time`` are not provided, the group's first/last timestamps
-    (min/max of ``time_column``) are used as bounds.
+    (min/max of ``time_column``) are used as bounds. Samples outside of the bounds are ignored.
 
     Parameters
     ----------
@@ -893,8 +893,16 @@ def data_loss(
     start_expr = pl.lit(start_time) if start_time is not None else timestamps.min()
     end_expr = pl.lit(end_time) if end_time is not None else timestamps.max()
 
+    # Only rows within the time bounds are observed, rows outside of them are not expected either.
+    in_range = pl.lit(True)
+    if start_time is not None:
+        in_range = in_range & (timestamps >= start_time)
+    if end_time is not None:
+        in_range = in_range & (timestamps <= end_time)
+    has_bounds = start_time is not None or end_time is not None
+
     # Observed rows in the group
-    observed = pl.len()
+    observed = in_range.sum().cast(pl.Int64) if has_bounds else pl.len()
 
     # Expected sample count over [start, end] with inclusive endpoints for a fixed rate.
     span = end_expr - start_expr
@@ -907,11 +915,10 @@ def data_loss(
         pl.max_horizontal(expected - observed, pl.lit(0)),
     ).otherwise(pl.lit(None))
 
-    invalid_loss = (
-        _is_invalid(column, dtype=column_dtype)
-        .sum()
-        .cast(pl.Int64)
-    )
+    is_invalid = _is_invalid(column, dtype=column_dtype)
+    if has_bounds:
+        is_invalid = is_invalid & in_range
+    invalid_loss = is_invalid.sum().cast(pl.Int64)
 
     total_loss = time_loss + invalid_loss
 
