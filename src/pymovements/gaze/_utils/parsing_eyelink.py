@@ -1,4 +1,4 @@
-# Copyright (c) 2025-2026 The pymovements Project Authors
+# Copyright (c) 2025-2027 The pymovements Project Authors
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -42,8 +42,10 @@ from typing import Literal
 
 import polars as pl
 
-from pymovements.gaze._utils.parsing import compile_patterns, get_pattern_keys, \
-    check_nan
+from pymovements.gaze._utils.parsing import check_nan
+from pymovements.gaze._utils.parsing import compile_patterns
+from pymovements.gaze._utils.parsing import get_pattern_keys
+from pymovements.gaze._utils.parsing import metadata_pattern_keys
 
 
 # Define separate regex patterns for monocular and binocular cases
@@ -615,7 +617,11 @@ def parse_eyelink(
     schema: dict[str, Any] | None
         Dictionary to optionally specify types of columns parsed by patterns. (default: None)
     metadata_patterns: list[dict[str, Any] | str] | None
-        list of patterns to match for additional metadata. (default: None)
+        List of patterns to match for additional metadata. By default each pattern is
+        matched once, as before. Set repeat=True in a pattern dictionary to collect
+        all matching messages as a list of dictionaries containing timestamp (ms,
+        corrected for message offsets) and value. Records retain file order, and
+        unmatched repeated keys contain an empty list. (default: None)
     encoding: str | None
         Text encoding of the file. If None, the locale encoding is used.
         Only applies to file paths and binary file objects; text file objects
@@ -648,16 +654,16 @@ def parse_eyelink(
 
     Raises
     ------
-    Warning
-        If no metadata is found in the file.
     TypeError
         If the `file` parameter is not a string, Path, or file-like object.
     ValueError
-        If the `messages` parameter is not bool or a list of strings, or if `events` names an
-        unknown event type.
+        If the messages parameter is not bool or a list of strings, if events names an unknown
+        event type, or if a repeated metadata pattern is invalid or conflicts with another key.
 
     Notes
     -----
+    A warning is emitted if no metadata is found in the file.
+
     Event onsets, offsets and durations are parsed as they are in the file. The offset is the
     timestamp of the last sample of an event, and the reported duration includes that sample. It
     exceeds ``offset - onset`` by one sampling interval, for example by 1 ms at 1000 Hz.
@@ -681,6 +687,17 @@ def parse_eyelink(
     if metadata_patterns is None:
         metadata_patterns = []
     compiled_metadata_patterns = compile_patterns(metadata_patterns, msg_prefix)
+
+    # Repeated patterns are evaluated independently of single-match header metadata.
+    for pattern in compiled_metadata_patterns:
+        if not isinstance(pattern.get('repeat', False), bool):
+            raise ValueError('metadata pattern repeat must be a bool')
+    repeated_patterns = [
+        pattern for pattern in compiled_metadata_patterns if pattern.get('repeat', False)
+    ]
+    compiled_metadata_patterns = [
+        pattern for pattern in compiled_metadata_patterns if not pattern.get('repeat', False)
+    ]
 
     additional_columns = get_pattern_keys(compiled_patterns, 'column')
     current_additional = {
@@ -729,7 +746,27 @@ def parse_eyelink(
     for key in metadata_keys:
         metadata[key] = None
 
-    compiled_metadata_patterns.extend(_eyelink_meta_regexes())
+    for pattern in repeated_patterns:
+        if 'value' in pattern and 'key' not in pattern:
+            raise ValueError('Repeated metadata patterns with a value require a key')
+        if not metadata_pattern_keys([pattern]):
+            raise ValueError('Repeated metadata patterns must define a named group or key/value')
+    repeated_keys = metadata_pattern_keys(repeated_patterns)
+    default_patterns = _eyelink_meta_regexes()
+    reserved_keys = metadata_pattern_keys(default_patterns) | {
+        'version_number', 'model', 'datetime', 'sampling_rate', 'recorded_eye',
+        'tracked_eye', 'resolution', 'calibrations', 'validations', 'recording_config',
+        'total_recording_duration_ms', 'Sources',
+    }
+    conflicts = repeated_keys & (metadata_keys | reserved_keys)
+    if conflicts:
+        raise ValueError(
+            f'Repeated metadata keys cannot also be scalar or built-in keys: {sorted(conflicts)}',
+        )
+    for key in repeated_keys:
+        metadata[key] = []
+
+    compiled_metadata_patterns.extend(default_patterns)
 
     # Flag: whether file was recorded by libeyelink.py (PyGaze)
     recorded_by_libeyelink = False
@@ -870,6 +907,22 @@ def parse_eyelink(
             message_time, _ = message
             if message_time < 0:
                 num_negative_message_times += 1
+
+            # Match all opted-in patterns on every message, including messages
+            # handled by the built-in calibration/configuration branches below.
+            # Overlapping alternatives contribute at most one value per key per line.
+            if repeated_patterns:
+                matches: dict[str, Any] = {}
+                for pattern_dict in repeated_patterns:
+                    if match := pattern_dict['pattern'].match(line_without_offset):
+                        values = (
+                            {pattern_dict['key']: pattern_dict['value']}
+                            if 'value' in pattern_dict else match.groupdict()
+                        )
+                        for key, value in values.items():
+                            matches.setdefault(key, value)
+                for key, value in matches.items():
+                    metadata[key].append({'timestamp': message_time, 'value': value})
 
         # Then process patterns and update context for subsequent lines
         matched_ctx = _check_patterns(line_without_offset, compiled_patterns)
