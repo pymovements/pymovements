@@ -1,4 +1,4 @@
-# Copyright (c) 2023-2026 The pymovements Project Authors
+# Copyright (c) 2023-2027 The pymovements Project Authors
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -128,7 +128,11 @@ def metadata_pattern_keys(patterns: list[dict[str, Any]]) -> set[str]:
 
 def repeated_metadata_keys(patterns: list[dict[str, Any] | str] | None) -> set[str]:
     """Return output keys of user patterns that request repeated metadata."""
-    return metadata_pattern_keys(compile_patterns([
-        pattern for pattern in patterns or []
-        if isinstance(pattern, dict) and pattern.get('repeat', False)
-    ], ''))
+    return metadata_pattern_keys(
+        compile_patterns(
+            [
+                pattern for pattern in patterns or []
+                if isinstance(pattern, dict) and pattern.get('repeat', False)
+            ], '',
+        ),
+    )
