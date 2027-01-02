@@ -31,6 +31,7 @@ import polars as pl
 from pymovements._utils.sources import add_source
 from pymovements._utils.time import sampling_interval_us
 from pymovements.events.events import Events
+from pymovements.gaze._utils.parsing import repeated_metadata_keys
 from pymovements.gaze._utils.parsing_begaze import parse_begaze
 from pymovements.gaze._utils.parsing_eyelink import parse_eyelink
 from pymovements.gaze.experiment import Experiment
@@ -417,7 +418,12 @@ def from_asc(
         assumed. (default: None)
     metadata_patterns: list[dict[str, Any] | str] | None
         List of patterns to match for extracting metadata from custom logged messages.
-        (default: None)
+        Existing patterns keep their first match. A pattern dictionary such as
+        ``{'pattern': r'CONDITION (?P<condition>.+)', 'repeat': True}`` collects all matches in
+        ``gaze.metadata['condition']`` as a list of ``{'timestamp': ..., 'value': ...}``
+        records, in file order. Timestamps are in milliseconds, corrected for message
+        offsets. An unmatched repeated key has an empty list. Explicitly supplied
+        metadata takes precedence over the extracted values. (default: None)
     schema: dict[str, Any] | None
         Dictionary to optionally specify types of columns parsed by patterns. (default: None)
     experiment: Experiment | None
@@ -663,6 +669,13 @@ def from_asc(
             offsets_inclusive=True if parse_offset else None,
             sampling_rate=experiment.eyetracker.sampling_rate,
         )
+
+    # Persist opted-in repeated metadata in the public metadata sidecar while
+    # leaving the legacy scalar extraction and private parser metadata unchanged.
+    metadata = {
+        **{key: parsed_metadata[key] for key in repeated_metadata_keys(metadata_patterns)},
+        **(metadata or {}),
+    }
 
     gaze = Gaze(
         samples=samples,

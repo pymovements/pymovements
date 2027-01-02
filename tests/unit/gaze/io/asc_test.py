@@ -25,6 +25,7 @@ from datetime import timedelta
 
 import polars as pl
 import pytest
+import yaml
 from polars.testing import assert_frame_equal
 from polars.testing import assert_series_equal
 
@@ -1611,3 +1612,93 @@ def test_from_asc_messages_sorted_by_corrected_time():
         timedelta(milliseconds=ms) for ms in (1000, 1001, 1002, 1002, 1003, 1003)
     ]
     assert messages['content'].to_list() == ['A', 'B', 'D', 'F', 'C', 'E']
+
+
+def test_from_asc_repeated_metadata(tmp_path):
+    content = (
+        _MONOCULAR_HEADER
+        + 'MSG 1000.5 CONDITION A\n'
+        + 'MSG 1006.5 6 CONDITION B\n'
+        + 'MSG 1006 -2 CONDITION C\n'
+        + 'MSG 1008 CONDITION D\n'
+        + 'MSG 1009 3 CONDITION E\n'
+        + 'MSG 1008 FLAG\n'
+        + 'MSG 1009 FLAG_ALT\n'
+        + 'MSG 1010 SERIAL one\n'
+        + 'MSG 1011 SERIAL two\n'
+        + '1001\t10.0\t20.0\t3.0\t0.0\t.....\n'
+    )
+    patterns = [
+        {'pattern': r'CONDITION (?P<condition>\w+)', 'repeat': True},
+        # Overlapping alternatives must not double count the same message.
+        {'pattern': (r'FLAG', r'FLAG_ALT'), 'key': 'flags', 'value': True, 'repeat': True},
+        {'pattern': r'UNKNOWN (?P<unknown>\w+)', 'repeat': True},
+        r'SERIAL (?P<serial>\w+)',
+    ]
+    gaze = from_asc(io.StringIO(content), metadata_patterns=patterns, messages=True)
+    assert gaze.metadata['condition'] == [
+        {'timestamp': 1000.5, 'value': 'A'},
+        {'timestamp': 1000.5, 'value': 'B'},
+        {'timestamp': 1008.0, 'value': 'C'},
+        {'timestamp': 1008.0, 'value': 'D'},
+        {'timestamp': 1006.0, 'value': 'E'},
+    ]
+    assert gaze.metadata['flags'] == [
+        {'timestamp': 1008.0, 'value': True},
+        {'timestamp': 1009.0, 'value': True},
+    ]
+    assert gaze.metadata['unknown'] == []
+    assert gaze._metadata['serial'] == 'one'
+    assert 'serial' not in gaze.metadata
+    assert gaze.samples.height == 1
+    assert gaze.messages.filter(pl.col('content').str.starts_with('CONDITION')).height == 5
+    gaze.save(
+        tmp_path, save_metadata=True, save_samples=False, save_events=False,
+        save_experiment=False, save_messages=False, save_calibrations=False,
+        save_validations=False, verbose=0,
+    )
+    assert yaml.safe_load((tmp_path / 'metadata.yaml').read_text()) == gaze.metadata
+
+
+def test_repeated_metadata_user_metadata_takes_precedence():
+    content = _MONOCULAR_HEADER + 'MSG 1000 CONDITION A\n'
+    gaze = from_asc(
+        io.StringIO(content),
+        metadata_patterns=[{'pattern': r'CONDITION (?P<condition>\w+)', 'repeat': True}],
+        metadata={'condition': 'user-defined'},
+    )
+    assert gaze.metadata['condition'] == 'user-defined'
+    assert gaze._metadata['condition'] == [{'timestamp': 1000.0, 'value': 'A'}]
+
+
+@pytest.mark.parametrize(
+    ('metadata_patterns', 'message'),
+    [
+        (
+            [{'pattern': r'CONDITION (?P<condition>\w+)', 'repeat': 'yes'}],
+            'metadata pattern repeat must be a bool',
+        ),
+        (
+            [{'pattern': r'CONDITION', 'repeat': True}],
+            'Repeated metadata patterns must define a named group or key/value',
+        ),
+        (
+            [
+                {'pattern': r'CONDITION (?P<condition>\w+)', 'repeat': True},
+                r'CONDITION (?P<condition>\w+)',
+            ],
+            'Repeated metadata keys cannot also be scalar or built-in keys',
+        ),
+        (
+            [{'pattern': r'FLAG', 'value': True, 'repeat': True}],
+            'Repeated metadata patterns with a value require a key',
+        ),
+        (
+            [{'pattern': r'RATE (?P<sampling_rate>\w+)', 'repeat': True}],
+            'Repeated metadata keys cannot also be scalar or built-in keys',
+        ),
+    ],
+)
+def test_repeated_metadata_rejects_ambiguous_keys(metadata_patterns, message):
+    with pytest.raises(ValueError, match=message):
+        from_asc(io.StringIO(_MONOCULAR_HEADER), metadata_patterns=metadata_patterns)

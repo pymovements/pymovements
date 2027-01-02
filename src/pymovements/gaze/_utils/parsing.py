@@ -62,6 +62,11 @@ def compile_patterns(patterns: list[dict[str, Any] | str], msg_prefix: str) -> l
     -------
     list[dict[str, Any]]
         Returns from string compiled regex patterns.
+
+    Raises
+    ------
+    ValueError
+        If a pattern has an unsupported type.
     """
     compiled_patterns = []
 
@@ -108,3 +113,22 @@ def get_pattern_keys(compiled_patterns: list[dict[str, Any]], pattern_key: str) 
             keys.add(key)
 
     return keys
+
+
+def metadata_pattern_keys(patterns: list[dict[str, Any]]) -> set[str]:
+    """Return keys actually assigned by compiled metadata patterns."""
+    return {
+        key
+        for pattern in patterns
+        for key in (
+            [pattern['key']] if 'value' in pattern else pattern['pattern'].groupindex
+        )
+    }
+
+
+def repeated_metadata_keys(patterns: list[dict[str, Any] | str] | None) -> set[str]:
+    """Return output keys of user patterns that request repeated metadata."""
+    return metadata_pattern_keys(compile_patterns([
+        pattern for pattern in patterns or []
+        if isinstance(pattern, dict) and pattern.get('repeat', False)
+    ], ''))
